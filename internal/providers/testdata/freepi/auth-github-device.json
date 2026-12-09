@@ -1,0 +1,9 @@
+{
+  "_source": "Synthetic fixture based on the upstream response shape.",
+  "_note": "Synthetic fixture. Sample identifiers, tokens and URLs are not live.",
+  "session_id": "synthetic-session",
+  "user_code": "FIXT-0000",
+  "verification_uri": "https://github.com/login/device",
+  "interval": 5,
+  "expires_in": 900
+}

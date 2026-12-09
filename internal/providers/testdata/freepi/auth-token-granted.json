@@ -1,0 +1,9 @@
+{
+  "_source": "Synthetic fixture based on the upstream response shape.",
+  "_note": "Synthetic fixture. Sample identifiers, tokens and URLs are not live.",
+  "token": "synthetic-opaque-token",
+  "_decoded_payload": {
+    "sub": "synthetic-account",
+    "exp": 0
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "_source": "Synthetic fixture based on the upstream response shape.",
+  "_note": "Synthetic fixture. Sample identifiers, tokens and URLs are not live.",
+  "pending_no_retry_after": {},
+  "pending_with_retry_after": {
+    "retry_after": 10
+  },
+  "consent_required_body": {
+    "code": "consent_required"
+  },
+  "consent_required_status": 403,
+  "_granted_elsewhere": "See the synthetic granted-response fixture."
+}

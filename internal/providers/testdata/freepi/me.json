@@ -1,0 +1,12 @@
+{
+  "_source": "Synthetic fixture based on the upstream response shape.",
+  "_note": "Synthetic fixture. Sample identifiers, tokens and URLs are not live.",
+  "ok": true,
+  "consent_version": "4",
+  "_alt_401": {
+    "status": 401,
+    "body": {
+      "error": "unauthorized"
+    }
+  }
+}

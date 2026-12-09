@@ -1,0 +1,52 @@
+{
+  "_source": "Synthetic fixture based on the upstream response shape.",
+  "_note": "Synthetic fixture. Sample identifiers, tokens and URLs are not live.",
+  "ads_next": {
+    "ad_id": "synthetic-ad",
+    "click_token": "synthetic-click",
+    "imp_url": "https://ads.example.invalid/impression",
+    "creative": {
+      "title": "Synthetic advertisement",
+      "body": "Fixture body",
+      "cta": "Fixture action",
+      "image_url": "https://ads.example.invalid/image"
+    },
+    "click_url": "https://ads.example.invalid/click",
+    "source": "gravity"
+  },
+  "ads_next_empty_status": 204,
+  "impression": {
+    "_endpoint": "POST /ads/impression",
+    "_body": {
+      "ad_id": "synthetic-ad",
+      "click_token": "synthetic-click",
+      "imp_fired": true
+    }
+  },
+  "_impression_policy": "imp_fired:true is sent ONLY after the creative was actually painted in the dashboard. hungkevin's proxy fires this on a 10-minute timer with nothing displayed; we do not, because an impression nobody saw is a false report to the advertiser whose spend funds the inference.",
+  "_gravity_context": {
+    "_header": "x-gravity-context",
+    "_encoding": "base64url(JSON)",
+    "value": {
+      "sessionId": "synthetic-session",
+      "user": {
+        "userId": "synthetic-account",
+        "gruid": "synthetic-user",
+        "grclid": "synthetic-click",
+        "graid": "synthetic-ad"
+      }
+    }
+  },
+  "_imp_url_allowlist": {
+    "_why": "imp_url is attacker-influenceable and we fetch it server-side; restrict the host before any request.",
+    "hosts": [
+      "trygravity.ai",
+      "trygravity.com"
+    ],
+    "_source": "Synthetic fixture based on the upstream response shape."
+  },
+  "ads_gate_error": {
+    "status": 403,
+    "message": "Ads aren't showing for this account."
+  }
+}

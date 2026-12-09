@@ -1,0 +1,42 @@
+{
+  "provenance": {
+    "nodeTag": "v0.5.128",
+    "nodeSha": "1f3117cd4102fa576654301a7d7f7b207361492b",
+    "goSha": "24d56d921d5a09a41774c40f47c5483cd4939e0d",
+    "harnessTree": "1670f89b09aff0ed8d542bf534eb7e8b729d6e42",
+    "nodeVersion": "24.22.3",
+    "goVersion": "go1.27.4",
+    "goBinarySHA256": "75693a631fb1e12723390b1f7194f44bd006e5a2b53f8e423cb8305a7e87cd46",
+    "nodeRootLockSHA256": "e4b5ea16fc0d5e671b48b7f179062bac5459f7043a909907dee28edb4f8a9aad",
+    "nodeTestsLockSHA256": "435951d7f713c9d83245031d292c50d61b8aa197887821a8233a56d2d9bed262",
+    "runId": "4172959b-2d3e-43ed-9342-e3fabd4f364d",
+    "fixtureSHA256": "482a821f35ed76ea0a39e72e1d178f05fb2e2c12571424f575cb1e4634a399de"
+  },
+  "matrix": {
+    "total": 157,
+    "nodePass": 96,
+    "nodeFail": 0,
+    "goPass": 126,
+    "goFail": 0,
+    "observes": 32,
+    "notRun": 0,
+    "parityBreaks": 0,
+    "missingCases": 0
+  },
+  "rollback": {
+    "pass": 29,
+    "fail": 0
+  },
+  "nodeContract": {
+    "numTotalTests": 96,
+    "numPassedTests": 96,
+    "numFailedTests": 0,
+    "numPendingTests": 0,
+    "numTotalTestSuites": 31
+  },
+  "schema": {
+    "addedTables": 14,
+    "addedColumns": 167,
+    "removedColumns": 0
+  }
+}

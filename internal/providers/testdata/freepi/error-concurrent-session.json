@@ -1,0 +1,12 @@
+{
+  "_source": "Synthetic fixture based on the upstream response shape.",
+  "_note": "Synthetic fixture. Sample identifiers, tokens and URLs are not live.",
+  "status": 409,
+  "concurrent_session": {
+    "code": "concurrent_session",
+    "message": "You've already got 4 free-pi CLI sessions running. Run /close-other-session to clear them, then retry."
+  },
+  "_session_cap": 4,
+  "_session_cap_source": "hungkevin/free-pi-cli-proxy server.mjs:958 — 'free-pi.ai limits each account to at most 4 concurrent sessions'",
+  "_note_on_cap": "We deliberately occupy ONE of these four (see plan section 2): the session id is derived from account identity, so every connection and every process converges on the same session. The other three stay unspent headroom."
+}

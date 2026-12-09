@@ -1,0 +1,75 @@
+name: P0 parity
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "bootstrap/**", "p0/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  loopback:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Read runtime pins
+        id: versions
+        run: |
+          source docs/parity/harness/versions.env
+          echo "node=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "go=${GO_VERIFIED_TOOLCHAIN#go}" >> "$GITHUB_OUTPUT"
+          echo "bun=$BUN_VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: ${{ steps.versions.outputs.go }}
+          cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ steps.versions.outputs.bun }}
+
+      - name: Build disposable checkouts
+        shell: bash
+        run: |
+          source docs/parity/harness/versions.env
+          work=$(mktemp -d "$RUNNER_TEMP/9router-p0.XXXXXX")
+          export GO_SRC="$PWD" GO_BIN="$work/9router-go" PARITY_WORK="$work" NODE_SRC="$work/node"
+          GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone --depth 1 --branch "$NODE_TAG" \
+            https://github.com/decolua/9router.git "$NODE_SRC"
+          [[ $(git -C "$NODE_SRC" rev-parse HEAD) == "$NODE_SHA" ]]
+          bash docs/parity/harness/prepare-node.sh
+          (cd web && bun install --frozen-lockfile)
+          make web-build
+          go build -buildvcs=true -o "$GO_BIN" ./cmd/9router-go
+          {
+            echo "GO_SRC=$GO_SRC"
+            echo "GO_BIN=$GO_BIN"
+            echo "GO_SHA=$GITHUB_SHA"
+            echo "NODE_SRC=$NODE_SRC"
+            echo "PARITY_WORK=$PARITY_WORK"
+            echo "PARITY_ARTIFACT=$RUNNER_TEMP/9router-p0-public"
+          } >> "$GITHUB_ENV"
+
+      - name: Run P0, Node contracts and SQLite rollback on loopback
+        shell: bash
+        run: sandbox-exec -f docs/parity/harness/loopback.sb bash docs/parity/harness/run-ci-suite.sh
+
+      - name: Upload sanitized counts and provenance
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: p0-parity-summary
+          path: ${{ runner.temp }}/9router-p0-public/p0-summary.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,370 @@
+package dashboard
+
+import (
+	"net/http"
+
+	"9router/proxy/internal/auth"
+	"9router/proxy/internal/db"
+	"9router/proxy/internal/handlers/chat"
+	"9router/proxy/internal/handlers/shared"
+	"9router/proxy/internal/middleware"
+	"9router/proxy/internal/modelhealth"
+	"9router/proxy/internal/observ"
+	"9router/proxy/internal/resilience"
+	"9router/proxy/internal/semanticcache"
+	"github.com/go-chi/chi/v5"
+)
+
+// Default probe URLs for proxy pool health checks.
+const (
+	DefaultPrimaryProbeURL   = "https://www.google.com/generate_204"
+	DefaultSecondaryProbeURL = "https://cloudflare.com/cdn-cgi/trace"
+)
+
+// DashboardHandler handles dashboard REST API endpoints.
+type DashboardHandler struct {
+	Repo              *db.Repo
+	PrimaryProbeURL   string
+	SecondaryProbeURL string
+	TokenSaver        *shared.TokenSaverConfig
+	SemanticCache     *semanticcache.Cache
+	// Resilience is the provider-level admission control the data plane
+	// consults. Held here so the dashboard reports the same layer a request was
+	// judged against rather than a second estimate that can drift from it. Nil
+	// when the handler was built outside a boot (tests, tooling).
+	Resilience *resilience.Controller
+	// Limiter is the process-wide rate limiter, shared with the data plane so the
+	// dashboard reports the same provider windows the dispatch gate enforces. It
+	// is optional: a handler built outside a boot (tests, tooling) has none, and
+	// the live usage fields then read zero rather than being invented.
+	Limiter *middleware.RateLimiter
+	// jailbreakImport fetches prompt collections from GitHub for the preset
+	// library. Nil means the production importer; a test points it at an
+	// httptest server.
+	jailbreakImport *jailbreakImporter
+	// jailbreakSync is the preset auto-sync worker: the standing subscription
+	// version of the GitHub import. Optional for the same reason Limiter and
+	// ModelHealth are — a handler built outside a boot has none, and the sync
+	// endpoints answer "not configured" rather than panicking. It is read per
+	// request because the router is built before the app's OnStart hook starts
+	// the worker.
+	jailbreakSync *jailbreakSync
+	// ModelHealth is the automatic model-health loop. It is optional for the
+	// same reason Limiter is: a handler built outside a boot has none, and the
+	// operator-action recording the disabled-models write performs is skipped
+	// rather than invented. Wiring it matters — without it a model the operator
+	// re-enables stays marked scheduler-owned, so the loop either refuses to
+	// disable it again or silently re-enables it on the next good probe.
+	//
+	// It is read per request rather than snapshotted: the router is built
+	// before the app's OnStart hook starts the scheduler, so a handler that
+	// captured the loop at construction would hold nil in production and
+	// record nothing.
+	ModelHealth *modelhealth.Loop
+	// ChatH is the engine's chat handler: the one SetupRoutes built and the
+	// data plane serves. The playground forwards its synthetic request to it
+	// (dashboard/playground.go) so the turn takes the production dispatch path
+	// instead of a parallel one. Nil when the handler was built outside a
+	// boot — the playground endpoint then answers 503 rather than panicking.
+	ChatH *chat.ChatHandler
+}
+
+func NewDashboardHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *DashboardHandler {
+	h := &DashboardHandler{
+		Repo:              repo,
+		PrimaryProbeURL:   DefaultPrimaryProbeURL,
+		SecondaryProbeURL: DefaultSecondaryProbeURL,
+	}
+	if len(ts) > 0 && ts[0] != nil {
+		h.TokenSaver = ts[0]
+	}
+	// The preset auto-sync worker is resolved per request rather than stored
+	// (see syncStore): the loop is started once for the process by
+	// StartJailbreakSync, and a handler built outside a boot still answers the
+	// source endpoints by opening a store over the same repository.
+	return h
+}
+
+// refreshSessionEpoch reinstalls the in-memory revocation state from the stored
+// settings, the way boot does. Every handler that writes a password outside
+// `changeDashboardPassword` — the reset that clears the hash, the setup wizard
+// that writes the first one — must call this, or a token captured before the
+// write keeps verifying against the stale fingerprint until a restart.
+func (h *DashboardHandler) refreshSessionEpoch() {
+	auth.LoadSessionEpoch(h.Repo)
+}
+
+// SetJailbreakSync installs the running worker behind the sync endpoints. The
+// app calls it from OnStart, after the database is up and before the server
+// accepts traffic, so a "Sync now" press on a freshly booted gateway reaches a
+// live worker rather than a handler with no loop behind it.
+func (h *DashboardHandler) SetJailbreakSync(s *jailbreakSync) {
+	if h == nil || s == nil {
+		return
+	}
+	h.jailbreakSync = s
+}
+
+// importer returns the configured GitHub importer, or the production one.
+func (h *DashboardHandler) importer() *jailbreakImporter {
+	if h.jailbreakImport != nil {
+		return h.jailbreakImport
+	}
+	return defaultJailbreakImporter
+}
+
+// getURLParam retrieves a route parameter from Chi URLParam or standard PathValue.
+func getURLParam(r *http.Request, key string) string {
+	if v := chi.URLParam(r, key); v != "" {
+		return v
+	}
+	if key == "key" {
+		if v := chi.URLParam(r, "*"); v != "" {
+			return v
+		}
+	}
+	return r.PathValue(key)
+}
+
+// RegisterRoutes registers all dashboard REST endpoints under /api on the router.
+func RegisterRoutes(r chi.Router, h *DashboardHandler) {
+	r.Route("/api", func(r chi.Router) {
+		// Connections
+		r.Get("/connections", h.HandleGetConnections)
+		r.Post("/connections", h.HandleCreateConnection)
+		r.Put("/connections/{id}", h.HandleUpdateConnection)
+		r.Put("/providers/{id}", h.HandleUpdateConnection)
+		r.Delete("/connections/{id}", h.HandleDeleteConnection)
+		r.Delete("/providers/{id}", h.HandleDeleteConnection)
+		r.Post("/connections/{id}/test", h.HandleTestConnection)
+		r.Post("/providers/{id}/test", h.HandleTestConnection)
+		r.Get("/providers/{id}/models", h.HandleGetConnectionModels)
+		r.Get("/providers/{id}/export-keys", h.HandleExportProviderKeys)
+		// Bulk removal for the rows the import path writes; the single-row form
+		// stays at DELETE /models/custom/{key}.
+		r.Delete("/providers/{id}/models", h.HandleDeleteProviderModels)
+		r.Get("/providers/{id}/overrides", h.HandleGetProviderOverrides)
+		r.Put("/providers/{id}/overrides", h.HandleSaveProviderOverrides)
+		// Per-model capability overrides (model editor). The model segment is
+		// percent-encoded because an id carries slashes and colons.
+		r.Get("/providers/{id}/models/{model}/caps", h.HandleGetModelCapsOverride)
+		r.Put("/providers/{id}/models/{model}/caps", h.HandleSaveModelCapsOverride)
+		r.Post("/providers/validate", h.HandleValidateProvider)
+		// The provider registry is the single source of truth for the dashboard's
+		// catalog (category, icon, colour, auth type, service kinds), so the SPA
+		// fetches it instead of shipping a second copy that can drift.
+		r.Get("/providers/catalog", h.HandleGetProviderCatalog)
+
+		// Provider Nodes (Custom Endpoints)
+		r.Get("/provider-nodes", h.HandleGetProviderNodes)
+		r.Post(AvailabilityRoutePath, h.HandleCheckProviderNodeAvailability)
+		r.Post("/provider-nodes", h.HandleCreateProviderNode)
+		r.Put("/provider-nodes/{id}", h.HandleUpdateProviderNode)
+		r.Post("/provider-nodes/validate", h.HandleValidateProviderNode)
+		r.Delete("/provider-nodes/{id}", h.HandleDeleteProviderNode)
+		// Per-node capacity limits (docs/provider-limits-plan.md). The GET list
+		// above carries them too; these two write the policy and lift a spent
+		// token quota without touching the history the analytics reads.
+		r.Put("/provider-nodes/{id}/limits", h.HandleUpdateProviderNodeLimits)
+		r.Post("/provider-nodes/{id}/quota/reset", h.HandleResetProviderNodeQuota)
+
+		// Combos
+		r.Get("/combos", h.HandleGetCombos)
+		r.Post("/combos", h.HandleCreateCombo)
+		r.Post("/combos/auto-free", h.HandleAutoFreeCombo)
+		r.Post("/combos/auto-family", h.HandleAutoFamilyCombos)
+		r.Get("/combos/presets", h.HandleGetComboPresets)
+		r.Post("/combos/presets", h.HandleCreateComboPresets)
+		r.Put("/combos/{id}", h.HandleUpdateCombo)
+		// Smart select combo: dry-run a rule list, and apply every combo's rules
+		// on demand. The automatic half runs on each model write.
+		r.Post("/combos/reconcile", h.HandleReconcileSmartCombos)
+		r.Post("/combos/{id}/smart/preview", h.HandleComboSmartPreview)
+		r.Post("/combos/{id}/smart/load", h.HandleComboSmartLoad)
+		r.Get("/models/meta", h.HandleGetModelMeta)
+		// Playground: one chat turn from the dashboard through the engine's own
+		// dispatch (dashboard/playground.go).
+		r.Post("/playground/chat", h.HandlePlaygroundChat)
+		r.Delete("/combos/{id}", h.HandleDeleteCombo)
+
+		// Proxy Pools
+		r.Get("/proxy-pools", h.HandleGetProxyPools)
+		r.Post("/proxy-pools", h.HandleCreateProxyPool)
+		r.Put("/proxy-pools/{id}", h.HandleUpdateProxyPool)
+		r.Delete("/proxy-pools/{id}", h.HandleDeleteProxyPool)
+		r.Post("/proxy-pools/{id}/test", h.HandleTestProxyPool)
+
+		// API Keys
+		r.Get("/keys", h.HandleGetApiKeys)
+		r.Post("/keys", h.HandleCreateApiKey)
+		// Idempotent import (#1557). The static segment has to be registered
+		// before the parameterised /keys/{id} routes below, which would
+		// otherwise read "import" as an id.
+		r.Post("/keys/import", h.HandleImportApiKey)
+		r.Delete("/keys/{id}", h.HandleDeleteApiKey)
+		r.Put("/keys/{id}/toggle", h.HandleToggleApiKey)
+		r.Post("/keys/{id}/rotate", h.HandleRotateApiKey)
+		r.Get("/keys/{id}/models", h.HandleGetApiKeyModels)
+		r.Put("/keys/{id}/models", h.HandleSetApiKeyModels)
+		r.Get("/keys/{id}/budget", h.HandleGetApiKeyBudget)
+		r.Put("/keys/{id}", h.HandleUpdateApiKey)
+
+		// F-3 Plans: reusable policy templates the keys inherit from.
+		r.Get("/plans", h.HandleListPlans)
+		r.Post("/plans", h.HandleCreatePlan)
+		r.Get("/plans/{id}", h.HandleGetPlan)
+		r.Put("/plans/{id}", h.HandleUpdatePlan)
+		r.Delete("/plans/{id}", h.HandleDeletePlan)
+		r.Get("/plans/{id}/keys", h.HandlePlanKeys)
+
+		// F-5 Credential vault: status and master-key rotation.
+		r.Get("/vault/status", h.HandleGetVaultStatus)
+		r.Post("/vault/rotate", h.HandleRotateVault)
+		r.Get("/metrics", observ.Handler().ServeHTTP)
+
+		// Guardrails: policy CRUD and the audit log.
+		r.Get("/guardrails/policies", h.HandleGetGuardrailPolicies)
+		r.Post("/guardrails/policies", h.HandleCreateGuardrailPolicy)
+		r.Put("/guardrails/policies/{id}", h.HandleUpdateGuardrailPolicy)
+		r.Delete("/guardrails/policies/{id}", h.HandleDeleteGuardrailPolicy)
+		r.Get("/guardrails/logs", h.HandleListGuardrailLogs)
+
+		// Jailbreak: agent prompt presets library; per-model preset binding.
+		r.Get("/jailbreak", h.HandleGetJailbreak)
+		r.Put("/jailbreak", h.HandlePutJailbreak)
+		// Agent-skills discovery: live GitHub search plus a curated list.
+		r.Get("/skills/search", h.HandleSkillsSearch)
+		r.Get("/skills/featured", h.HandleSkillsFeatured)
+		r.Get("/jailbreak/presets", h.HandleListJailbreakPresets)
+		r.Put("/jailbreak/presets", h.HandlePutJailbreakPreset)
+		r.Delete("/jailbreak/presets/{id}", h.HandleDeleteJailbreakPreset)
+		r.Post("/jailbreak/presets/{id}/duplicate", h.HandleDuplicateJailbreakPreset)
+		r.Get("/jailbreak/models", h.HandleListJailbreakModels)
+		r.Get("/jailbreak/models/catalog", h.HandleJailbreakModelCatalog)
+		r.Put("/jailbreak/models", h.HandleSetJailbreakModel)
+		r.Put("/jailbreak/keys/model", h.HandleSetJailbreakKeyModel)
+		r.Delete("/jailbreak/keys/model", h.HandleDeleteJailbreakKeyModel)
+		r.Get("/jailbreak/keys/bindings", h.HandleListJailbreakKeyBindings)
+		r.Delete("/jailbreak/models", h.HandleDeleteJailbreakModel)
+		r.Get("/jailbreak/excludes", h.HandleGetJailbreakExcludes)
+		r.Put("/jailbreak/excludes", h.HandlePutJailbreakExcludes)
+		r.Post("/jailbreak/import", h.HandleImportJailbreak)
+		r.Post("/jailbreak/resolve", h.HandleExplainJailbreak)
+		r.Get("/jailbreak/usage", h.HandleJailbreakUsage)
+		r.Post("/jailbreak/preview", h.HandlePreviewJailbreak)
+		r.Put("/jailbreak/presets/order", h.HandleReorderJailbreakPresets)
+		r.Post("/jailbreak/presets/upload", h.HandleUploadJailbreakPreset)
+		r.Get("/jailbreak/sync/sources", h.HandleListJailbreakSyncSources)
+		r.Put("/jailbreak/sync/sources", h.HandleSaveJailbreakSyncSources)
+		r.Post("/jailbreak/sync/run", h.HandleRunJailbreakSync)
+		r.Get("/jailbreak/github", h.HandleGetJailbreakGithub)
+		r.Put("/jailbreak/github/token", h.HandleSaveJailbreakGithubToken)
+
+		// Blocked IPs
+		r.Get("/blocked-ips", h.HandleListBlockedIPs)
+		r.Post("/blocked-ips", h.HandleBlockIP)
+		r.Delete("/blocked-ips", h.HandleUnblockIP)
+
+		// Models
+		r.Get("/models/custom", h.HandleGetCustomModels)
+		r.Get("/models/caps", h.HandleGetModelCaps)
+		r.Post("/models/custom", h.HandleSaveCustomModel)
+		r.Delete("/models/custom/{key}", h.HandleDeleteCustomModel)
+		r.Delete("/models/custom/*", h.HandleDeleteCustomModel)
+		r.Get("/models/disabled", h.HandleGetDisabledModels)
+		r.Put("/models/disabled/{provider}", h.HandleSaveDisabledModels)
+		r.Get("/models/inventory", h.HandleGetModelInventory)
+		r.Post("/models/auto-disable", h.HandleAutoDisableModels)
+		r.Get("/models/health", h.HandleGetModelHealth)
+		r.Put("/models/health", h.HandleSaveModelHealth)
+
+		// Settings
+		r.Get("/settings", h.HandleGetSettings)
+		r.Put("/settings", h.HandleUpdateSettings)
+		r.Get("/settings/database", h.HandleExportDatabase)
+		r.Post("/settings/database", h.HandleImportDatabase)
+		r.Get("/settings/database/stats", h.HandleGetDatabaseStats)
+		r.Post("/settings/database/prune", h.HandlePruneDatabase)
+		r.Post("/settings/database/prune-usage", h.HandlePruneUsageHistory)
+		r.Post("/settings/database/vacuum", h.HandleVacuumDatabase)
+		// Process control. Registered here and in SetupDashboardRoutes: this
+		// table is mounted by tests only, so a route added here alone 404s on
+		// the real server.
+		r.Post("/system/restart", h.HandleRestartGateway)
+		r.Post("/settings/proxy-test", h.HandleProxyTest)
+		// White-label logo upload: the file lands under DATA_DIR/uploads and
+		// appLogoUrl is rewritten to the path this gateway serves it from.
+		r.Post("/settings/logo", h.HandleUploadLogo)
+		r.Post("/settings/currency/refresh", h.HandleRefreshCurrencyRates)
+
+		// Token Saver Testing Benches
+		r.Post("/tokensaver/rtk/test", h.HandleTestRTK)
+		r.Post("/tokensaver/caveman/test", h.HandleTestCaveman)
+
+		// Tunnel & Tailscale
+		r.Get("/tunnel/status", h.HandleTunnelStatus)
+		r.Post("/tunnel/enable", h.HandleTunnelEnable)
+		r.Post("/tunnel/disable", h.HandleTunnelDisable)
+		// Rewrites the tunnel's ingress rule to point at this gateway's own
+		// origin. Separate from enable: an operator who moved the gateway to a
+		// new port needs the rule fixed without tearing the tunnel down.
+		r.Post("/tunnel/repair-origin", h.HandleTunnelRepairOrigin)
+		r.Get("/tunnel/tailscale-check", h.HandleTailscaleCheck)
+		r.Post("/tunnel/tailscale-enable", h.HandleTailscaleEnable)
+		r.Post("/tunnel/tailscale-disable", h.HandleTailscaleDisable)
+		// Qoder daily-credit check-in state (read-only).
+		r.Get("/qoder/checkins", h.HandleGetQoderCheckins)
+		r.Get("/minimax/checkins", h.HandleGetMiniMaxCheckins)
+		r.Post("/minimax/checkins/{connectionId}", h.HandleMiniMaxCheckinNow)
+		// Usage & Quotas
+		r.Get("/usage/providers", h.HandleGetUsageProviders)
+		// Usage per client API key. Registered before the {connectionId}
+		// route: chi matches in order, so a route added after it would be
+		// read as a connection id.
+		r.Get("/usage/api-keys", h.HandleGetUsageByAPIKey)
+		// AutoClaw credits. A static segment registered before the
+		// {connectionId} route for the same reason as api-keys above.
+		r.Get("/usage/autoclaw-credits", h.HandleGetAutoClawCredits)
+		r.Get("/usage/{connectionId}", h.HandleGetConnectionUsage)
+		// Codex reset credits. These sit one segment deeper than the
+		// per-connection usage route, so chi matches them without the static
+		// before-parameter ordering that /usage/providers needs.
+		r.Get("/usage/{connectionId}/reset-credits", h.HandleListCodexResetCredits)
+		r.Post("/usage/{connectionId}/reset-credits/consume", h.HandleConsumeCodexResetCredit)
+
+		// GLM Reset Cards (Z.ai international). Only for provider == "glm".
+		r.Get("/usage/{connectionId}/glm-reset-cards", h.HandleGetGLMResetCards)
+		r.Post("/usage/{connectionId}/glm-reset-cards", h.HandleRedeemGLMResetCard)
+
+		// Claude reset credits (cedar_ember grants).
+		r.Get("/usage/{connectionId}/claude-reset-credits", h.HandleListClaudeResetCredits)
+		r.Post("/usage/{connectionId}/claude-reset-credits/consume", h.HandleConsumeClaudeResetCredit)
+
+		// Cache Analytics & Management
+		r.Get("/resilience", h.HandleGetResilience)
+		r.Post("/resilience/reset", h.HandleResetResilience)
+
+		// Per-model circuit breaker (one provider/model pair, distinct from the
+		// provider breaker above). Static before the parameterised reset so a
+		// request to reset everything is not read as a reset of the model named
+		// "reset".
+		r.Get("/model-breakers", h.HandleGetModelBreakers)
+		r.Post("/model-breakers/reset", h.HandleResetAllModelBreakers)
+		r.Post("/model-breakers/{provider}/{model}/reset", h.HandleResetModelBreaker)
+		r.Get("/cache", h.HandleGetCache)
+		r.Delete("/cache", h.HandleDeleteCache)
+		r.Get("/cache/entries", h.HandleGetCacheEntries)
+		r.Delete("/cache/entries", h.HandleDeleteCacheEntry)
+		r.Post("/cache/semantic/invalidate", h.HandleInvalidateSemanticCache)
+
+		// Compression Analytics
+		r.Get("/analytics/compression", h.HandleGetCompressionAnalytics)
+	})
+	// Operator-supplied dashboard assets (the white-label logo). Registered
+	// here as well as in SetupServerRouter because that table is mounted by
+	// tests only: a route added there alone is reachable in a unit test and
+	// 404s on the real server, which is how the upload half was nearly
+	// shipped. The page gate that guards it in production is applied by
+	// SetupServerRouter, not here — the test router has no session to present.
+	r.Get("/uploads/*", h.HandleServeUploads)
+}
