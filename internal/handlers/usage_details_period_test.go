@@ -5,10 +5,7 @@ import (
 	"time"
 )
 
-// TestDetailsSince pins the ?period mapping the Details tab relies on. The
-// resolver is shared with /api/usage/stats on purpose: if the two disagreed,
-// "Last 7 days" would mean one window in the KPI row and another in the table
-// below it, with nothing on screen saying so.
+// TestDetailsSince pins the rolling cutoff for request history.
 func TestDetailsSince(t *testing.T) {
 	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 
@@ -24,7 +21,7 @@ func TestDetailsSince(t *testing.T) {
 		{name: "a custom hour window", period: "6h", want: "2026-03-10T06:00:00Z"},
 		{name: "a custom day window", period: "7d", want: "2026-03-03T12:00:00Z"},
 		{name: "60d matches the preset", period: "60d", want: "2026-01-09T12:00:00Z"},
-		{name: "an unknown value follows the stats fallback", period: "nonsense", want: "2026-03-03T12:00:00Z"},
+		{name: "an unknown value uses seven days", period: "nonsense", want: "2026-03-03T12:00:00Z"},
 	}
 
 	for _, tt := range tests {
@@ -33,5 +30,16 @@ func TestDetailsSince(t *testing.T) {
 				t.Errorf("detailsSince(%q) = %q, want %q", tt.period, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestDetailsSinceKeepsLocalWallTimeAcrossDST(t *testing.T) {
+	location, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, location)
+	if got, want := detailsSince("7d", now), "2026-03-03T20:00:00Z"; got != want {
+		t.Errorf("detailsSince(7d) = %q, want %q", got, want)
 	}
 }

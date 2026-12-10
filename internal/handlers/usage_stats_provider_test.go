@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"9router/proxy/internal/db"
 )
@@ -77,7 +78,7 @@ func TestHandleUsageStats_DailyByProviderHasNoLastUsed(t *testing.T) {
 			"openai": {"requests": 5, "promptTokens": 100, "completionTokens": 50, "cost": 0.002}
 		}
 	}`
-	if _, err := database.Exec(`INSERT INTO usageDaily (dateKey, data) VALUES ('2026-10-14', ?)`, dailyJSON); err != nil {
+	if _, err := database.Exec(`INSERT INTO usageDaily (dateKey, data) VALUES (?, ?)`, time.Now().Format("2006-01-02"), dailyJSON); err != nil {
 		t.Fatalf("seed usageDaily: %v", err)
 	}
 
