@@ -48,6 +48,8 @@ func validateProviderKey(ctx context.Context, provider string, cfg providers.Pro
 	}
 
 	switch provider {
+	case "desearch":
+		return validateDesearchKey(ctx, cfg.ValidateURL, apiKey)
 	case "opencode", "opencode-go":
 		return validateOpencode(ctx, cfg, psd, apiKey)
 	case "cloudflare-ai":

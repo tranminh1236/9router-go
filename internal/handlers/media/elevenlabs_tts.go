@@ -203,19 +203,10 @@ func (h *MediaHandler) tryElevenLabsTTSConn(w http.ResponseWriter, r *http.Reque
 		return http.StatusBadGateway, "ElevenLabs TTS returned empty audio", true, false
 	}
 
-	if h.Repo != nil {
-		_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
-		if !handlerutil.IsProbeContext(r.Context()) {
-			_ = h.Repo.UnlockConnectionModel(r.Context(), conn.ID, modelInfo.Model)
-		}
+	if h.writeTTSResponse(w, r, respFmt, respBody, out.mime, out.format) == nil && r.Context().Err() == nil {
+		h.recordSpeechConnectionSuccess(r, conn, modelInfo.Model)
+		h.trackTTSUsage("elevenlabs", modelInfo.Model)
 	}
-	h.trackTTSUsage("elevenlabs", modelInfo.Model)
-	// writeTTSResponse needs the original response format string for json envelope handling.
-	wtFmt := respFmt
-	if wtFmt == "" {
-		wtFmt = "mp3"
-	}
-	h.writeTTSResponse(w, r, wtFmt, respBody, out.mime, out.format)
 	return 0, "", false, true
 }
 

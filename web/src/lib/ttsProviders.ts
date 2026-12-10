@@ -15,6 +15,11 @@ export interface TTSProviderConfig {
 }
 
 export const TTS_PROVIDER_CONFIG: Record<string, TTSProviderConfig> = {
+  xai: {
+    hasModelSelector: true,
+    hasVoiceIdInput: true,
+    voiceSource: 'manual',
+  },
   'google-tts': {
     hasLanguageDropdown: false,
     hasModelSelector: false,

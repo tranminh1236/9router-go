@@ -66,8 +66,9 @@ func (h *MediaHandler) forwardTTSRequest(w http.ResponseWriter, r *http.Request,
 			handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
 			return
 		}
-		h.writeTTSResponse(w, r, req.ResponseFormat, audio, "audio/mpeg", "mp3")
-		h.trackTTSUsage(modelInfo.Provider, modelInfo.Model)
+		if h.writeTTSResponse(w, r, req.ResponseFormat, audio, "audio/mpeg", "mp3") == nil && r.Context().Err() == nil {
+			h.trackTTSUsage(modelInfo.Provider, modelInfo.Model)
+		}
 		return
 	}
 
@@ -86,8 +87,9 @@ func (h *MediaHandler) forwardTTSRequest(w http.ResponseWriter, r *http.Request,
 			handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
 			return
 		}
-		h.writeTTSResponse(w, r, req.ResponseFormat, audio, "audio/mpeg", "mp3")
-		h.trackTTSUsage(modelInfo.Provider, modelInfo.Model)
+		if h.writeTTSResponse(w, r, req.ResponseFormat, audio, "audio/mpeg", "mp3") == nil && r.Context().Err() == nil {
+			h.trackTTSUsage(modelInfo.Provider, modelInfo.Model)
+		}
 		return
 	}
 
@@ -116,6 +118,18 @@ func (h *MediaHandler) forwardTTSRequest(w http.ResponseWriter, r *http.Request,
 	h.forwardMediaRequest(w, r, body, "tts-1", "/v1/audio/speech")
 }
 
+func (h *MediaHandler) recordSpeechConnectionSuccess(r *http.Request, conn *models.ProviderConnection, model string) {
+	if conn == nil || h.Repo == nil || r.Context().Err() != nil {
+		return
+	}
+	_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
+	if !handlerutil.IsProbeContext(r.Context()) {
+		if err := h.Repo.RecoverSpeechConnection(r.Context(), conn, model); err != nil {
+			log.Warn("media", "speech connection health update failed", "connection", conn.ID, "error", err)
+		}
+	}
+}
+
 func (h *MediaHandler) trackTTSUsage(provider, model string) {
 	usagetracker.GetTracker().PushRecent(usagetracker.RecentRequest{
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
@@ -125,7 +139,7 @@ func (h *MediaHandler) trackTTSUsage(provider, model string) {
 	}, h.Repo)
 }
 
-func (h *MediaHandler) writeTTSResponse(w http.ResponseWriter, r *http.Request, reqFormat string, audio []byte, mimeType, ext string) {
+func (h *MediaHandler) writeTTSResponse(w http.ResponseWriter, r *http.Request, reqFormat string, audio []byte, mimeType, ext string) error {
 	isJSON := reqFormat == "json" || r.URL.Query().Get("response_format") == "json"
 	if isJSON {
 		w.Header().Set("Content-Type", "application/json")
@@ -134,14 +148,15 @@ func (h *MediaHandler) writeTTSResponse(w http.ResponseWriter, r *http.Request, 
 			"format": ext,
 			"audio":  base64.StdEncoding.EncodeToString(audio),
 		})
-		_, _ = w.Write(jsonBytes)
-		return
+		_, err := w.Write(jsonBytes)
+		return err
 	}
 	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(audio)))
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"speech.%s\"", ext))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(audio)
+	_, err := w.Write(audio)
+	return err
 }
 
 func (h *MediaHandler) forwardNvidiaTTS(w http.ResponseWriter, r *http.Request, body []byte, modelInfo *chat.ModelInfo, input, voice, respFmt string) {
@@ -186,18 +201,20 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 		return http.StatusUnauthorized, "no API key found for nvidia", false
 	}
 
-	modelID := strings.Split(modelInfo.Model, "/")[0]
-	if modelID == "" {
-		modelID = "fastpitch"
+	model := modelInfo.Model
+	if model == "nvidia" {
+		model = ""
 	}
-	voiceID := voice
-	if voiceID == "" || voiceID == "alloy" {
-		parts := strings.Split(modelInfo.Model, "/")
-		if len(parts) > 1 {
-			voiceID = parts[1]
-		} else {
-			voiceID = "default"
-		}
+	known := providers.KnownProviders["nvidia"].TTSModels
+	modelID, voiceID := configuredSpeechModel(model, voice, known)
+	// Configured catalog IDs have Node's suffix precedence. Retain direct
+	// custom model IDs for installations using an overridden NIM endpoint.
+	if model != "" && !strings.Contains(model, "/") && providers.GetProviderModelKind("nvidia", model) != "tts" &&
+		connData.BaseURL != "" {
+		modelID, voiceID = model, voice
+	}
+	if voiceID == "" {
+		voiceID = "default"
 	}
 
 	payload := map[string]any{
@@ -252,18 +269,10 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 		return http.StatusBadGateway, "failed to read nvidia audio response", true
 	}
 
-	if h.Repo != nil {
-		h.Repo.UpdateConnectionLastUsed(conn.ID)
-		// A probe must not clear production state: the lock belongs to a real
-		// failure, and one click of Test would erase the backoff the
-		// operator is relying on. UpdateConnectionLastUsed still runs — the
-		// probe really did reach the provider.
-		if !handlerutil.IsProbeContext(r.Context()) {
-			_ = h.Repo.UnlockConnectionModel(r.Context(), conn.ID, modelInfo.Model)
-		}
+	if h.writeTTSResponse(w, r, respFmt, audioBytes, "audio/wav", "wav") == nil && r.Context().Err() == nil {
+		h.recordSpeechConnectionSuccess(r, conn, modelInfo.Model)
+		h.trackTTSUsage("nvidia", modelInfo.Model)
 	}
-	h.trackTTSUsage("nvidia", modelInfo.Model)
-	h.writeTTSResponse(w, r, respFmt, audioBytes, "audio/wav", "wav")
 	return 0, "", true
 }
 
@@ -273,8 +282,14 @@ func nvidiaTTSURL(chatH *chat.ChatHandler, connData *chat.ConnectionData) string
 	if connData != nil && connData.BaseURL != "" {
 		return strings.TrimRight(connData.BaseURL, "/")
 	}
-	if cfg, err := chatH.GetProviderConfig("nvidia", connData); err == nil && cfg != nil && cfg.BaseURL != "" {
-		return strings.TrimRight(cfg.BaseURL, "/")
+	known := providers.KnownProviders["nvidia"]
+	if cfg, err := chatH.GetProviderConfig("nvidia", connData); err == nil && cfg != nil {
+		if cfg.BaseURL != "" && cfg.BaseURL != known.BaseURL {
+			return strings.TrimRight(cfg.BaseURL, "/")
+		}
+		if cfg.TTSURL != "" {
+			return cfg.TTSURL
+		}
 	}
-	return "https://integrate.api.nvidia.com/v1/audio/speech"
+	return known.TTSURL
 }

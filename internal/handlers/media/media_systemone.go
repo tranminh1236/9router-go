@@ -96,7 +96,7 @@ func (h *MediaHandler) forwardSystemoneRequest(w http.ResponseWriter, r *http.Re
 	usePinned := preferredConnID != ""
 	finalModel := ""
 	if h.Repo != nil {
-		if customs, err := h.Repo.GetCustomModels(); err == nil {
+		if customs, err := h.Repo.GetCustomModelsContext(r.Context()); err == nil {
 			for _, cm := range customs {
 				if cm != nil && (cm.ProviderAlias == modelInfo.Provider || providers.ResolveAlias(cm.ProviderAlias) == providers.ResolveAlias(modelInfo.Provider)) && cm.ID == modelInfo.Model && cm.UpstreamModelID != "" {
 					finalModel = cm.UpstreamModelID
