@@ -105,7 +105,7 @@ func (h *ChatHandler) recordModelCooldown(ctx context.Context, provider, model, 
 		return
 	}
 
-	isGatewayFault := ue.StatusCode >= 500 && ue.StatusCode <= 504
+	isGatewayFault := ue.StatusCode >= 500 && ue.StatusCode <= 504 && !quotaThrottleStatus(ue)
 	errorText := extractErrorText(ue.Body)
 	shouldRecord := ue.StatusCode == http.StatusNotFound ||
 		(ue.StatusCode == http.StatusTooManyRequests && isModelScopedError(ue.StatusCode, errorText, model, ue.Body)) ||

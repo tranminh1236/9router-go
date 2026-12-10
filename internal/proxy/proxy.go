@@ -225,26 +225,15 @@ func isDeadKeepAliveSocket(err error, resp *http.Response) bool {
 	return strings.Contains(strings.ToLower(err.Error()), idleConnClosedError)
 }
 
-// send performs one attempt through client, defaulting to the shared client.
-//
-// One attempt may land on an idle keep-alive socket the upstream edge already
-// reaped (a load balancer's idle timeout, a NAT reaping the mapping). Nothing
-// reached the provider, so the request is replayed exactly once on a fresh
-// socket — upstream decolua/9router@963787f73. Only a request whose body can be
-// rebuilt (req.GetBody, which http.NewRequestWithContext installs for every
-// request this file builds) is replayed: the first attempt consumed the bytes
-// and a truncated POST is worse than the failure it would replace. A replay that
-// still fails is reported verbatim, so the caller sees one error and not two.
-//
-// shortcut: an origin that closes every keep-alive socket it accepts makes each
-// request pay one extra dial. Upstream accepts that cost; track the retry in
-// metrics before adding a circuit breaker.
+// send can recover a read-only request on a dead connection. A reset or
+// EOF before response headers does not say whether a POST reached its origin.
+// Let net/http recover writes it knows never left the connection.
 func send(client *http.Client, req *http.Request) (*http.Response, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
 	resp, err := client.Do(req)
-	if !isDeadKeepAliveSocket(err, resp) {
+	if !readOnlyHTTPMethod(req.Method) || !isDeadKeepAliveSocket(err, resp) {
 		return resp, err
 	}
 	if req.GetBody == nil || req.Context().Err() != nil {
@@ -267,6 +256,15 @@ func send(client *http.Client, req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("upstream request after dead keep-alive retry: %w", err)
 	}
 	return resp, nil
+}
+
+func readOnlyHTTPMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+		return true
+	default:
+		return false
+	}
 }
 
 // replayDirect retries the request once through directProxyClient.
@@ -422,6 +420,8 @@ func doPreparedRequest(ctx context.Context, client *http.Client, method, url str
 	})
 }
 
+type singleAttemptKey struct{}
+
 // SendOnce sends one JSON request through client and returns whatever answer
 // arrives, whatever its status. Unlike DoRequest it never replays: no
 // transient-status retry, no direct replay after an apparent proxy failure (a
@@ -430,11 +430,17 @@ func doPreparedRequest(ctx context.Context, client *http.Client, method, url str
 // such as a custom JSON business endpoint whose operation may already have
 // run. The caller owns resp.Body and decides which statuses are errors.
 func SendOnce(ctx context.Context, client *http.Client, method, url string, headers map[string]string, body []byte) (*http.Response, error) {
-	req, err := newJSONRequest(ctx, method, url, headers, canonicalChatBody(body))
+	req, err := newJSONRequest(context.WithValue(ctx, singleAttemptKey{}, true), method, url, headers, canonicalChatBody(body))
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
-	resp, err := send(client, req)
+	if client == nil {
+		client = http.DefaultClient
+	}
+	single := *client
+	single.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	req.GetBody = nil
+	resp, err := single.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("upstream request: %w", err)
 	}

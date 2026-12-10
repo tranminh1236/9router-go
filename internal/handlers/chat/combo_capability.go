@@ -17,7 +17,7 @@ func isRetryableComboError(ue *upstreamError) bool {
 		return false
 	}
 	if ue.StatusCode >= 400 && ue.StatusCode < 500 &&
-		ue.StatusCode != http.StatusTooManyRequests &&
+		cooldownStatus(ue) != http.StatusTooManyRequests &&
 		!providers.FreePiIsConcurrentSessionCode(ue.Body) {
 		return false
 	}
@@ -37,11 +37,14 @@ func isRetryableComboError(ue *upstreamError) bool {
 // of them can serve. Re-sending a true request-scoped 4xx to those connections
 // cannot help: the request is what was rejected.
 func isRequestScopedComboError(ue *upstreamError) bool {
-	if ue == nil || ue.StatusCode < 400 || ue.StatusCode >= 500 {
+	if ue == nil {
 		return false
 	}
-	if ue.StatusCode == http.StatusTooManyRequests {
+	if cooldownStatus(ue) == http.StatusTooManyRequests {
 		return !ue.Local && rateLimitScope(ue.Body, extractErrorText(ue.Body)) == rateLimitRequest
+	}
+	if ue.StatusCode < 400 || ue.StatusCode >= 500 {
+		return false
 	}
 	// free-pi's `concurrent_session` is a 409 whose verdict is about the
 	// ACCOUNT'S capacity, not about the request: the account already holds its

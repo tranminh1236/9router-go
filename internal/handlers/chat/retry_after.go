@@ -28,7 +28,7 @@ var retryAfterEligibleStatuses = map[int]bool{
 }
 
 // isRetryAfterEligibleStatus reports whether a final combo status is
-// rate-limit-class and may carry the pass-wide reset window. Ported from
+// rate-limit-class and may carry a reset window. Ported from
 // OmniRoute open-sse/services/combo/unavailableRetryGate.ts (#8486 Part B).
 func isRetryAfterEligibleStatus(status int) bool {
 	return retryAfterEligibleStatuses[status]
@@ -137,7 +137,10 @@ type passRetry struct {
 
 // note folds an upstream failure into the pass-wide wait.
 func (p *passRetry) note(ue *upstreamError) {
-	if ue.StatusCode == http.StatusTooManyRequests {
+	if isRequestScopedComboError(ue) {
+		return
+	}
+	if cooldownStatus(ue) == http.StatusTooManyRequests {
 		p.rateLimited = true
 	}
 	if wait, ok := retryAfterWait(ue); ok && (p.earliest == 0 || wait < p.earliest) {
@@ -159,17 +162,38 @@ func (p *passRetry) wait() time.Duration {
 	return addRetryJitter(w)
 }
 
-// writeError answers the client with lastErr, publishing the earliest
-// Retry-After the pass collected three ways: the Retry-After header, the
-// human-readable suffix on the error message, and the reset_at / retry_after
-// pair in the JSON error object. The body fields exist because a client that
-// never surfaces headers — a browser SDK, a log-only integration — has no
-// other way to learn when the combo becomes usable again.
-//
-// Without a usable reset the upstream body is forwarded untouched: an invented
-// reset instant would send clients into a retry loop against a quota with no
-// known end.
+// unavailableComboConnections is the gateway's synthetic exhaustion response.
+// It can use a pass-wide wait because it describes the pool rather than a
+// particular upstream refusal.
+var unavailableComboConnections = &upstreamError{
+	StatusCode: http.StatusTooManyRequests,
+	Body:       []byte(`{"error":{"message":"all connections for this provider are rate-limited","type":"rate_limit_error","code":429}}`),
+}
+
+// writeError publishes a selected upstream error's own wait. The pass-wide
+// wait drives internal retries and the synthetic exhaustion response.
 func (p *passRetry) writeError(cw *committedResponseWriter, lastErr *upstreamError) {
+	var wait time.Duration
+	if isRetryAfterEligibleStatus(cooldownStatus(lastErr)) {
+		if lastErr == unavailableComboConnections {
+			wait = p.earliest
+		} else {
+			wait, _ = retryAfterWait(lastErr)
+		}
+		if wait > 0 {
+			cw.Header().Set("Retry-After", strconv.Itoa(ceilSeconds(wait)))
+		}
+	} else {
+		wait = 0
+		if lastErr.StatusCode == http.StatusRequestEntityTooLarge {
+			// A size refusal may explicitly ask the client to retry. Forward
+			// that header as sent, without synthesizing a quota reset.
+			if raw := lastErr.Header.Get("Retry-After"); raw != "" {
+				cw.Header().Set("Retry-After", raw)
+			}
+		}
+	}
+
 	// A client that asked for a stream must be answered with one. The body is
 	// the same JSON either way; what changes is the envelope. Writing the bare
 	// document under a text/event-stream Content-Type leaves the client with no
@@ -207,14 +231,10 @@ func (p *passRetry) writeError(cw *committedResponseWriter, lastErr *upstreamErr
 	// too. The upstream content type is not trusted here: a 429 served as
 	// text/html is what makes an SDK report a parse crash instead of a quota.
 	cw.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)
-	// earliest is the minimum across every member of the pass, so it only
-	// describes lastErr when lastErr is itself rate-limit-class. A config-class
-	// terminal must not inherit another member's window.
-	if p.earliest > 0 && isRetryAfterEligibleStatus(lastErr.StatusCode) {
-		sec := max(ceilSeconds(p.earliest), 1)
-		cw.Header().Set("Retry-After", strconv.Itoa(sec))
-		retryAt := time.Now().UTC().Add(p.earliest)
-		retryHuman := formatRetryAfter(retryAt.Format(time.RFC3339))
+	if wait > 0 {
+		sec := ceilSeconds(wait)
+		retryAt := time.Now().UTC().Add(wait)
+		retryHuman := formatRetryDuration(wait)
 		var errBody map[string]any
 		if err := json.Unmarshal(lastErr.Body, &errBody); err == nil {
 			if errObj, ok := errBody["error"].(map[string]any); ok {

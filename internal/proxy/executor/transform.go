@@ -204,43 +204,52 @@ func HasUnicodePropertyEscape(pattern string) bool {
 
 // StripCodexUnsupportedPatterns strips \p{...} / \P{...} patterns from JSON Schema parameters (parity with #3922).
 func StripCodexUnsupportedPatterns(schema map[string]any) map[string]any {
-	cleaned := stripCodexNode(schema)
+	cleaned := stripCodexNode(schema, false)
 	if m, ok := cleaned.(map[string]any); ok {
 		return m
 	}
 	return schema
 }
 
-func stripCodexNode(node any) any {
-	switch v := node.(type) {
-	case map[string]any:
-		next := make(map[string]any, len(v))
-		for k, val := range v {
-			if k == "pattern" {
-				if str, ok := val.(string); ok && HasUnicodePropertyEscape(str) {
-					continue
-				}
-			}
-			if k == "properties" {
-				if props, ok := val.(map[string]any); ok {
-					cleanedProps := make(map[string]any, len(props))
-					for propName, propSchema := range props {
-						cleanedProps[propName] = stripCodexNode(propSchema)
-					}
-					next[k] = cleanedProps
-					continue
-				}
-			}
-			next[k] = stripCodexNode(val)
-		}
-		return next
-	case []any:
-		next := make([]any, len(v))
-		for i, item := range v {
-			next[i] = stripCodexNode(item)
-		}
-		return next
-	default:
-		return v
+func stripCodexNode(node any, stripUniqueItems bool) any {
+	schema, ok := node.(map[string]any)
+	if !ok {
+		return node
 	}
+	next := make(map[string]any, len(schema))
+	for key, value := range schema {
+		switch key {
+		case "pattern":
+			if pattern, ok := value.(string); ok && HasUnicodePropertyEscape(pattern) {
+				continue
+			}
+		case "uniqueItems":
+			if stripUniqueItems {
+				continue
+			}
+		case "properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies":
+			if entries, ok := value.(map[string]any); ok {
+				children := make(map[string]any, len(entries))
+				for name, child := range entries {
+					children[name] = stripCodexNode(child, stripUniqueItems)
+				}
+				value = children
+			}
+		case "items", "prefixItems", "allOf", "anyOf", "oneOf":
+			if items, ok := value.([]any); ok {
+				children := make([]any, len(items))
+				for i, child := range items {
+					children[i] = stripCodexNode(child, stripUniqueItems)
+				}
+				value = children
+			} else if key == "items" {
+				value = stripCodexNode(value, stripUniqueItems)
+			}
+		case "additionalItems", "additionalProperties", "contains", "contentSchema",
+			"if", "then", "else", "not", "propertyNames", "unevaluatedItems", "unevaluatedProperties":
+			value = stripCodexNode(value, stripUniqueItems)
+		}
+		next[key] = value
+	}
+	return next
 }

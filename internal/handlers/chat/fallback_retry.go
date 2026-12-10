@@ -427,7 +427,7 @@ func retryAfterInstantString(ts time.Time) (string, bool) {
 }
 
 // formatRetryAfter formats an ISO timestamp into a human-readable "reset after Xm Ys" string.
-// Returns "" when the timestamp is empty, unparseable, or in the past.
+// Returns "" when the timestamp is empty or unparseable.
 func formatRetryAfter(isoTimestamp string) string {
 	if isoTimestamp == "" {
 		return ""
@@ -436,14 +436,11 @@ func formatRetryAfter(isoTimestamp string) string {
 	if err != nil {
 		return ""
 	}
-	// time.Until is a Duration in nanoseconds. Dividing by 1000 yielded
-	// milliseconds, so a 150s cooldown read as "reset after 41399h" and
-	// contradicted the Retry-After header sent alongside it.
-	remaining := time.Until(parsed)
-	if remaining <= 0 {
-		return "reset after 0s"
-	}
-	totalSec := int((remaining + time.Second - 1) / time.Second) // ceil
+	return formatRetryDuration(time.Until(parsed))
+}
+
+func formatRetryDuration(wait time.Duration) string {
+	totalSec := ceilSeconds(wait)
 	h := totalSec / 3600
 	m := (totalSec % 3600) / 60
 	s := totalSec % 60

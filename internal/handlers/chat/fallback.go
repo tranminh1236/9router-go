@@ -391,7 +391,7 @@ func (h *ChatHandler) handleAccountFallback(
 		}
 
 		var ue *upstreamError
-		if errors.As(lastErr, &ue) && ue.StatusCode == http.StatusTooManyRequests && isRequestScopedComboError(ue) {
+		if errors.As(lastErr, &ue) && cooldownStatus(ue) == http.StatusTooManyRequests && isRequestScopedComboError(ue) {
 			return lastErr
 		}
 		if errors.As(lastErr, &ue) && providers.IsModelDeprecation(ue.StatusCode, ue.Body) {
@@ -414,7 +414,7 @@ func (h *ChatHandler) handleAccountFallback(
 			h.recordModelCooldown(ctx, provider, model, connObj.ID, ue)
 		}
 		modelScoped := errors.As(lastErr, &ue) && providers.RetryModelScopedError(ue.StatusCode, extractErrorText(ue.Body), provider)
-		if modelScoped || (errors.As(lastErr, &ue) && providers.RetryableStatusCodes[ue.StatusCode]) {
+		if modelScoped || (errors.As(lastErr, &ue) && providers.RetryableStatusCodes[cooldownStatus(ue)]) {
 			if handlerutil.IsProbeContext(ctx) {
 				excludeIDs = append(excludeIDs, connObj.ID)
 				continue
@@ -456,8 +456,9 @@ func (h *ChatHandler) handleAccountFallback(
 			currentBackoffLevel := h.Repo.GetConnectionBackoffLevel(ctx, connObj.ID)
 			// Classify error to get dynamic cooldown; provider-scoped rules
 			// key off the canonical provider the request routed to.
-			classification := providers.ClassifyErrorForProvider(ue.StatusCode, errorText, currentBackoffLevel, provider, ue.Body)
-			cooldownSec := retryableCooldownSec(ue.StatusCode, time.Duration(classification.CooldownMs)*time.Millisecond, ue, provider)
+			status := cooldownStatus(ue)
+			classification := providers.ClassifyErrorForProvider(status, errorText, currentBackoffLevel, provider, ue.Body)
+			cooldownSec := retryableCooldownSec(status, time.Duration(classification.CooldownMs)*time.Millisecond, ue, provider)
 			errMsg := errorText
 			if errMsg == "" {
 				errMsg = fmt.Sprintf("%d upstream error", ue.StatusCode)
@@ -579,5 +580,5 @@ func failoverWithoutPark(ctx context.Context, w http.ResponseWriter, err error) 
 		// A refusal this gateway produced itself never exercised the account.
 		return false
 	}
-	return ue.StatusCode >= 500 && ue.StatusCode < 600 && !providers.RetryableStatusCodes[ue.StatusCode]
+	return ue.StatusCode >= 500 && ue.StatusCode < 600 && !providers.RetryableStatusCodes[cooldownStatus(ue)]
 }

@@ -46,6 +46,9 @@ func rateLimitScope(body []byte, message string) rateLimitScopeKind {
 			return rateLimitAccount
 		}
 		for _, code := range []string{strings.Trim(string(d.Code), "\""), d.Type} {
+			if errclass.LooksLikeCreditErrorCodeString(code) {
+				return rateLimitAccount
+			}
 			switch strings.ToLower(code) {
 			case "insufficient_quota", "usage_limit_reached", "billing_error", "billing_hard_limit_reached", "insufficient_user_quota", "credit_balance_exhausted", "account_quota_exhausted", "account_rate_limit_exceeded":
 				return rateLimitAccount
@@ -85,10 +88,25 @@ func rateLimitScope(body []byte, message string) rateLimitScopeKind {
 	return rateLimitUnspecified
 }
 
+// quotaThrottleStatus recognizes explicit throttle signals carried in statuses
+// that normally indicate a request-size error or a gateway fault.
+func quotaThrottleStatus(ue *upstreamError) bool {
+	return ue != nil && !ue.Local && errclass.QuotaThrottle(ue.StatusCode, ue.Body)
+}
+
+// cooldownStatus shares the 429 backoff and Retry-After rules without changing
+// the upstream status returned to clients.
+func cooldownStatus(ue *upstreamError) int {
+	if quotaThrottleStatus(ue) {
+		return http.StatusTooManyRequests
+	}
+	return ue.StatusCode
+}
+
 // isScopedCooldown combines the provider classifier with the 429 envelope.
 // An explicit account verdict takes priority over a model-scoped text rule.
 func isScopedCooldown(ue *upstreamError, message, model string, classifiedModel bool) bool {
-	if ue.StatusCode == http.StatusTooManyRequests {
+	if cooldownStatus(ue) == http.StatusTooManyRequests {
 		switch rateLimitScope(ue.Body, message) {
 		case rateLimitAccount:
 			return false
@@ -97,7 +115,7 @@ func isScopedCooldown(ue *upstreamError, message, model string, classifiedModel 
 		case rateLimitRequest:
 			return false
 		}
-		return classifiedModel
+		return classifiedModel || (model != "" && ue.StatusCode != http.StatusTooManyRequests)
 	}
 	return classifiedModel || isModelScopedError(ue.StatusCode, message, model, ue.Body)
 }

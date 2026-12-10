@@ -96,16 +96,41 @@ func injectCodexReasoningInclude(envelope map[string]any) bool {
 	return false
 }
 
+// sanitizeCodexToolSchemas applies the validator constraints at Codex dispatch.
+func sanitizeCodexToolSchemas(tools []any) bool {
+	changed := false
+	for _, item := range tools {
+		tool, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		switch tool["type"] {
+		case "namespace":
+			children, _ := tool["tools"].([]any)
+			changed = sanitizeCodexToolSchemas(children) || changed
+		case "function":
+			if params, ok := tool["parameters"].(map[string]any); ok {
+				tool["parameters"] = stripCodexNode(params, true)
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
 // stripCodexUnsupportedTokenParams removes the parameters the ChatGPT Codex
 // OAuth backend rejects with 400 "Unsupported parameter: ...", strips stored
 // item references, injects reasoning include, and enforces the Responses API allowlist.
 func stripCodexUnsupportedTokenParams(body []byte, responsesLite ...bool) []byte {
+	return stripCodexDispatchParams(body, len(responsesLite) > 0 && responsesLite[0], true)
+}
+
+func stripCodexDispatchParams(body []byte, preserveLitePrefix, sanitizeTools bool) []byte {
 	var envelope map[string]any
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return body
 	}
 
-	preserveLitePrefix := len(responsesLite) > 0 && responsesLite[0]
 	var changed bool
 	for _, key := range []string{
 		"temperature", "top_p", "frequency_penalty", "presence_penalty",
@@ -122,6 +147,10 @@ func stripCodexUnsupportedTokenParams(body []byte, responsesLite ...bool) []byte
 	changed = normalizeCodexServiceTier(envelope) || changed
 	changed = stripCodexStoredItemReferences(envelope, preserveLitePrefix) || changed
 	changed = injectCodexReasoningInclude(envelope) || changed
+	if sanitizeTools {
+		tools, _ := envelope["tools"].([]any)
+		changed = sanitizeCodexToolSchemas(tools) || changed
+	}
 
 	// Final allowlist filter (preserves internal _ flags like _compact)
 	for k := range envelope {

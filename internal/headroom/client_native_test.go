@@ -56,6 +56,9 @@ func TestHeadroomClient_NativeToolOutputCompression(t *testing.T) {
 			t.Errorf("output = %q, want the compressed text", output)
 		}
 		// The protocol item next to the leaf keeps its native shape.
+		if input[0].(map[string]any)["call_id"] != "c1" || input[1].(map[string]any)["call_id"] != "c1" {
+			t.Fatal("native call IDs did not survive compression")
+		}
 		if got := input[0].(map[string]any)["type"]; got != "function_call" {
 			t.Errorf("function_call item type = %v, want function_call", got)
 		}
