@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"9router/proxy/internal/errclass"
 	"9router/proxy/internal/log"
 )
 
@@ -75,7 +76,7 @@ func retryTransientUpstream(
 	}
 
 	policy, retryable := transientRetryPolicy[ue.StatusCode]
-	for attempt := 1; retryable && attempt <= policy.attempts; attempt++ {
+	for attempt := 1; retryable && attempt <= policy.attempts && !errclass.QuotaThrottle(ue.StatusCode, ue.Body); attempt++ {
 		elapsed := time.Since(startTime).Milliseconds()
 		waitMs := policy.delay.Milliseconds()
 

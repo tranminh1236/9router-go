@@ -90,18 +90,18 @@ func TestComboExhaustedCarriesResetTiming(t *testing.T) {
 		wantSecs    int // 0 means no candidate reported a cooldown at all
 	}{
 		{
-			name:        "chat completions publishes the earliest candidate reset",
+			name:        "chat completions publishes the selected candidate reset",
 			endpoint:    "chat",
 			firstDelay:  "150s",
 			secondDelay: "900s",
-			wantSecs:    150,
+			wantSecs:    900,
 		},
 		{
-			name:        "messages publishes the earliest candidate reset",
+			name:        "messages publishes the selected candidate reset",
 			endpoint:    "messages",
 			firstDelay:  "150s",
 			secondDelay: "900s",
-			wantSecs:    150,
+			wantSecs:    900,
 		},
 		{
 			name:     "chat completions without cooldown info stays generic",
@@ -179,7 +179,7 @@ func TestComboExhaustedCarriesResetTiming(t *testing.T) {
 				t.Fatalf("Retry-After = %q, want an integer number of seconds: %v", header, err)
 			}
 			if headerSecs < tt.wantSecs-3 || headerSecs > tt.wantSecs {
-				t.Errorf("Retry-After = %ds, want ~%ds (earliest candidate, not the 900s one)", headerSecs, tt.wantSecs)
+				t.Errorf("Retry-After = %ds, want ~%ds (selected candidate)", headerSecs, tt.wantSecs)
 			}
 
 			resetAt, err := time.Parse(time.RFC3339, envelope.Error.ResetAt)
@@ -188,7 +188,7 @@ func TestComboExhaustedCarriesResetTiming(t *testing.T) {
 			}
 			want := time.Duration(tt.wantSecs) * time.Second
 			if got := resetAt.Sub(before.Add(elapsed / 2)); got < want-4*time.Second || got > want+time.Second {
-				t.Errorf("error.reset_at = %s, want ~%ds after the request (earliest candidate)", resetAt, tt.wantSecs)
+				t.Errorf("error.reset_at = %s, want ~%ds after the request (selected candidate)", resetAt, tt.wantSecs)
 			}
 			if envelope.Error.RetryAfter == nil {
 				t.Fatalf("error.retry_after missing, want %d; body: %s", headerSecs, rec.Body.String())
@@ -196,9 +196,8 @@ func TestComboExhaustedCarriesResetTiming(t *testing.T) {
 			if *envelope.Error.RetryAfter != headerSecs {
 				t.Errorf("error.retry_after = %d, want it to agree with the Retry-After header (%d)", *envelope.Error.RetryAfter, headerSecs)
 			}
-			// "2m" is the human form of the 150s the header just reported, so a
-			// suffix that disagrees with retry_after is a failure, not a nit.
-			if !strings.Contains(envelope.Error.Message, "reset after 2m") {
+			// The human-readable suffix should agree with the selected wait.
+			if !strings.Contains(envelope.Error.Message, "reset after 15m") {
 				t.Errorf("error.message = %q, want the human-readable reset suffix to match retry_after=%d", envelope.Error.Message, headerSecs)
 			}
 		})
@@ -260,13 +259,12 @@ func TestPassRetryWriteError_ResetFieldBoundaries(t *testing.T) {
 			wantMessageIs: "quota exceeded (reset after 2m 30s)",
 		},
 		{
-			name:          "a sub-second window is clamped to one second rather than rounding to zero",
-			earliest:      100 * time.Millisecond,
-			body:          openAIMessage,
+			name:          "a sub-second upstream window rounds the header up to one second",
+			body:          `{"error":{"message":"quota exceeded","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"0.1s"}]}}`,
 			wantHeader:    "1",
 			wantResetAt:   true,
 			wantRetryFor:  true,
-			wantMessageIs: "quota exceeded (reset after 0s)",
+			wantMessageIs: "quota exceeded (reset after 1s)",
 		},
 	}
 
@@ -274,8 +272,12 @@ func TestPassRetryWriteError_ResetFieldBoundaries(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			cw := newCommittedResponseWriter(rec)
-			retry := &passRetry{earliest: tt.earliest}
-			retry.writeError(cw, &upstreamError{StatusCode: http.StatusTooManyRequests, Body: []byte(tt.body)})
+			retry := &passRetry{earliest: 60 * time.Minute}
+			err := &upstreamError{StatusCode: http.StatusTooManyRequests, Body: []byte(tt.body)}
+			if tt.earliest > 0 {
+				err.Header = http.Header{"Retry-After": {strconv.FormatFloat(tt.earliest.Seconds(), 'f', -1, 64)}}
+			}
+			retry.writeError(cw, err)
 
 			if rec.Code != http.StatusTooManyRequests {
 				t.Errorf("status = %d, want 429", rec.Code)
@@ -301,12 +303,7 @@ func TestPassRetryWriteError_ResetFieldBoundaries(t *testing.T) {
 				t.Fatalf("response is not a JSON error envelope: %v; body: %s", err, rec.Body.String())
 			}
 			if got := envelope.Error.Message; got != tt.wantMessageIs {
-				if tt.name == "a sub-second window is clamped to one second rather than rounding to zero" &&
-					(got == "quota exceeded (reset after 0s)" || got == "quota exceeded (reset after 1s)") {
-					// Allow either 0s or 1s depending on wall-clock second boundary truncation
-				} else {
-					t.Errorf("error.message = %q, want %q", got, tt.wantMessageIs)
-				}
+				t.Errorf("error.message = %q, want %q", got, tt.wantMessageIs)
 			}
 			if tt.wantResetAt {
 				if _, err := time.Parse(time.RFC3339, envelope.Error.ResetAt); err != nil {

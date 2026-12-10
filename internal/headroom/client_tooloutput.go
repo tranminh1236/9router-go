@@ -36,6 +36,10 @@ type toolOutputProjection struct {
 // thought signatures, call ids/arguments and instructions keep their native
 // format.
 func (c *HeadroomClient) compressNativeToolOutputs(ctx context.Context, reqMap map[string]any, model string, timeoutMs int, body []byte) ([]byte, bool, error) {
+	input, _ := reqMap["input"].([]any)
+	if hasMixedResponsesToolReasoning(input) {
+		return body, false, nil
+	}
 	proj := collectNativeToolOutputText(reqMap)
 	if proj == nil || len(proj.messages) == 0 {
 		return body, false, nil
@@ -80,6 +84,25 @@ func (c *HeadroomClient) compressNativeToolOutputs(ctx context.Context, reqMap m
 		return body, false, nil
 	}
 	return newBody, true, nil
+}
+
+// hasMixedResponsesToolReasoning keeps tool-linked reasoning history out of
+// compression. The projected leaf exchange cannot represent that history.
+func hasMixedResponsesToolReasoning(input []any) bool {
+	var reasoning, tool bool
+	for _, raw := range input {
+		item, _ := raw.(map[string]any)
+		switch item["type"] {
+		case "reasoning":
+			reasoning = true
+		case "function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output":
+			tool = true
+		}
+		if reasoning && tool {
+			return true
+		}
+	}
+	return false
 }
 
 // collectNativeToolOutputText projects a native body's eligible tool-output

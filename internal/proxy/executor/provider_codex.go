@@ -43,7 +43,7 @@ func ForwardCodex(w http.ResponseWriter, req *Request) error {
 	transformedBody = injectCodexPromptCacheKey(transformedBody, sessionID)
 
 	// The ChatGPT Codex backend rejects unsupported parameters and requires the allowlist
-	transformedBody = stripCodexUnsupportedTokenParams(transformedBody, responsesLite)
+	transformedBody = stripCodexDispatchParams(transformedBody, responsesLite, req.Provider != "perplexity-agent")
 	// Only now that the "(level)" suffix is gone can the catalog id be mapped
 	// to its wire id, so this has to follow the transform rather than precede it.
 	transformedBody = rewriteCodexUpstreamModel(transformedBody)

@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"testing"
@@ -49,12 +48,7 @@ func TestPassRetry_WriteErrorPublishesExactSecondsWithoutJitter(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	cw := newCommittedResponseWriter(rec)
-	ue := &upstreamError{
-		StatusCode: http.StatusTooManyRequests,
-		Body:       []byte(`{"error":{"message":"rate limited"}}`),
-	}
-
-	p.writeError(cw, ue)
+	p.writeError(cw, unavailableComboConnections)
 
 	if got := rec.Header().Get("Retry-After"); got != "2" {
 		t.Errorf("Retry-After header = %q, want exact 2 seconds (no jitter leaked to client)", got)

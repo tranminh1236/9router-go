@@ -228,7 +228,7 @@ func isLocalQueueRefusal(ue *upstreamError) bool {
 // the stream died before the first token, and neither is a sibling-model
 // verdict.
 func isComboGatewayFault(ue *upstreamError) bool {
-	if ue == nil || ue.Local || isClassifiedEmptyContentError(ue) {
+	if ue == nil || ue.Local || quotaThrottleStatus(ue) || isClassifiedEmptyContentError(ue) {
 		return false
 	}
 	switch ue.StatusCode {
@@ -352,15 +352,20 @@ func (h *ChatHandler) comboLockRetryable(ctx context.Context, excludeIDs *[]stri
 	if h.comboSkipClassifiedEmptyContent(ctx, excludeIDs, connID, provider, model, ue) {
 		return
 	}
+	h.lockRetryableConnection(ctx, excludeIDs, connID, provider, model, ue)
+}
+
+func (h *ChatHandler) lockRetryableConnection(ctx context.Context, excludeIDs *[]string, connID, provider, model string, ue *upstreamError) bool {
 	currentLevel := h.Repo.GetConnectionBackoffLevel(ctx, connID)
-	cls := providers.ClassifyErrorForProvider(ue.StatusCode, extractErrorText(ue.Body), currentLevel, provider, ue.Body)
+	status := cooldownStatus(ue)
+	cls := providers.ClassifyErrorForProvider(status, extractErrorText(ue.Body), currentLevel, provider, ue.Body)
 	// Upstream parity (checkFallbackError): request-scoped 4xx (400/404/405/
 	// 409/422/...) must not lock the account — the bug is in the request,
 	// not the credential. Only lock when ShouldFallback is set.
 	if !cls.ShouldFallback || cls.CooldownMs <= 0 {
-		return
+		return false
 	}
-	cooldownSec := retryableCooldownSec(ue.StatusCode, time.Duration(cls.CooldownMs)*time.Millisecond, ue, provider)
+	cooldownSec := retryableCooldownSec(status, time.Duration(cls.CooldownMs)*time.Millisecond, ue, provider)
 	lockKey := canonicalLockModel(provider, model)
 	// ignoreRateLimit skips the per-model locks too: on a custom endpoint a
 	// model-scoped 429 is the same upstream window as an account one, and a
@@ -403,8 +408,9 @@ func (h *ChatHandler) comboLockRetryable(ctx context.Context, excludeIDs *[]stri
 			log.Warn("combo", "rate limit lock failed", "conn", connID, "error", err)
 		}
 	}
-	if !modelScoped || ue.StatusCode != http.StatusTooManyRequests {
+	if !modelScoped || status != http.StatusTooManyRequests {
 		*excludeIDs = append(*excludeIDs, connID)
 	}
 	log.Warn("combo", "locked on retryable error", "provider", provider, "model", model, "lockKey", lockKey, "conn", connID, "status", ue.StatusCode, "cooldown_s", cooldownSec)
+	return true
 }

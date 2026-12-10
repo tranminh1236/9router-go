@@ -167,7 +167,7 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 			if !h.Repo.ProviderAvailableForRequest(ctx, modelInfo.Provider, modelInfo.Model) {
 				log.Warn("combo", "skip unhealthy", "provider", modelInfo.Provider, "model", modelInfo.Model)
 				if lastErr == nil {
-					lastErr = &upstreamError{StatusCode: http.StatusTooManyRequests, Body: []byte(`{"error":{"message":"all connections for this provider are rate-limited","type":"rate_limit_error","code":429}}`)}
+					lastErr = unavailableComboConnections
 				}
 				continue
 			}
@@ -391,7 +391,7 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 							}
 						}
 						h.recordModelCooldown(ctx, modelInfo.Provider, modelInfo.Model, connID, ue)
-						if providers.RetryableStatusCodes[ue.StatusCode] {
+						if providers.RetryableStatusCodes[cooldownStatus(ue)] {
 							h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
 						}
 						retry.note(ue)
@@ -492,7 +492,7 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 						// comboLockRetryable: the account is fine, and cooling
 						// it down would take a healthy connection out of the
 						// rotation.
-						if providers.IsModelFitError(ue.StatusCode, ue.Body) {
+						if !quotaThrottleStatus(ue) && providers.IsModelFitError(ue.StatusCode, ue.Body) {
 							log.Info("combo", "model too small for request, next member",
 								"provider", modelInfo.Provider, "model", modelInfo.Model)
 							retry.note(ue)
@@ -512,7 +512,7 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 							lastErr = ue
 							break
 						}
-						if providers.RetryableStatusCodes[ue.StatusCode] {
+						if providers.RetryableStatusCodes[cooldownStatus(ue)] {
 							if isComboGatewayFault(ue) {
 								// recordModelCooldown above already parked this
 								// model on this connection. Keep the account in

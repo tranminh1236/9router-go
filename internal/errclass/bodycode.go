@@ -3,6 +3,7 @@ package errclass
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -121,6 +122,57 @@ func LooksLikeRateLimitWrapped(body []byte) bool {
 		return true
 	}
 	return containsAny(strings.ToLower(string(body)), rateLimitWrappedPhrases)
+}
+
+// QuotaThrottle recognizes the explicit quota vocabulary added upstream in
+// 89cc5698 for 413 and wrapped 503 responses.
+func QuotaThrottle(status int, body []byte) bool {
+	if status != http.StatusRequestEntityTooLarge && status != http.StatusServiceUnavailable {
+		return false
+	}
+	type detail struct {
+		Code    any    `json:"code"`
+		Type    string `json:"type"`
+		Message string `json:"message"`
+	}
+	var envelope struct {
+		detail
+		Error detail `json:"error"`
+	}
+	body = bytes.TrimSpace(body)
+	message := string(body)
+	if json.Unmarshal(body, &envelope) == nil {
+		codes := []any{envelope.Error.Code, envelope.Code, envelope.Error.Type, envelope.Type}
+		if status == http.StatusRequestEntityTooLarge {
+			for _, value := range codes {
+				code, _ := value.(string)
+				switch strings.ToLower(strings.TrimSpace(code)) {
+				case "payload_too_large", "request_entity_too_large", "request_too_large", "content_too_large", "context_length_exceeded":
+					return false
+				}
+			}
+		}
+		if BodyErrorCode(body) == http.StatusTooManyRequests {
+			return true
+		}
+		for _, value := range codes {
+			code, _ := value.(string)
+			if LooksLikeCreditErrorCodeString(code) {
+				return true
+			}
+			switch strings.ToLower(strings.TrimSpace(code)) {
+			case "rate_limit_exceeded", "rate_limit_error", "request_rate_limit_exceeded", "model_rate_limit_exceeded",
+				"account_rate_limit_exceeded", "account_quota_exhausted", "usage_limit_reached",
+				"billing_error", "throttling_error":
+				return true
+			}
+		}
+		message = envelope.Error.Message + " " + envelope.Message
+	}
+	return containsAny(strings.ToLower(message), []string{
+		"tokens per minute", "requests per minute", "exceeded your current quota",
+		"quota exceeded", "account quota", "organization quota",
+	}) || (status == http.StatusServiceUnavailable && LooksLikeCreditsExhausted(message))
 }
 
 // LooksLikeCreditsExhausted reports whether an error body reads as a spent

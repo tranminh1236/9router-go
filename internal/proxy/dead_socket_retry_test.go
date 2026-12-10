@@ -43,13 +43,11 @@ func blackholeEdge(t *testing.T, blackhole int32) (*httptest.Server, *atomic.Int
 	return srv, &served
 }
 
-// TestDoRequest_RetriesDeadKeepAliveSocket is the contract: a request that died
-// on a socket the upstream had already closed must be replayed on a fresh one,
-// not handed back to the caller as a failed provider turn.
+// An ambiguous socket failure can be retried for a read-only method.
 func TestDoRequest_RetriesDeadKeepAliveSocket(t *testing.T) {
 	srv, served := blackholeEdge(t, 1)
 
-	resp, err := DoRequest(context.Background(), srv.Client(), "POST", srv.URL, nil, []byte(`{"model":"gemini-3-pro"}`))
+	resp, err := DoRequest(context.Background(), srv.Client(), http.MethodGet, srv.URL, nil, nil)
 	if err != nil {
 		t.Fatalf("a dead keep-alive socket must be retried, not surfaced: %v", err)
 	}
@@ -105,7 +103,7 @@ func TestIsDeadKeepAliveSocket(t *testing.T) {
 func TestSend_RetriesDeadKeepAliveSocketOnlyOnce(t *testing.T) {
 	srv, served := blackholeEdge(t, 2)
 
-	req, err := newJSONRequest(context.Background(), "POST", srv.URL, nil, []byte(`{"model":"x"}`))
+	req, err := newJSONRequest(context.Background(), http.MethodGet, srv.URL, nil, nil)
 	if err != nil {
 		t.Fatalf("build request: %v", err)
 	}
@@ -137,7 +135,7 @@ func TestSend_DoesNotRetryWithoutReplayableBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	req, err := http.NewRequestWithContext(context.Background(), "POST", srv.URL, io.NopCloser(strings.NewReader(`{"model":"x"}`)))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, io.NopCloser(strings.NewReader(`{"model":"x"}`)))
 	if err != nil {
 		t.Fatalf("build request: %v", err)
 	}

@@ -37,6 +37,9 @@ func (t *FallbackTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	if base == nil {
 		base = http.DefaultTransport
 	}
+	if once, _ := req.Context().Value(singleAttemptKey{}).(bool); once {
+		return base.RoundTrip(req)
+	}
 	direct := t.Direct
 	if direct == nil {
 		direct = defaultDirect()
