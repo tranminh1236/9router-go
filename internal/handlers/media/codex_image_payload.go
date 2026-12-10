@@ -10,8 +10,12 @@ package media
 // code around it.
 
 import (
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
+	"net/url"
+
+	"9router/proxy/internal/handlerutil"
 	"strings"
 
 	"github.com/google/uuid"
@@ -125,30 +129,28 @@ func codexImageBody(req *codexImageRequest, responsesModel, toolModel string) ([
 	return out, nil
 }
 
-// codexEditScope is one Codex image attempt: the endpoint it dials and the
-// request body it sends, chosen once per connection from the request's model
-// and output controls.
-type codexEditScope struct {
-	native bool
-	model  string
+// codexImageScope carries the upstream model and an optional native route.
+type codexImageScope struct {
+	model      string
+	nativePath string
 }
 
-const codexDefaultResponsesBase = "https://chatgpt.com/backend-api/codex/responses"
+const (
+	codexDefaultResponsesBase = "https://chatgpt.com/backend-api/codex/responses"
+	codexNativeGeneration     = "/images/generations"
+	codexNativeEdit           = "/images/edits"
+)
 
-// codexNativeEditURL derives the native Images edits endpoint from the
-// configured base, mirroring upstream CODEX_IMAGES_EDITS_URL. The base is
-// usually the Responses endpoint (`.../codex/responses`), but a connection may
-// override BaseURL to a bare host or a gateway path (`.../backend-api/codex`),
-// so anything that is not already the edits endpoint gets it appended.
-func codexNativeEditURL(base string) string {
-	trimmed := strings.TrimRight(strings.TrimSpace(base), "/")
-	if trimmed == "" {
-		return codexNativeEditURL(codexDefaultResponsesBase)
+// codexNativeImageURL resolves the native sibling of the configured base.
+func codexNativeImageURL(base, path string) string {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if base == "" {
+		base = codexDefaultResponsesBase
 	}
-	if strings.HasSuffix(trimmed, "/images/edits") {
-		return trimmed
+	for _, suffix := range []string{"/responses", codexNativeGeneration, codexNativeEdit} {
+		base = strings.TrimSuffix(base, suffix)
 	}
-	return strings.TrimSuffix(trimmed, "/responses") + "/images/edits"
+	return base + path
 }
 
 // codexHasNativeOutputControls reports whether the request's output controls
@@ -158,101 +160,109 @@ func codexNativeEditURL(base string) string {
 // path where those controls are honoured (upstream hasNativeOutputControls).
 func codexHasNativeOutputControls(model string, req *codexImageRequest) bool {
 	return codexToolImageModels[model] &&
-		(req.N == 0 || req.N == 1) &&
+		(req.N == nil || *req.N == 1) &&
 		(req.Size == "" || req.Size == "auto") &&
 		(req.OutputFormat == "" || strings.EqualFold(req.OutputFormat, "png")) &&
 		(req.Background == "" || req.Background == "auto" || req.Background == "opaque") &&
 		(req.Quality == "" || req.Quality == "auto" || req.Quality == "low" || req.Quality == "medium" || req.Quality == "high") &&
-		req.OutputCompression == 0
+		req.OutputCompression == nil
 }
 
-// codexUseNativeEdit reports whether a reference-image request routes to the
-// native Images edits endpoint, the one Codex CLI uses, instead of the
-// Responses API (upstream shouldUseNativeEdit). The Responses image_generation
-// tool path rejects every GPT Image edit with "Complexity 'medium' is not
-// supported for this image model".
-func codexUseNativeEdit(model string, req *codexImageRequest) bool {
-	return len(codexImageRefs(req)) > 0 && codexHasNativeOutputControls(model, req)
-}
-
-// codexNativeEditBody assembles the native Images edits request, mirroring
-// Codex CLI's ImageEditRequest: {model, prompt, images: [{image_url}], n: 1,
-// size: auto, quality, background} (upstream buildNativeEditBody).
-func codexNativeEditBody(model string, req *codexImageRequest) ([]byte, error) {
-	refs := codexImageRefs(req)
-	images := make([]any, len(refs))
-	for i, ref := range refs {
-		images[i] = map[string]any{"image_url": ref}
-	}
+// codexNativeImageBody assembles the native Images JSON envelope.
+func codexNativeImageBody(scope codexImageScope, req *codexImageRequest) ([]byte, error) {
 	payload := map[string]any{
-		"model":      model,
+		"model":      scope.model,
 		"prompt":     req.Prompt,
-		"images":     images,
 		"n":          1,
 		"size":       "auto",
 		"quality":    lo.Ternary(req.Quality != "", req.Quality, "auto"),
 		"background": lo.Ternary(req.Background != "", req.Background, "auto"),
 	}
+	if scope.nativePath == codexNativeEdit {
+		refs := codexImageRefs(req)
+		images := make([]map[string]string, len(refs))
+		for i, ref := range refs {
+			images[i] = map[string]string{"image_url": ref}
+		}
+		payload["images"] = images
+	} else {
+		payload["output_format"] = "png"
+	}
 	out, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("marshal codex native edit body: %w", err)
+		return nil, fmt.Errorf("marshal codex native image body: %w", err)
 	}
 	return out, nil
 }
 
-// codexEditScopeFor resolves which transport and model a Codex image attempt
-// uses. The native edit path carries the image-model id and dials images/edits;
-// every other request keeps the Responses path and resolves its model through
-// codexImageModels. The model is fixed here, outside the retry loop, so the
-// unsupported-model fallback cannot re-route a native request.
-func codexEditScopeFor(model string, req *codexImageRequest) codexEditScope {
-	if codexUseNativeEdit(model, req) {
-		return codexEditScope{native: true, model: model}
+func codexImageScopeFor(model string, req *codexImageRequest) codexImageScope {
+	if codexHasNativeOutputControls(model, req) {
+		path := codexNativeGeneration
+		if len(codexImageRefs(req)) > 0 {
+			path = codexNativeEdit
+		}
+		return codexImageScope{model: model, nativePath: path}
 	}
 	_, responsesModel, _ := codexImageModels(model)
-	return codexEditScope{model: responsesModel}
+	return codexImageScope{model: responsesModel}
 }
 
-// codexNativeEditJSON answers a native Images response, which carries a plain
-// JSON body with a b64_json (or url) per image rather than the Responses SSE
-// stream (upstream parseResponse native branch).
-func codexNativeEditJSON(payload []byte) (imageB64 string, err error) {
+type codexImageOutput struct {
+	b64 string
+	url string
+}
+
+// parseCodexNativeImage collects the native image and its reported usage together.
+func parseCodexNativeImage(payload []byte, credentials ...string) (codexImageOutput, int64, *codexImageUsage, error) {
 	var body struct {
-		Data []struct {
+		Created int64          `json:"created"`
+		Usage   jsontext.Value `json:"usage"`
+		Data    []struct {
 			B64 string `json:"b64_json"`
 			URL string `json:"url"`
 		} `json:"data"`
 		Error *struct {
 			Message string `json:"message"`
-			Code    string `json:"code"`
-			Type    string `json:"type"`
-			Param   string `json:"param"`
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(payload, &body); err != nil {
-		return "", fmt.Errorf("codex images API returned invalid JSON: %w", err)
+		return codexImageOutput{}, 0, nil, fmt.Errorf("codex images API returned invalid JSON: %w", err)
+	}
+	if body.Error != nil {
+		return codexImageOutput{}, 0, nil, fmt.Errorf("codex images API error: %s", body.Error.Message)
 	}
 	for _, item := range body.Data {
 		if item.B64 != "" {
-			return item.B64, nil
+			return codexImageOutput{b64: item.B64}, body.Created, normalizeCodexImageUsage(body.Usage), nil
 		}
 	}
-	if body.Error != nil {
-		return "", fmt.Errorf("codex images API error: %s", body.Error.Message)
+	for _, item := range body.Data {
+		if validCodexImageURL(item.URL, credentials) {
+			return codexImageOutput{url: item.URL}, body.Created, normalizeCodexImageUsage(body.Usage), nil
+		}
 	}
-	return "", fmt.Errorf("codex images API returned no image")
+	return codexImageOutput{}, 0, nil, fmt.Errorf("codex images API returned no image")
 }
 
-// codexNativeUsage reads the token row a native Images response carried. A
-// native turn may report no usage at all, in which case nothing is recorded.
-func codexNativeUsage(payload []byte) *codexImageUsage {
-	var body struct {
-		Usage any `json:"usage"`
+// validCodexImageURL validates a returned link for serialization only. The
+// gateway does not resolve it, download it, or attach credentials to it.
+func validCodexImageURL(raw string, credentials []string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil || parsed.Fragment != "" ||
+		handlerutil.IsBlockedURLHostname(parsed.Hostname()) || !strings.ContainsAny(parsed.Hostname(), ".:") {
+		return false
 	}
-	if err := json.Unmarshal(payload, &body); err != nil {
-		return nil
+	decodedQuery, err := url.QueryUnescape(parsed.RawQuery)
+	if err != nil {
+		return false
 	}
-	return normalizeCodexImageUsage(body.Usage)
+	for _, credential := range credentials {
+		if credential != "" && (strings.Contains(raw, credential) || strings.Contains(parsed.Path, credential) ||
+			strings.Contains(decodedQuery, credential)) {
+			return false
+		}
+	}
+	return true
 }
 
 // isCodexGpt6SolUnsupported reports whether an upstream 400 response indicates

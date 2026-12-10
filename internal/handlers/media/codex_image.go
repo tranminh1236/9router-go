@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"fmt"
 	"io"
@@ -18,15 +19,8 @@ import (
 	"9router/proxy/internal/usagetracker"
 )
 
-// Codex has no image endpoint of its own: its image models are Responses-API
-// models that emit an image_generation_call item. Before this lane existed a
-// /v1/images/generations request for one of them fell through the generic
-// forwarder and was POSTed to <base>/v1/images/generations, which the ChatGPT
-// backend does not serve — and, because nothing parsed the upstream frames,
-// every Codex image turn was recorded with zero tokens. Upstream parity:
-// open-sse/handlers/imageProviders/codex.js, and commit e10da160 for the usage
-// accounting this lane threads through the response path.
-
+// Codex uses native Images endpoints for eligible GPT Image requests and
+// Responses for virtual image models or requests with other output controls.
 const (
 	codexImageModelSuffix = "-image"
 	codexImageRefDetail   = "high"
@@ -58,31 +52,27 @@ type codexImageRequest struct {
 	Quality      string   `json:"quality"`
 	Background   string   `json:"background"`
 	OutputFormat string   `json:"output_format"`
-	// N is parsed only so the caller's copy of the field is not silently
-	// dropped: upstream answers with exactly one image regardless, and
-	// returning two would mean a second Responses round trip.
-	N int `json:"n"`
+	// Only an omitted count or one image qualifies for native Images.
+	N *int `json:"n"`
 	// OutputCompression is the native PNG/WebP compression level the caller
-	// asked for. Any explicit value is outside the native edit scope, which
-	// only accepts the upstream default, so such a request keeps the
-	// Responses path where its output controls are honoured.
-	OutputCompression int `json:"output_compression"`
+	// asked for. Any explicit value selects the Responses route.
+	OutputCompression *int `json:"output_compression"`
 }
 
 // codexImageUsage is the recorded shape. Cached and reasoning tokens are
 // carried only when the upstream sent usable integers, mirroring
 // normalizeResponsesUsage.
 type codexImageUsage struct {
-	PromptTokens     int  `json:"prompt_tokens"`
-	CompletionTokens int  `json:"completion_tokens"`
-	TotalTokens      int  `json:"total_tokens"`
-	CachedTokens     *int `json:"cached_tokens,omitempty"`
-	ReasoningTokens  *int `json:"reasoning_tokens,omitempty"`
+	PromptTokens     int            `json:"prompt_tokens"`
+	CompletionTokens int            `json:"completion_tokens"`
+	TotalTokens      int            `json:"total_tokens"`
+	CachedTokens     *int           `json:"cached_tokens,omitempty"`
+	ReasoningTokens  *int           `json:"reasoning_tokens,omitempty"`
+	Reported         jsontext.Value `json:"-"`
+	ReportedTotal    *int           `json:"-"`
 }
 
-// handleCodexImage serves a Codex image generation request through the
-// Responses API, rotating accounts in the same shape as the Antigravity image
-// lane.
+// handleCodexImage serves a Codex image request with account rotation.
 func (h *MediaHandler) handleCodexImage(w http.ResponseWriter, r *http.Request, body []byte, modelInfo *chat.ModelInfo) error {
 	if handlerutil.GetServiceKind(r.Context()) == "" {
 		r = r.WithContext(handlerutil.WithServiceKind(r.Context(), "image"))
@@ -105,7 +95,7 @@ func (h *MediaHandler) handleCodexImage(w http.ResponseWriter, r *http.Request, 
 		model = strings.TrimPrefix(model, "cx/")
 	}
 	cleanModel, _, _ := codexImageModels(model)
-	scope := codexEditScopeFor(model, &req)
+	scope := codexImageScopeFor(model, &req)
 
 	pinned := modelInfo.ConnectionID
 	if pinned == "" {
@@ -143,17 +133,15 @@ func (h *MediaHandler) handleCodexImage(w http.ResponseWriter, r *http.Request, 
 			return nil
 		}
 		lastErr = attemptErr
-		if usePinned {
+		if usePinned || r.Context().Err() != nil {
 			return lastErr
 		}
 		excludeIDs = append(excludeIDs, conn.ID)
 	}
 }
 
-// codexImageModels splits the catalog id into the model that answers the
-// Responses call and the image-generation tool model it carries, mirroring
-// resolveCodexImageModels upstream.
-func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request, req *codexImageRequest, scope codexEditScope, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) error {
+// tryCodexImageConn dispatches a native Images or Responses attempt for one account.
+func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request, req *codexImageRequest, scope codexImageScope, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) error {
 	apiKey := chat.ExtractAPIKey(connData)
 	if apiKey == "" {
 		return fmt.Errorf("no API key found for codex connection %s", conn.ID)
@@ -174,11 +162,6 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 	if targetURL == "" {
 		return fmt.Errorf("no Codex responses endpoint configured")
 	}
-	if scope.native {
-		// The native edit endpoint is the base's images/edits sibling, whether
-		// that base is a Responses endpoint, a bare host, or a gateway path.
-		targetURL = codexNativeEditURL(targetURL)
-	}
 
 	client, clientErr := h.ChatH.GetClientForConnection(connData)
 	if clientErr != nil {
@@ -188,8 +171,9 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 	// 302 on this image call cannot walk into a private address.
 	client = guardMediaRedirects(client)
 
-	if scope.native {
-		return h.tryCodexNativeEditConn(w, r, req, scope.model, targetURL, providerCfg, apiKey, client, cleanModel, conn, connData)
+	if scope.nativePath != "" {
+		targetURL = codexNativeImageURL(targetURL, scope.nativePath)
+		return h.tryCodexNativeImageConn(w, r, req, scope, targetURL, providerCfg, apiKey, client, cleanModel, conn, connData)
 	}
 
 	currentResponsesModel := scope.model
@@ -226,18 +210,28 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 			return h.codexImageUpstreamError(r, resp.StatusCode, respBody, conn, cleanModel)
 		}
 
-		image, usage, streamErr := parseCodexImageStream(resp.Body)
+		sse := strings.Contains(r.Header.Get("Accept"), "text/event-stream")
+		var onEvent func(string, string, int)
+		if sse {
+			onEvent = codexImageEvents(w)
+		}
+		image, usage, streamErr := parseCodexImageStream(resp.Body, onEvent)
 		_ = resp.Body.Close()
-		if image == "" {
-			if streamErr != "" {
-				return fmt.Errorf("codex image generation failed: %s", streamErr)
+		if err := r.Context().Err(); err != nil {
+			return err
+		}
+		if image == "" || streamErr != "" {
+			if streamErr == "" {
+				streamErr = "codex did not return an image: the account may not be entitled (paid ChatGPT plan required)"
 			}
-			return fmt.Errorf("codex did not return an image: the account may not be entitled (paid ChatGPT plan required)")
+			if sse {
+				writeCodexImageEvent(w, "error", map[string]string{"message": streamErr})
+				return nil
+			}
+			return fmt.Errorf("codex image generation failed: %s", streamErr)
 		}
 
-		h.recordCodexImageUsage(usage, cleanModel, conn, connData)
-		h.finishCodexImageConn(conn, cleanModel)
-		return writeCodexImageJSON(w, image)
+		return h.finishCodexImageResponse(w, r, req, codexImageOutput{b64: image}, time.Now().Unix(), usage, cleanModel, conn, connData)
 	}
 }
 
@@ -249,12 +243,10 @@ func codexImageToolModel(model string) string {
 	return toolModel
 }
 
-// tryCodexNativeEditConn performs one native Images edits attempt. The native
-// endpoint answers a plain JSON body, so there is no stream to parse and no
-// gpt-6-sol fallback: the request carries the image-model id the endpoint
-// expects and the model is fixed for the turn.
-func (h *MediaHandler) tryCodexNativeEditConn(w http.ResponseWriter, r *http.Request, req *codexImageRequest, model, targetURL string, providerCfg *providers.ProviderConfig, apiKey string, client *http.Client, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) error {
-	payload, err := codexNativeEditBody(model, req)
+// tryCodexNativeImageConn uses the common final response and usage writer
+// for native generation and edits.
+func (h *MediaHandler) tryCodexNativeImageConn(w http.ResponseWriter, r *http.Request, req *codexImageRequest, scope codexImageScope, targetURL string, providerCfg *providers.ProviderConfig, apiKey string, client *http.Client, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) error {
+	payload, err := codexNativeImageBody(scope, req)
 	if err != nil {
 		return err
 	}
@@ -274,19 +266,23 @@ func (h *MediaHandler) tryCodexNativeEditConn(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		return fmt.Errorf("codex image request failed: %w", err)
 	}
-	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	_ = resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if err != nil {
+		return fmt.Errorf("read codex images response: %w", err)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return h.codexImageUpstreamError(r, resp.StatusCode, respBody, conn, cleanModel)
 	}
 
-	image, err := codexNativeEditJSON(respBody)
+	image, created, usage, err := parseCodexNativeImage(respBody, apiKey, connData.APIKey, connData.AccessToken)
 	if err != nil {
 		return err
 	}
-	h.recordCodexImageUsage(codexNativeUsage(respBody), cleanModel, conn, connData)
-	h.finishCodexImageConn(conn, cleanModel)
-	return writeCodexImageJSON(w, image)
+	if created == 0 {
+		created = time.Now().Unix()
+	}
+	return h.finishCodexImageResponse(w, r, req, image, created, usage, cleanModel, conn, connData)
 }
 
 // codexImageUpstreamError classifies a failed upstream response and locks the
@@ -362,18 +358,12 @@ func maskMediaAPIKey(key string) string {
 	return strings.Repeat("*", len(key)-4) + key[len(key)-4:]
 }
 
-// writeCodexImageJSON answers a collecting caller in the OpenAI image shape.
-func writeCodexImageJSON(w http.ResponseWriter, imageB64 string) error {
-	payload := map[string]any{
-		"created": time.Now().Unix(),
-		"data":    []any{map[string]any{"b64_json": imageB64}},
+func (h *MediaHandler) finishCodexImageResponse(w http.ResponseWriter, r *http.Request, req *codexImageRequest, image codexImageOutput, created int64, usage *codexImageUsage, model string, conn *models.ProviderConnection, connData *chat.ConnectionData) error {
+	if err := r.Context().Err(); err != nil {
+		return err
 	}
-	out, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("marshal codex image response: %w", err)
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(out)
-	return nil
+	return writeCodexImageResult(w, r, req.OutputFormat, image, created, usage, func() {
+		h.recordCodexImageUsage(usage, model, conn, connData)
+		h.finishCodexImageConn(conn, model)
+	})
 }
