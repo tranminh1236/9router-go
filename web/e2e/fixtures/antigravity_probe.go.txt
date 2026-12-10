@@ -1,0 +1,25 @@
+// Injected by go build -overlay for the Antigravity Chromium fixture.
+package dashboard
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"strconv"
+)
+
+func init() {
+	probe := validateProbeDo
+	validateProbeDo = func(ctx context.Context, method, url string, headers map[string]string, body []byte) (int, []byte, error) {
+		if url == "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels" {
+			port := os.Getenv("E2E_ANTIGRAVITY_PORT")
+			number, err := strconv.ParseUint(port, 10, 16)
+			if err != nil || number == 0 {
+				return 0, nil, errors.New("missing Antigravity fixture port")
+			}
+			url = "http://" + net.JoinHostPort("127.0.0.1", port) + "/v1internal:fetchAvailableModels"
+		}
+		return probe(ctx, method, url, headers, body)
+	}
+}

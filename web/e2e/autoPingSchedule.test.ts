@@ -47,6 +47,15 @@ async function readSettings(page: Page, baseURL: string): Promise<Record<string,
   return (await res.json()) as Record<string, unknown>
 }
 
+async function saveSchedule(page: Page): Promise<void> {
+  const saved = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.request().method() === 'PUT',
+  )
+  await page.getByRole('button', { name: 'Save' }).click()
+  expect((await saved).ok()).toBe(true)
+  await page.getByRole('heading', { name: 'Auto-ping settings' }).waitFor({ state: 'hidden' })
+}
+
 /** Slots the modal previews, as one string. */
 async function previewText(page: Page): Promise<string> {
   return (await page.locator('p:has-text("→")').first().innerText()).trim()
@@ -111,8 +120,7 @@ describe('auto-ping schedule editor', () => {
     'saving writes both halves of the settings key',
     async () => {
       await page.getByLabel('Pings per day').fill('3')
-      await page.getByRole('button', { name: 'Save' }).click()
-      await page.getByRole('heading', { name: 'Auto-ping settings' }).waitFor({ state: 'hidden' })
+      await saveSchedule(page)
 
       // The schedule half, read back from the server — the whole point of the
       // editor is that the value the scheduler reads is the one set here.
@@ -154,8 +162,7 @@ describe('auto-ping schedule editor', () => {
     async () => {
       await page.getByRole('button', { name: 'Configure auto-ping schedule' }).click()
       await page.getByRole('button', { name: /Off$/ }).click()
-      await page.getByRole('button', { name: 'Save' }).click()
-      await page.getByRole('heading', { name: 'Auto-ping settings' }).waitFor({ state: 'hidden' })
+      await saveSchedule(page)
 
       // The server deletes the entry rather than storing `{enabled:false}`
       // (internal/schedule/autopingconfig.go): keeping the numbers would

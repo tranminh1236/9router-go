@@ -68,8 +68,11 @@ describe('least-busy routing strategy', () => {
   test('the neighbouring strategies are unchanged', async () => {
     // Adding a case must not drop the existing ones: the picker is the only
     // place an operator sets the global strategy.
+    const values = await page.locator('#fallback-strat option').evaluateAll(options =>
+      options.map(option => option.getAttribute('value')),
+    )
     for (const value of ['failover', 'round-robin', 'sticky-round-robin']) {
-      await expect(page.locator(`#fallback-strat option[value="${value}"]`).count()).resolves.toBe(1)
+      expect(values.filter(option => option === value)).toHaveLength(1)
     }
   })
 })
