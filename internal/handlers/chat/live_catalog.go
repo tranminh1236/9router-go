@@ -170,6 +170,9 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 	if accessToken == "" {
 		accessToken = connData.APIKey
 	}
+	if providerID == "kiro" {
+		accessToken = resolveProviderAuthToken(providerID, connData, accessToken)
+	}
 	if accessToken == "" && providerID != "opencode" && providerID != "oc" {
 		return nil
 	}

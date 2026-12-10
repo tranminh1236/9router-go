@@ -35,10 +35,19 @@ func normalizeMistralVibeRequest(body []byte) []byte {
 		return body
 	}
 	var chat map[string]any
-	if err := fastjson.Unmarshal(body, &chat); err != nil {
+	if err := fastjson.Unmarshal(body, &chat); err != nil || chat == nil {
 		return body
 	}
 	changed := false
+	metadata, _ := chat["metadata"].(map[string]any)
+	if metadata == nil {
+		metadata = make(map[string]any, 1)
+		chat["metadata"] = metadata
+	}
+	if source := metadata["call_source"]; source == nil || source == "" {
+		metadata["call_source"] = "vibe_code"
+		changed = true
+	}
 
 	model, _ := chat["model"].(string)
 	if canonical := providers.CanonicalMistralVibeModel(model); canonical != model {
@@ -53,7 +62,7 @@ func normalizeMistralVibeRequest(body []byte) []byte {
 		changed = true
 	}
 
-	// Responses requests only share the alias and store rules with chat. The
+	// Responses requests share the metadata, alias and store rules with chat. The
 	// reference gateway returns before the chat-only renames and defaults, so
 	// sending max_tokens/random_seed there would itself be a 422.
 	if _, hasMessages := chat["messages"]; !hasMessages {

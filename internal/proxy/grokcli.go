@@ -172,7 +172,7 @@ func ForwardKiro(ctx context.Context, client *http.Client, cfg *providers.Provid
 		if effectiveArn := providers.KiroEffectiveProfileARN(authMethod, strings.TrimSpace(rawProfileArn)); effectiveArn != "" {
 			headers["x-amzn-codewhisperer-profile-arn"] = effectiveArn
 		}
-		if tokenType := kiroTokenType(psd); tokenType != "" {
+		if tokenType := KiroTokenType(psd); tokenType != "" {
 			headers["TokenType"] = tokenType
 		}
 		setAuth(headers, cfg, apiKey)
@@ -224,10 +224,10 @@ func kiroServiceUserAgent(psd map[string]any, accessToken string) (string, strin
 	return kiroidentity.Headers(kiroidentity.Seed(psd, "", accessToken), "streaming")
 }
 
-// kiroTokenType mirrors upstream buildHeaders: API-key connections announce
+// KiroTokenType mirrors upstream buildHeaders: API-key connections announce
 // TokenType=API_KEY, enterprise IdP tokens EXTERNAL_IDP, everything else sends
 // no TokenType at all.
-func kiroTokenType(psd map[string]any) string {
+func KiroTokenType(psd map[string]any) string {
 	switch authMethod, _ := psd["authMethod"].(string); authMethod {
 	case "api_key":
 		return "API_KEY"

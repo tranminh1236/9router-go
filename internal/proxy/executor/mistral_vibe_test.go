@@ -247,3 +247,60 @@ func TestForwardMistralLeavesAPILaneUntouched(t *testing.T) {
 		}
 	}
 }
+func TestForwardMistralCallSource(t *testing.T) {
+	for _, tc := range []struct {
+		name, lane, path, body, wantSource string
+	}{
+		{"chat-vibe", "vibe", "/v1/chat/completions", `{"messages":[]}`, "vibe_code"},
+		{"responses-vibe", "vibe", "/v1/responses", `{"input":"hi","metadata":{"call_source":null,"user_id":"fixture"}}`, "vibe_code"},
+		{"chat-explicit", "vibe", "/v1/chat/completions", `{"messages":[],"metadata":{"call_source":"custom","user_id":"fixture"}}`, "custom"},
+		{"responses-empty", "vibe", "/v1/responses", `{"input":"hi","metadata":{"call_source":""}}`, "vibe_code"},
+		{"chat-api", "api", "/v1/chat/completions", `{"messages":[]}`, ""},
+		{"responses-default", "", "/v1/responses", `{"input":"hi"}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			type seenRequest struct {
+				path, auth string
+				body       map[string]any
+			}
+			seen := make(chan seenRequest, 1)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				seen <- seenRequest{r.URL.Path, r.Header.Get("Authorization"), body}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+			}))
+			defer srv.Close()
+
+			original := []byte(tc.body)
+			req := &Request{
+				Ctx: t.Context(), Client: srv.Client(), Provider: "mistral", APIKey: "fixture",
+				Config:   &providers.ProviderConfig{BaseURL: srv.URL + tc.path, AuthScheme: "bearer", AuthHeader: "Authorization"},
+				ConnData: map[string]any{"usageLane": tc.lane}, Body: original,
+			}
+			rec := httptest.NewRecorder()
+			if err := ForwardMistral(rec, req); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case got := <-seen:
+				metadata, _ := got.body["metadata"].(map[string]any)
+				source, _ := metadata["call_source"].(string)
+				if got.path != tc.path || got.auth != "Bearer fixture" || source != tc.wantSource ||
+					(tc.wantSource == "" && metadata != nil) ||
+					(strings.Contains(tc.body, "user_id") && metadata["user_id"] != "fixture") {
+					t.Fatalf("unexpected wire: %+v", got)
+				}
+				if tc.path == "/v1/responses" && (got.body["input"] != "hi" || got.body["max_tokens"] != nil) {
+					t.Fatalf("Responses shape changed: %v", got.body)
+				}
+			default:
+				t.Fatal("upstream was not called")
+			}
+			if string(original) != tc.body || rec.Code != http.StatusOK {
+				t.Fatalf("original body modified or request failed: %s, %d", original, rec.Code)
+			}
+		})
+	}
+}

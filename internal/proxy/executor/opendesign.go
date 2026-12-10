@@ -11,6 +11,7 @@ import (
 
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
+	"9router/proxy/internal/translator"
 )
 
 // Open Design OpenDesign Cloud (open-design.ai) / AMR.
@@ -118,6 +119,36 @@ func forwardOpenDesignLane(w http.ResponseWriter, req *Request, cleanModel, lane
 	for k, v := range resp.Header {
 		for _, vv := range v {
 			w.Header().Add(k, vv)
+		}
+	}
+	if resp.StatusCode == http.StatusOK && req.IsStream && isEventStreamResponse(resp.Header) {
+		switch {
+		case lanePath == openDesignChatPath:
+			w.Header().Del("Content-Length")
+			streamReq := *req
+			streamReq.LiftReasoningAliases = true
+			return execSSEStream(w, resp.Body, &streamReq, func(payload []byte) []byte {
+				// The framed payload also covers a usage trailer split across
+				// upstream reads.
+				if usage := translator.ParseResponseUsage(payload); usage != nil {
+					translator.SetUsage(req.Ctx, usage)
+				}
+				return payload
+			})
+		case lanePath == openDesignResponsesPath && translator.IsResponsesClient(req.Ctx):
+			w.WriteHeader(http.StatusOK)
+			var wire io.Writer = w
+			if req.ResponseBuf != nil {
+				wire = io.MultiWriter(w, req.ResponseBuf)
+			}
+			controller := http.NewResponseController(w)
+			return proxy.ScanStream(io.TeeReader(resp.Body, wire), func(payload []byte) {
+				markTTFT(req, req.StartTime)
+				_ = controller.Flush()
+				if usage := translator.ParseResponsesUsage(payload); usage != nil {
+					translator.SetUsage(req.Ctx, usage)
+				}
+			})
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
