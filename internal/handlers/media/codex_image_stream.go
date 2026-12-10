@@ -6,7 +6,6 @@ import (
 	json "encoding/json/v2"
 	"io"
 	"math"
-	"strconv"
 	"strings"
 )
 
@@ -18,19 +17,24 @@ import (
 // arrives. When the upstream emits a failure instead of an image, the error
 // message it carried is returned so the caller surfaces it rather than a
 // generic entitlement message.
-func parseCodexImageStream(r io.Reader) (imageB64 string, usage *codexImageUsage, streamErr string) {
+func parseCodexImageStream(r io.Reader, onEvent func(string, string, int)) (imageB64 string, usage *codexImageUsage, streamErr string) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 
 	event := ""
 	data := strings.Builder{}
 	assistantText := ""
+	var bytesRead int
 	flush := func() {
 		name, payload := event, data.String()
 		event = ""
 		data.Reset()
 		if name == "" || strings.TrimSpace(payload) == "" {
 			return
+		}
+
+		if onEvent != nil {
+			onEvent(name, payload, bytesRead)
 		}
 
 		switch name {
@@ -64,8 +68,9 @@ func parseCodexImageStream(r io.Reader) (imageB64 string, usage *codexImageUsage
 		}
 	}
 
-	for scanner.Scan() {
+	for streamErr == "" && scanner.Scan() {
 		line := scanner.Text()
+		bytesRead += len(line) + 1
 		switch {
 		case strings.HasPrefix(line, "event:"):
 			flush()
@@ -81,6 +86,9 @@ func parseCodexImageStream(r io.Reader) (imageB64 string, usage *codexImageUsage
 		}
 	}
 	flush()
+	if err := scanner.Err(); err != nil && streamErr == "" {
+		streamErr = err.Error()
+	}
 	if imageB64 == "" && streamErr == "" {
 		if text := strings.TrimSpace(assistantText); text != "" {
 			if len([]rune(text)) > 300 {
@@ -183,27 +191,20 @@ func codexResponseItem(payload string) map[string]any {
 
 // codexResponseUsage returns the usage object of a completion frame, whether it
 // sits under response or at the top level.
-func codexResponseUsage(payload string) any {
+func codexResponseUsage(payload string) jsontext.Value {
 	var frame struct {
-		Usage    any            `json:"usage"`
-		Response jsontext.Value `json:"response"`
+		Usage    jsontext.Value `json:"usage"`
+		Response struct {
+			Usage jsontext.Value `json:"usage"`
+		} `json:"response"`
 	}
 	if err := json.Unmarshal([]byte(payload), &frame); err != nil {
 		return nil
 	}
-	if frame.Usage != nil {
-		return frame.Usage
+	if kind := frame.Response.Usage.Kind(); kind != jsontext.KindInvalid && kind != jsontext.KindNull {
+		return frame.Response.Usage
 	}
-	if len(frame.Response) == 0 {
-		return nil
-	}
-	var nested struct {
-		Usage any `json:"usage"`
-	}
-	if err := json.Unmarshal(frame.Response, &nested); err != nil {
-		return nil
-	}
-	return nested.Usage
+	return frame.Usage
 }
 
 // codexItemMessageText joins the text of a message output item, mirroring the
@@ -297,9 +298,9 @@ func codexLastImageInOutput(raw jsontext.Value) string {
 // rather than recording a half-true row, and the optional cached and reasoning
 // counts are carried only when they are usable integers (upstream
 // normalizeResponsesUsage).
-func normalizeCodexImageUsage(raw any) *codexImageUsage {
-	obj, ok := raw.(map[string]any)
-	if !ok {
+func normalizeCodexImageUsage(raw jsontext.Value) *codexImageUsage {
+	var obj map[string]any
+	if json.Unmarshal(raw, &obj) != nil {
 		return nil
 	}
 
@@ -316,9 +317,11 @@ func normalizeCodexImageUsage(raw any) *codexImageUsage {
 		PromptTokens:     input,
 		CompletionTokens: output,
 		TotalTokens:      input + output,
+		Reported:         raw,
 	}
 	if total, ok := codexTokenCount(obj, "total_tokens"); ok {
 		usage.TotalTokens = total
+		usage.ReportedTotal = &total
 	}
 	if cached := codexTokenDetails(obj, []string{"input_tokens_details", "prompt_tokens_details"}, "cached_tokens"); cached != nil {
 		usage.CachedTokens = cached
@@ -348,41 +351,13 @@ func codexTokenCount(obj map[string]any, keys ...string) (int, bool) {
 	return 0, false
 }
 
-// codexJSONInt accepts the shapes a decoded counter can take: a JSON number, a
-// numeric string, or the verbatim jsontext form a partial re-marshal leaves
-// behind.
+// codexJSONInt accepts the nonnegative safe JSON integers used by Node.
 func codexJSONInt(raw any) (int, bool) {
-	switch value := raw.(type) {
-	case float64:
-		if value < 0 || value != math.Trunc(value) || value > math.MaxInt32 {
-			return 0, false
-		}
-		return int(value), true
-	case int:
-		if value < 0 {
-			return 0, false
-		}
-		return value, true
-	case int64:
-		if value < 0 {
-			return 0, false
-		}
-		return int(value), true
-	case jsontext.Value:
-		return codexJSONIntFromString(string(value))
-	case string:
-		return codexJSONIntFromString(value)
-	default:
+	value, ok := raw.(float64)
+	if !ok || value < 0 || value != math.Trunc(value) || value > 1<<53-1 || value > float64(math.MaxInt) {
 		return 0, false
 	}
-}
-
-func codexJSONIntFromString(s string) (int, bool) {
-	n, err := strconv.Atoi(strings.TrimSpace(s))
-	if err != nil || n < 0 {
-		return 0, false
-	}
-	return n, true
+	return int(value), true
 }
 
 // codexTokenDetails reads a nested counter, returning nil when the upstream

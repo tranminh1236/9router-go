@@ -323,6 +323,13 @@ var cloudMetadataAddrs = func() []*net.IPNet {
 	return blocks
 }()
 
+// IsBlockedURLHostname reports hosts rejected on syntax alone by the URL
+// policy. It performs no DNS lookup and is suitable for displaying a URL.
+// Server-side I/O still requires the full origin and dialing policy.
+func IsBlockedURLHostname(host string) bool {
+	return host == "" || isBlockedHost(normalizeHost(host))
+}
+
 // AssertPublicURL checks that rawURL does not point to an internal or private address.
 // Returns an error if the URL is blocked (SSRF prevention).
 // Matches Next.js assertPublicUrl in src/shared/utils/ssrfGuard.js (hardened #3714).

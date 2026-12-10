@@ -320,11 +320,7 @@ func TestNormalizeCodexImageUsage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var raw any
-			if err := json.Unmarshal([]byte(tt.input), &raw); err != nil {
-				t.Fatalf("parse fixture: %v", err)
-			}
-			got := normalizeCodexImageUsage(raw)
+			got := normalizeCodexImageUsage([]byte(tt.input))
 			if tt.wantNil {
 				if got != nil {
 					t.Fatalf("expected the usage to be discarded, got %+v", got)
@@ -358,7 +354,7 @@ func assertOptionalToken(t *testing.T, name string, got, want *int) {
 func TestParseCodexImageStream(t *testing.T) {
 	t.Run("usage nested under response", func(t *testing.T) {
 		stream := codexImageStream("aW1hZ2U=", `{"input_tokens":8,"output_tokens":2}`)
-		image, usage, _ := parseCodexImageStream(strings.NewReader(stream))
+		image, usage, _ := parseCodexImageStream(strings.NewReader(stream), nil)
 		if image != "aW1hZ2U=" {
 			t.Errorf("image = %q, want aW1hZ2U=", image)
 		}
@@ -372,7 +368,7 @@ func TestParseCodexImageStream(t *testing.T) {
 			`data: {"item":{"type":"image_generation_call","result":"aW1n"}}` + "\n\n" +
 			"event: response.done\n" +
 			`data: {"usage":{"input_tokens":3,"output_tokens":4,"total_tokens":7}}` + "\n\n"
-		image, usage, _ := parseCodexImageStream(strings.NewReader(stream))
+		image, usage, _ := parseCodexImageStream(strings.NewReader(stream), nil)
 		if image != "aW1n" {
 			t.Errorf("image = %q, want aW1n", image)
 		}
@@ -384,7 +380,7 @@ func TestParseCodexImageStream(t *testing.T) {
 	t.Run("no usage reported", func(t *testing.T) {
 		stream := "event: response.output_item.done\n" +
 			`data: {"item":{"type":"image_generation_call","result":"aW1n"}}` + "\n\n"
-		_, usage, _ := parseCodexImageStream(strings.NewReader(stream))
+		_, usage, _ := parseCodexImageStream(strings.NewReader(stream), nil)
 		if usage != nil {
 			t.Errorf("usage = %+v, want none", usage)
 		}
@@ -393,7 +389,7 @@ func TestParseCodexImageStream(t *testing.T) {
 	t.Run("no image reported", func(t *testing.T) {
 		stream := "event: response.completed\n" +
 			`data: {"response":{"usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n"
-		image, _, _ := parseCodexImageStream(strings.NewReader(stream))
+		image, _, _ := parseCodexImageStream(strings.NewReader(stream), nil)
 		if image != "" {
 			t.Errorf("image = %q, want none so the caller errors", image)
 		}
@@ -404,7 +400,7 @@ func TestParseCodexImageStream(t *testing.T) {
 			`data: {"item":{"type":"image_generation_call","result":"first"}}` + "\n\n" +
 			"event: response.output_item.done\n" +
 			`data: {"item":{"type":"image_generation_call","result":"second"}}` + "\n\n"
-		image, _, _ := parseCodexImageStream(strings.NewReader(stream))
+		image, _, _ := parseCodexImageStream(strings.NewReader(stream), nil)
 		if image != "second" {
 			t.Errorf("image = %q, want the final one", image)
 		}
@@ -465,7 +461,7 @@ func TestParseCodexImageStream_SurfacesError(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, streamErr := parseCodexImageStream(strings.NewReader(tt.stream))
+			_, _, streamErr := parseCodexImageStream(strings.NewReader(tt.stream), nil)
 			if streamErr != tt.wantMsg {
 				t.Errorf("streamErr = %q, want %q", streamErr, tt.wantMsg)
 			}
@@ -786,7 +782,7 @@ func TestHandleImages_Codex_Gpt6SolFallback(t *testing.T) {
 			})
 
 			handler, _ := newCodexImageHandler(t)
-			reqBody := fmt.Sprintf(`{"model":%q,"prompt":"a sunset over mountains"}`, tt.requestModel)
+			reqBody := fmt.Sprintf(`{"model":%q,"prompt":"a sunset over mountains","output_format":"webp"}`, tt.requestModel)
 			req := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(reqBody))
 			rec := httptest.NewRecorder()
 
@@ -1028,7 +1024,7 @@ func TestCodexUseNativeEdit(t *testing.T) {
 		{
 			name:  "n greater than one leaves the native scope",
 			model: "gpt-image-2.5",
-			req:   &codexImageRequest{Prompt: "edit", Images: []string{"data:image/png;base64,cmVm"}, N: 2},
+			req:   &codexImageRequest{Prompt: "edit", Images: []string{"data:image/png;base64,cmVm"}, N: new(2)},
 			want:  false,
 		},
 		{
@@ -1046,7 +1042,7 @@ func TestCodexUseNativeEdit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := codexUseNativeEdit(tt.model, tt.req); got != tt.want {
+			if got := codexImageScopeFor(tt.model, tt.req).nativePath == codexNativeEdit; got != tt.want {
 				t.Errorf("codexUseNativeEdit(%q, %+v) = %v, want %v", tt.model, tt.req, got, tt.want)
 			}
 		})
@@ -1059,7 +1055,7 @@ func TestCodexNativeEditBody(t *testing.T) {
 		Prompt: "make it blue",
 		Images: []string{"data:image/png;base64,cmVm", "https://cdn.example/b.png"},
 	}
-	body, err := codexNativeEditBody("gpt-image-2.5", req)
+	body, err := codexNativeImageBody(codexImageScope{model: "gpt-image-2.5", nativePath: codexNativeEdit}, req)
 	if err != nil {
 		t.Fatalf("build native edit body: %v", err)
 	}
@@ -1097,23 +1093,23 @@ func TestCodexNativeEditBody(t *testing.T) {
 // and a missing one is an error rather than an invented entitlement failure.
 func TestCodexNativeEditJSON(t *testing.T) {
 	t.Run("b64 image", func(t *testing.T) {
-		image, err := codexNativeEditJSON([]byte(`{"created":1,"data":[{"b64_json":"ZWRpdGVk"}]}`))
-		if err != nil || image != "ZWRpdGVk" {
-			t.Errorf("image = %q, err = %v, want ZWRpdGVk", image, err)
+		image, _, _, err := parseCodexNativeImage([]byte(`{"created":1,"data":[{"b64_json":"ZWRpdGVk"}]}`))
+		if err != nil || image.b64 != "ZWRpdGVk" {
+			t.Errorf("image = %+v, err = %v, want ZWRpdGVk", image, err)
 		}
 	})
 	t.Run("no image is an error", func(t *testing.T) {
-		if _, err := codexNativeEditJSON([]byte(`{"created":1,"data":[]}`)); err == nil {
+		if _, _, _, err := parseCodexNativeImage([]byte(`{"created":1,"data":[]}`)); err == nil {
 			t.Error("expected an error when the payload carries no image")
 		}
 	})
 	t.Run("invalid JSON is an error", func(t *testing.T) {
-		if _, err := codexNativeEditJSON([]byte(`not json`)); err == nil {
+		if _, _, _, err := parseCodexNativeImage([]byte(`not json`)); err == nil {
 			t.Error("expected an error for invalid JSON")
 		}
 	})
 	t.Run("upstream error message surfaces", func(t *testing.T) {
-		_, err := codexNativeEditJSON([]byte(`{"error":{"message":"no entitlement"}}`))
+		_, _, _, err := parseCodexNativeImage([]byte(`{"error":{"message":"no entitlement"}}`))
 		if err == nil || !strings.Contains(err.Error(), "no entitlement") {
 			t.Errorf("err = %v, want the upstream message", err)
 		}
@@ -1139,7 +1135,7 @@ func TestCodexNativeEditURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := codexNativeEditURL(tt.base); got != tt.want {
+			if got := codexNativeImageURL(tt.base, codexNativeEdit); got != tt.want {
 				t.Errorf("codexNativeEditURL(%q) = %q, want %q", tt.base, got, tt.want)
 			}
 		})
