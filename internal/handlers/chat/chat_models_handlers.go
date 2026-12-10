@@ -94,7 +94,7 @@ func (h *ChatHandler) HandleModelsInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctxLen, maxOut := h.declaredTokenLimitsFor(modelInfo.Provider, modelID)
+	ctxLen, maxOut := h.declaredTokenLimitsFor(r.Context(), modelInfo.Provider, modelID)
 	if ctxLen == 0 || maxOut == 0 {
 		// Same chain `capabilities` is built from in /v1/models, so the two
 		// endpoints agree (per-model caps → catalog → substring table).

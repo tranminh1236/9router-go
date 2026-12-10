@@ -69,9 +69,11 @@ type Repo struct {
 	// extraBody caches every custom model's extraBody so the request path
 	// merges it without a query. Every customModels write bumps extraBodyGen,
 	// which retires the snapshot built under the older generation.
-	extraBody      atomic.Pointer[extraBodySnapshot]
-	extraBodyGen   atomic.Uint64
-	extraBodyBuild sync.Mutex
+	extraBody       atomic.Pointer[extraBodySnapshot]
+	extraBodyGen    atomic.Uint64
+	extraBodyBuild  sync.Mutex
+	customCaps      atomic.Pointer[customCapsSnapshot]
+	customCapsBuild sync.Mutex
 	// keyUsage accumulates per-key request counts in memory and flushes them
 	// to apiKeys as one delta at most once per flush interval, instead of one
 	// UPDATE per request on the auth hot path. usedCount/lastUsedAt are

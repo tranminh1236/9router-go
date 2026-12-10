@@ -59,7 +59,7 @@ func TestModelInventory_ReportsDisabledStateAndCustomRows(t *testing.T) {
 		t.Fatalf("seed customModels: %v", err)
 	}
 
-	inv := NewChatHandler(db.NewRepo(database)).ModelInventory()
+	inv := NewChatHandler(db.NewRepo(database)).ModelInventory(t.Context())
 	ds := inventoryProvider(t, inv, "ds")
 	if !ds.Connected || !ds.Active {
 		t.Errorf("deepseek must report connected+active, got connected=%v active=%v", ds.Connected, ds.Active)
@@ -103,7 +103,7 @@ func TestModelInventory_DisabledIDSurvivesAnAbsentCatalogEntry(t *testing.T) {
 		t.Fatalf("seed disabledModels: %v", err)
 	}
 
-	inv := NewChatHandler(db.NewRepo(database)).ModelInventory()
+	inv := NewChatHandler(db.NewRepo(database)).ModelInventory(t.Context())
 	ds := inventoryProvider(t, inv, "ds")
 	entry := inventoryEntry(t, ds, "live-only-model")
 	if !entry.Disabled {
@@ -137,7 +137,7 @@ func TestModelInventory_IncludesCombos(t *testing.T) {
 		t.Fatalf("seed disabledModels: %v", err)
 	}
 
-	inv := NewChatHandler(db.NewRepo(database)).ModelInventory()
+	inv := NewChatHandler(db.NewRepo(database)).ModelInventory(t.Context())
 	group := inventoryProvider(t, inv, CombosModelBucket)
 	if group.Kind != CombosModelBucket || group.Label != "Combos" {
 		t.Errorf("combo group must be labelled and marked, got %+v", group)
@@ -180,7 +180,7 @@ func TestModelInventory_PinnedEnabledModelsReplaceTheCatalog(t *testing.T) {
 		t.Fatalf("seed connection: %v", err)
 	}
 
-	inv := NewChatHandler(db.NewRepo(database)).ModelInventory()
+	inv := NewChatHandler(db.NewRepo(database)).ModelInventory(t.Context())
 	ds := inventoryProvider(t, inv, "ds")
 	if len(ds.Models) != 1 || ds.Models[0].ID != "deepseek-chat" {
 		t.Fatalf("pinned connection must publish only its pin, got %+v", ds.Models)
@@ -216,7 +216,7 @@ func TestModelInventory_StorageAliasDiffersFromPublishedPrefix(t *testing.T) {
 		t.Fatalf("seed disabledModels: %v", err)
 	}
 
-	inv := NewChatHandler(db.NewRepo(database)).ModelInventory()
+	inv := NewChatHandler(db.NewRepo(database)).ModelInventory(t.Context())
 	fb := inventoryProvider(t, inv, "fb")
 	if fb.ID != "freebuff" {
 		t.Errorf("provider id = %q, want freebuff", fb.ID)

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"sort"
 	"strings"
@@ -69,7 +70,7 @@ type inventoryGroup struct {
 // Disabled ids are added even when the catalog no longer carries them: a model
 // switched off earlier (or a live-catalog model the static snapshot predates)
 // must stay visible, or there would be no way to switch it back on.
-func (h *ChatHandler) ModelInventory() []ModelVisibilityProvider {
+func (h *ChatHandler) ModelInventory(ctx context.Context) []ModelVisibilityProvider {
 	disabled := h.disabledModelIndex()
 	groups := make(map[string]*inventoryGroup)
 	ensure := func(provID string) (string, *inventoryGroup) {
@@ -108,7 +109,7 @@ func (h *ChatHandler) ModelInventory() []ModelVisibilityProvider {
 		ensure(provID)
 	}
 
-	for _, list := range h.customModelsByProvider() {
+	for _, list := range h.customModelsByProvider(ctx) {
 		for _, cm := range list {
 			if cm == nil || cm.ProviderAlias == "" || cm.ID == "" || hiddenProvider(cm.ProviderAlias) {
 				continue

@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
@@ -108,6 +109,7 @@ func (cm *CustomModel) UnmarshalJSON(data []byte) error {
 		ProviderAlias   string         `json:"providerAlias"`
 		ID              string         `json:"id"`
 		Type            string         `json:"type"`
+		Kind            string         `json:"kind"`
 		Name            string         `json:"name"`
 		Caps            jsontext.Value `json:"caps"`
 		ContextWindow   int            `json:"contextWindow,omitempty"`
@@ -122,6 +124,9 @@ func (cm *CustomModel) UnmarshalJSON(data []byte) error {
 	cm.ProviderAlias = r.ProviderAlias
 	cm.ID = r.ID
 	cm.Type = r.Type
+	if r.Kind != "" {
+		cm.Type = r.Kind
+	}
 	cm.Name = r.Name
 	cm.ContextWindow = r.ContextWindow
 	cm.MaxOutput = r.MaxOutput
@@ -140,7 +145,7 @@ func (cm *CustomModel) UnmarshalJSON(data []byte) error {
 	caps := make(map[string]bool, len(raw))
 	for key, value := range raw {
 		var flag bool
-		if err := json.Unmarshal(value, &flag); err == nil {
+		if (value.Kind() == 't' || value.Kind() == 'f') && json.Unmarshal(value, &flag) == nil {
 			caps[key] = flag
 		}
 	}
@@ -152,7 +157,12 @@ func (cm *CustomModel) UnmarshalJSON(data []byte) error {
 
 // GetCustomModels returns all custom models from kv scope customModels.
 func (r *Repo) GetCustomModels() ([]*CustomModel, error) {
-	rows, err := r.db.Query("SELECT key, value FROM kv WHERE scope = 'customModels'")
+	return r.GetCustomModelsContext(context.Background())
+}
+
+// GetCustomModelsContext uses the caller's lifetime for the ordered catalog read.
+func (r *Repo) GetCustomModelsContext(ctx context.Context) ([]*CustomModel, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT key, value FROM kv WHERE scope = 'customModels' ORDER BY key")
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +178,7 @@ func (r *Repo) GetCustomModels() ([]*CustomModel, error) {
 
 		// Fallback parse from key if fields are missing in JSON value:
 		// key format in Next.js: <providerAlias>|<modelId>|<kind> or <providerAlias>/<modelId>/<kind>
-		if cm.ProviderAlias == "" || cm.ID == "" {
+		if cm.ProviderAlias == "" || cm.ID == "" || cm.Type == "" {
 			parts := strings.Split(key, "|")
 			if len(parts) < 2 {
 				parts = strings.Split(key, "/")
