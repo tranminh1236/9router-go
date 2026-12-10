@@ -1,0 +1,13 @@
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_synthetic","object":"response","model":"deepseek-v4-pro","status":"in_progress","output":[]}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"rs_synthetic","type":"reasoning","summary":[]}}
+
+event: response.reasoning_summary_text.delta
+data: {"type":"response.reasoning_summary_text.delta","sequence_number":2,"item_id":"rs_synthetic","output_index":0,"summary_index":0,"delta":"thinking native"}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":3,"response":{"id":"resp_synthetic","object":"response","model":"deepseek-v4-pro","status":"completed","output":[{"id":"rs_synthetic","type":"reasoning","summary":[{"type":"summary_text","text":"thinking native"}]}],"usage":{"input_tokens":19,"output_tokens":7,"total_tokens":26,"output_tokens_details":{"reasoning_tokens":4}}}}
+
+: end of fixture

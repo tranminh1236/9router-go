@@ -18,6 +18,7 @@ import (
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
+	"9router/proxy/internal/proxy"
 )
 
 // ---- Kiro (AWS CodeWhisperer ListAvailableModels) ----
@@ -82,7 +83,8 @@ func (h *ChatHandler) fetchKiroLiveCatalog(ctx context.Context, conn *models.Pro
 	}
 
 	query := url.Values{"origin": []string{"AI_EDITOR"}}
-	if profileArn != "" {
+	tokenType := proxy.KiroTokenType(connData.ProviderSpecificData)
+	if profileArn != "" && tokenType != "API_KEY" {
 		query.Set("profileArn", profileArn)
 	}
 	endpoint := fmt.Sprintf(kiroCatalogBaseURL, kiroRegion(profileArn)) + "/ListAvailableModels?" + query.Encode()
@@ -98,7 +100,17 @@ func (h *ChatHandler) fetchKiroLiveCatalog(ctx context.Context, conn *models.Pro
 		req.Header.Set(key, value)
 	}
 
-	resp, err := h.Client.Do(req)
+	if tokenType != "" {
+		req.Header.Set("TokenType", tokenType)
+	}
+
+	// The catalog URL is derived from the Kiro region allowlist. Use a
+	// request-local client so a redirect cannot change that credential origin.
+	client := *h.Client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		log.Warn("models", "kiro catalog fetch failed", "conn", conn.ID, "error", err)
 		return nil

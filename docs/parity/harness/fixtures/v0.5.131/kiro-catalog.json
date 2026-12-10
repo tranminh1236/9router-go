@@ -1,0 +1,87 @@
+{
+  "response": {
+    "models": [
+      {
+        "modelId": "auto",
+        "modelName": "Fixture Auto",
+        "rateMultiplier": 1,
+        "tokenLimits": {
+          "maxInputTokens": 200000
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "api-key",
+      "credentials": {
+        "providerSpecificData": {
+          "authMethod": "api_key"
+        },
+        "apiKey": "fixture-api-key",
+        "accessToken": "fixture-api-key"
+      },
+      "status": 200,
+      "tokenType": "API_KEY",
+      "profileArn": "",
+      "bearer": "fixture-api-key"
+    },
+    {
+      "name": "api-key-stale-profile-and-token",
+      "credentials": {
+        "providerSpecificData": {
+          "authMethod": "api_key",
+          "profileArn": "arn:aws:codewhisperer:us-east-1:123456789012:profile/TESTPROFILE1"
+        },
+        "apiKey": "fixture-api-key-canonical",
+        "accessToken": "fixture-stale-access"
+      },
+      "status": 200,
+      "tokenType": "API_KEY",
+      "profileArn": "",
+      "bearer": "fixture-api-key-canonical"
+    },
+    {
+      "name": "builder-id",
+      "credentials": {
+        "providerSpecificData": {
+          "authMethod": "builder-id",
+          "profileArn": "arn:aws:codewhisperer:us-east-1:123456789012:profile/TESTPROFILE1"
+        },
+        "accessToken": "fixture-builder-id"
+      },
+      "status": 200,
+      "tokenType": "",
+      "profileArn": "arn:aws:codewhisperer:us-east-1:123456789012:profile/TESTPROFILE1",
+      "bearer": "fixture-builder-id"
+    },
+    {
+      "name": "external-idp",
+      "credentials": {
+        "providerSpecificData": {
+          "authMethod": "external_idp",
+          "profileArn": "arn:aws:codewhisperer:us-east-1:123456789012:profile/TESTPROFILE1"
+        },
+        "accessToken": "fixture-idp"
+      },
+      "status": 200,
+      "tokenType": "EXTERNAL_IDP",
+      "profileArn": "arn:aws:codewhisperer:us-east-1:123456789012:profile/TESTPROFILE1",
+      "bearer": "fixture-idp"
+    },
+    {
+      "name": "rejected-use-static",
+      "credentials": {
+        "providerSpecificData": {
+          "authMethod": "api_key"
+        },
+        "apiKey": "fixture-rejected",
+        "accessToken": "fixture-rejected"
+      },
+      "status": 403,
+      "tokenType": "API_KEY",
+      "profileArn": "",
+      "bearer": "fixture-rejected"
+    }
+  ]
+}

@@ -84,8 +84,8 @@ func TestKiroTokenType(t *testing.T) {
 		if tt.authMethod != "" {
 			psd["authMethod"] = tt.authMethod
 		}
-		if got := kiroTokenType(psd); got != tt.want {
-			t.Errorf("kiroTokenType(%q) = %q, want %q", tt.authMethod, got, tt.want)
+		if got := KiroTokenType(psd); got != tt.want {
+			t.Errorf("KiroTokenType(%q) = %q, want %q", tt.authMethod, got, tt.want)
 		}
 	}
 }
