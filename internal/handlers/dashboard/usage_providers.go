@@ -98,6 +98,8 @@ func fetchProviderUsage(ctx context.Context, provider string, data map[string]an
 		return fetchClaudeUsage(ctx, firstNonEmptyStr(accessToken, apiKey)), true
 	case "gemini-web":
 		return fetchGeminiWebUsage(ctx, apiKey), true
+	case "opencode-go":
+		return fetchOpenCodeGoUsage(ctx, apiKey), true
 	case "opencode-zen":
 		return fetchOpenCodeZenUsage(ctx, apiKey, connectionBaseURL(data)), true
 	case "free-pi":
@@ -293,45 +295,53 @@ func usageStr(v any) string {
 // usageResetTime mirrors upstream parseResetTime: unix s/ms, numeric strings,
 // ISO strings → RFC3339, else "".
 func usageResetTime(v any) string {
+	reset, ok := parseUsageResetTime(v)
+	if !ok {
+		return ""
+	}
+	return reset.Format(time.RFC3339)
+}
+
+func parseUsageResetTime(v any) (time.Time, bool) {
 	switch t := v.(type) {
 	case nil:
-		return ""
+		return time.Time{}, false
 	case float64:
 		if math.IsNaN(t) || math.IsInf(t, 0) {
-			return ""
+			return time.Time{}, false
 		}
 		ms := t
 		if ms < 1e12 {
 			ms *= 1000
 		}
-		return time.UnixMilli(int64(ms)).UTC().Format(time.RFC3339)
+		return time.UnixMilli(int64(ms)).UTC(), true
 	case string:
 		s := strings.TrimSpace(t)
 		if s == "" {
-			return ""
+			return time.Time{}, false
 		}
 		if matched, _ := regexp.MatchString(`^\d+$`, s); matched {
 			if n, err := strconv.ParseFloat(s, 64); err == nil {
-				return usageResetTime(n)
+				return parseUsageResetTime(n)
 			}
-			return ""
+			return time.Time{}, false
 		}
 		if tm, err := time.Parse(time.RFC3339, s); err == nil {
-			return tm.UTC().Format(time.RFC3339)
+			return tm.UTC(), true
 		}
 		if tm, err := time.Parse("2006-01-02T15:04:05.999999999Z07:00", s); err == nil {
-			return tm.UTC().Format(time.RFC3339)
+			return tm.UTC(), true
 		}
 		// Naive datetimes (e.g. CodeBuddy "2026-09-30 23:59:59") parse in the
 		// server-local zone — mirroring JS new Date(str) in parseResetTime.
 		for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02"} {
 			if tm, err := time.ParseInLocation(layout, s, time.Local); err == nil {
-				return tm.UTC().Format(time.RFC3339)
+				return tm.UTC(), true
 			}
 		}
-		return ""
+		return time.Time{}, false
 	default:
-		return ""
+		return time.Time{}, false
 	}
 }
 

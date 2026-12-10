@@ -1,0 +1,198 @@
+[
+  {
+    "name": "windows",
+    "status": 200,
+    "body": {
+      "usage": {
+        "rolling": {
+          "status": "ok",
+          "percent": 13,
+          "resetsAt": "2026-09-04T14:28:02.617Z"
+        },
+        "weekly": {
+          "status": "ok",
+          "percent": 5,
+          "resetsAt": "2026-09-07T00:00:00.617Z"
+        },
+        "monthly": {
+          "status": "ok",
+          "percent": 2,
+          "resetsAt": "2026-10-02T12:14:24.617Z"
+        }
+      }
+    },
+    "expected": {
+      "plan": "OpenCode Go",
+      "quotas": {
+        "Rolling": {
+          "used": 13,
+          "total": 100,
+          "remaining": 87,
+          "remainingPercentage": 87,
+          "resetAt": "2026-09-04T14:28:02.617Z",
+          "unlimited": false
+        },
+        "Weekly": {
+          "used": 5,
+          "total": 100,
+          "remaining": 95,
+          "remainingPercentage": 95,
+          "resetAt": "2026-09-07T00:00:00.617Z",
+          "unlimited": false
+        },
+        "Monthly": {
+          "used": 2,
+          "total": 100,
+          "remaining": 98,
+          "remainingPercentage": 98,
+          "resetAt": "2026-10-02T12:14:24.617Z",
+          "unlimited": false
+        }
+      }
+    },
+    "key": " sk-go-test "
+  },
+  {
+    "name": "limits",
+    "status": 200,
+    "body": {
+      "usage": {
+        "rolling": {
+          "percent": " 112.5 ",
+          "resetsAt": 1000
+        },
+        "weekly": {
+          "percent": -3,
+          "resetsAt": "1001"
+        },
+        "monthly": {
+          "percent": "24.5",
+          "resetsAt": "invalid"
+        },
+        "unknown": {
+          "percent": 4
+        }
+      }
+    },
+    "expected": {
+      "plan": "OpenCode Go",
+      "quotas": {
+        "Rolling": {
+          "used": 100,
+          "total": 100,
+          "remaining": 0,
+          "remainingPercentage": 0,
+          "resetAt": "1970-01-01T00:16:40.000Z",
+          "unlimited": false
+        },
+        "Weekly": {
+          "used": 0,
+          "total": 100,
+          "remaining": 100,
+          "remainingPercentage": 100,
+          "resetAt": "1970-01-01T00:16:41.000Z",
+          "unlimited": false
+        },
+        "Monthly": {
+          "used": 24.5,
+          "total": 100,
+          "remaining": 75.5,
+          "remainingPercentage": 75.5,
+          "resetAt": null,
+          "unlimited": false
+        }
+      }
+    },
+    "key": " sk-go-test "
+  },
+  {
+    "name": "missing-key",
+    "status": 200,
+    "body": null,
+    "expected": {
+      "message": "OpenCode Go API key not available. Add a key to view usage."
+    },
+    "key": " "
+  },
+  {
+    "name": "unauthorized",
+    "status": 401,
+    "body": {},
+    "expected": {
+      "plan": "OpenCode Go",
+      "message": "OpenCode Go authentication failed. Check the API key."
+    },
+    "key": " sk-go-test "
+  },
+  {
+    "name": "subscription",
+    "status": 403,
+    "body": {
+      "error": {
+        "type": "EntitlementError"
+      }
+    },
+    "expected": {
+      "plan": "OpenCode Go",
+      "message": "OpenCode Go subscription required for this API key."
+    },
+    "key": " sk-go-test "
+  },
+  {
+    "name": "forbidden",
+    "status": 403,
+    "body": {},
+    "expected": {
+      "plan": "OpenCode Go",
+      "message": "OpenCode Go access forbidden for this API key."
+    },
+    "key": " sk-go-test "
+  },
+  {
+    "name": "upstream",
+    "status": 500,
+    "body": {},
+    "expected": {
+      "plan": "OpenCode Go",
+      "message": "OpenCode Go usage API error (500)."
+    },
+    "key": " sk-go-test "
+  },
+  {
+    "name": "no-usage",
+    "status": 200,
+    "body": {},
+    "expected": {
+      "plan": "OpenCode Go",
+      "message": "OpenCode Go usage response did not contain quota data."
+    },
+    "key": " sk-go-test "
+  },
+  {
+    "name": "bad-windows",
+    "status": 200,
+    "body": {
+      "usage": {
+        "rolling": {
+          "percent": {
+            "val": 13
+          }
+        },
+        "weekly": {
+          "percent": true
+        },
+        "monthly": {
+          "percent": " "
+        },
+        "unknown": {
+          "percent": 5
+        }
+      }
+    },
+    "expected": {
+      "plan": "OpenCode Go",
+      "message": "OpenCode Go usage response did not contain valid quota data."
+    },
+    "key": " sk-go-test "
+  }
+]

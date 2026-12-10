@@ -43,8 +43,8 @@ func TestFetchCodexUsage_RendersBothWindows(t *testing.T) {
 	if got := codexNumber(t, session, "total"); got != 100 {
 		t.Errorf("session total = %v, want 100", got)
 	}
-	if session["resetAt"] != "2024-04-05T19:34:38Z" {
-		t.Errorf("session resetAt = %v, want 2024-04-05T19:34:38Z", session["resetAt"])
+	if session["resetAt"] != "2024-04-05T19:34:38.000Z" {
+		t.Errorf("session resetAt = %v, want 2024-04-05T19:34:38.000Z", session["resetAt"])
 	}
 
 	weekly := codexQuotaRow(t, res, "weekly")

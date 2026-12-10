@@ -348,6 +348,7 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "bearer",
 	},
 	"opencode-go": {
+		UsageURL:      "https://opencode.ai/inference/go/v1/usage",
 		BaseURL:       "https://opencode.ai/inference/go/openai/v1/chat/completions",
 		SystemoneURL:  "https://opencode.ai/inference/go/systemone/v1/systemone",
 		SystemonePath: "/v1/systemone",

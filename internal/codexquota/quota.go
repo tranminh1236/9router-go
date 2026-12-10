@@ -36,14 +36,16 @@ type Usage struct {
 	// LimitReached is upstream's verdict, nil when the response omitted the
 	// field: the pointer keeps "explicitly not reached" apart from "not said",
 	// and only the former proves a usage-limit block was lifted out of band.
-	LimitReached  *bool
-	Session       *Window
-	Weekly        *Window
-	ReviewSession *Window
-	ReviewWeekly  *Window
-	SparkSession  *Window
-	SparkWeekly   *Window
-	ResetCredits  int
+	LimitReached       *bool
+	ReviewLimitReached bool
+	SparkLimitReached  bool
+	Session            *Window
+	Weekly             *Window
+	ReviewSession      *Window
+	ReviewWeekly       *Window
+	SparkSession       *Window
+	SparkWeekly        *Window
+	ResetCredits       int
 }
 
 // ---- parsing ---------------------------------------------------------------
@@ -78,6 +80,12 @@ func ParseUsage(body []byte) (*Usage, error) {
 	}
 	if b := main.body(); b != nil {
 		usage.LimitReached = b.LimitReached
+	}
+	if b := review.body(); b != nil {
+		usage.ReviewLimitReached = b.LimitReached != nil && *b.LimitReached
+	}
+	if b := spark.body(); b != nil {
+		usage.SparkLimitReached = b.LimitReached != nil && *b.LimitReached
 	}
 	if wire.ResetCredits != nil {
 		usage.ResetCredits = int(math.Max(0, finiteNum(wire.ResetCredits.AvailableCount)))

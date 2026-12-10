@@ -1,0 +1,71 @@
+{
+  "upstream": {
+    "plan_type": "plus",
+    "rate_limit": {
+      "limit_reached": false,
+      "primary_window": {
+        "used_percent": 65,
+        "reset_at": 1796900000123
+      },
+      "secondary_window": {
+        "used_percent": 18,
+        "reset_at": 1797000000
+      }
+    },
+    "code_review_rate_limit": {
+      "limit_reached": true,
+      "primary_window": {
+        "used_percent": 100,
+        "reset_at": "2026-12-11T08:00:00.456Z"
+      }
+    },
+    "spark_rate_limit": {
+      "limit_reached": false,
+      "secondary_window": {
+        "used_percent": 3
+      }
+    },
+    "rate_limit_reset_credits": {
+      "available_count": 2
+    }
+  },
+  "expected": {
+    "plan": "plus",
+    "limitReached": false,
+    "reviewLimitReached": true,
+    "sparkLimitReached": false,
+    "resetCredits": {
+      "availableCount": 2
+    },
+    "quotas": {
+      "session": {
+        "used": 65,
+        "total": 100,
+        "remaining": 35,
+        "resetAt": "2026-12-10T10:53:20.123Z",
+        "unlimited": false
+      },
+      "weekly": {
+        "used": 18,
+        "total": 100,
+        "remaining": 82,
+        "resetAt": "2026-12-11T14:40:00.000Z",
+        "unlimited": false
+      },
+      "review_session": {
+        "used": 100,
+        "total": 100,
+        "remaining": 0,
+        "resetAt": "2026-12-11T08:00:00.456Z",
+        "unlimited": false
+      },
+      "spark_weekly": {
+        "used": 3,
+        "total": 100,
+        "remaining": 97,
+        "resetAt": null,
+        "unlimited": false
+      }
+    }
+  }
+}
