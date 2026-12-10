@@ -57,8 +57,11 @@ beforeAll(async () => {
   // response, so the block sits beside `quotas` exactly as the server sends it.
   // One handler reads `codexPlan` so a test can change the Codex tier without
   // re-routing, which would also take the Claude card's own payload with it.
+  const renewal = new Date(Date.now() + 7 * 86_400_000).toISOString()
   await page.route('**/api/usage/*', (route) => {
-    const isClaude = route.request().url().includes(claudeId)
+    const connectionId = new URL(route.request().url()).pathname.split('/').at(-1)
+    if (connectionId !== claudeId && connectionId !== codexId) return route.continue()
+    const isClaude = connectionId === claudeId
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -69,11 +72,10 @@ beforeAll(async () => {
           : { session: { used: 10, total: 100, remaining: 90, resetAt: null, unlimited: false } },
         subscription: isClaude
           ? { plan: 'Max 20x' }
-          : { plan: codexPlan, expiresAt: '2026-12-09T15:04:05Z' },
+          : { plan: codexPlan, expiresAt: renewal },
       }),
     })
   })
-  void codexId
   await page.goto(`${app.baseURL}/dashboard/quota`)
 }, SLOW)
 

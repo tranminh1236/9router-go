@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test'
 import { startDashboard, type Dashboard } from './harness'
 
 const PORT = 20492
+const COMBO_NAME = 'e2e-strategies'
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..')
 const SHOTS = join(REPO_ROOT, 'docs', 'screenshots')
 const CAPTURE = process.env.CAPTURE_SCREENSHOTS === '1'
@@ -27,23 +28,20 @@ const BASE = process.env.E2E_BASE === '1'
 let app: Dashboard
 let page: Page
 
-/** The combo card's strategy select (unnamed, first select inside the card). */
+/** The strategy select inside the seeded combo's card. */
 function strategySelect(page: Page) {
-  return page.locator('select').first()
+  return page.locator('div.rounded-\\[14px\\]').filter({ hasText: COMBO_NAME }).getByRole('combobox').first()
 }
 
 beforeAll(async () => {
   app = await startDashboard(PORT)
   page = app.page
-  // Create a throwaway combo so the strategy picker renders.
+  const created = await page.request.post(`${app.baseURL}/api/combos`, {
+    data: { name: COMBO_NAME, kind: 'llm', models: ['deepseek/deepseek-chat'], strategy: 'fallback' },
+  })
+  expect(created.ok()).toBe(true)
   await page.goto(`${app.baseURL}/dashboard/combos`)
-  await page.waitForTimeout(1000)
-  await page.getByRole('button', { name: /Create Combo/ }).first().click()
-  await page.waitForTimeout(500)
-  await page.locator('input[placeholder="my-combo"]').fill('e2e-strategies')
-  await page.waitForTimeout(300)
-  await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await page.waitForTimeout(1500)
+  await strategySelect(page).waitFor({ state: 'visible', timeout: 30_000 })
 }, 120_000)
 
 afterAll(async () => {
@@ -53,9 +51,9 @@ afterAll(async () => {
 describe('order-only combo strategies', () => {
   test('the strategy picker offers lkgp, least-used, random, strict-random', async () => {
     if (BASE) return
-    const sel = strategySelect(page)
+    const values = await strategySelect(page).locator('option').evaluateAll(options => options.map(option => option.getAttribute('value')))
     for (const value of ['lkgp', 'least-used', 'random', 'strict-random']) {
-      await expect(sel.locator(`option[value="${value}"]`).count()).resolves.toBe(1)
+      expect(values.filter(option => option === value)).toHaveLength(1)
     }
   })
 
@@ -75,8 +73,9 @@ describe('order-only combo strategies', () => {
 
   test('the original strategies are unchanged', async () => {
     const sel = strategySelect(page)
+    const values = await sel.locator('option').evaluateAll(options => options.map(option => option.getAttribute('value')))
     for (const value of ['fallback', 'round-robin', 'sticky', 'capacity', 'cascade']) {
-      await expect(sel.locator(`option[value="${value}"]`).count()).resolves.toBe(1)
+      expect(values.filter(option => option === value)).toHaveLength(1)
     }
     if (CAPTURE && BASE) {
       mkdirSync(SHOTS, { recursive: true })

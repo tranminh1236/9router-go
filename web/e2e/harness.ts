@@ -51,16 +51,20 @@ export interface Dashboard {
  * each file in its own process: two suites booting on one port would race, and
  * the loser's `afterAll` would close a browser the winner was still driving.
  */
-export async function startDashboard(port: number): Promise<Dashboard> {
-  if (!existsSync(BINARY)) {
-    throw new Error(`gateway binary not found at ${BINARY}; build it before running the e2e suite`)
+export async function startDashboard(
+  port: number,
+  { binary = BINARY, env = {} }: { binary?: string; env?: Record<string, string> } = {},
+): Promise<Dashboard> {
+  if (!existsSync(binary)) {
+    throw new Error(`gateway binary not found at ${binary}; build it before running the e2e suite`)
   }
 
   const dataDir = mkdtempSync(join(tmpdir(), '9router-e2e-'))
-  const server = spawn(BINARY, [], {
+  const server = spawn(binary, [], {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
+      ...env,
       DATA_DIR: dataDir,
       PORT: String(port),
       INITIAL_PASSWORD: PASSWORD,

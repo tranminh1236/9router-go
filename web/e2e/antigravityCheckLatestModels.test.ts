@@ -14,6 +14,9 @@
  * left on and the message the panel shows.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 
 import { startDashboard, type Dashboard } from './harness'
@@ -21,12 +24,57 @@ import { startDashboard, type Dashboard } from './harness'
 const PORT = 20510
 /** The upstream probe waits up to 8s before the panel answers. */
 const SLOW = 60_000
+const REPO = resolve(import.meta.dirname, '../..')
+const TOKEN = 'fixture-antigravity-token'
+const PROJECT = 'e2e-proj'
+const calls: Array<{ method: string; path: string; authenticated: boolean; project: string }> = []
+
+async function buildGateway(dir: string): Promise<string> {
+  // The added Go source exists only in this binary. The regular build has
+  // neither the override nor an environment variable for its target.
+  const overlay = join(dir, 'overlay.json')
+  await Bun.write(overlay, JSON.stringify({
+    Replace: {
+      [join(REPO, 'internal/handlers/dashboard/antigravity_e2e_fixture.go')]:
+        join(import.meta.dirname, 'fixtures/antigravity_probe.go.txt'),
+    },
+  }))
+  const binary = join(dir, process.platform === 'win32' ? 'gateway.exe' : 'gateway')
+  const processHandle = Bun.spawn(['go', 'build', '-overlay', overlay, '-o', binary, './cmd/9router-go'], {
+    cwd: REPO,
+    stderr: 'inherit',
+  })
+  if (await processHandle.exited !== 0) throw new Error('failed to build the Antigravity fixture gateway')
+  return binary
+}
 
 let app: Dashboard
 let page: Page
+let fixture: ReturnType<typeof Bun.serve> | undefined
+let scratch: string | undefined
 
 beforeAll(async () => {
-  app = await startDashboard(PORT)
+  scratch = mkdtempSync(join(tmpdir(), '9router-antigravity-e2e-'))
+  const binary = await buildGateway(scratch)
+  fixture = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname
+      if (path !== '/v1internal:fetchAvailableModels' || request.method !== 'POST') {
+        return new Response(null, { status: 404 })
+      }
+      const body = await request.json() as { project: string }
+      calls.push({
+        method: request.method,
+        path,
+        authenticated: request.headers.get('authorization') === `Bearer ${TOKEN}`,
+        project: body.project,
+      })
+      return Response.json({ error: { message: 'fixture token rejected' } }, { status: 401 })
+    },
+  })
+  app = await startDashboard(PORT, { binary, env: { E2E_ANTIGRAVITY_PORT: String(fixture.port) } })
   page = app.page
   // One Antigravity connection whose Google token is already rejected — the
   // state every OAuth connection drifts into. authType oauth keeps the access
@@ -36,14 +84,19 @@ beforeAll(async () => {
       provider: 'antigravity',
       authType: 'oauth',
       name: 'e2e-antigravity',
-      data: { accessToken: 'ya29.e2e-rejected-token', providerSpecificData: { projectId: 'e2e-proj' } },
+      data: { accessToken: TOKEN, providerSpecificData: { projectId: PROJECT } },
     },
   })
   if (!res.ok()) throw new Error(`seed antigravity: ${res.status()} ${await res.text()}`)
-}, SLOW)
+}, 180_000)
 
 afterAll(async () => {
-  await app.stop()
+  try {
+    await app?.stop()
+  } finally {
+    fixture?.stop(true)
+    if (scratch) rmSync(scratch, { recursive: true, force: true })
+  }
 })
 
 describe('Check Latest Models on Antigravity', () => {
@@ -56,20 +109,14 @@ describe('Check Latest Models on Antigravity', () => {
     await button.waitFor({ state: 'visible', timeout: 15_000 })
     await button.click()
 
-    // The panel answers with the fetch failure; the URL must not move. A 401
-    // mirrored by the endpoint used to bounce the SPA to /login and then to
-    // the endpoint tab, which is the regression under test. Poll rather than
-    // sleep: the probe owns up to 8s before the body changes.
-    const deadline = Date.now() + 25_000
-    let body = ''
-    while (Date.now() < deadline) {
-      const url = page.url()
-      expect(url).toContain('/dashboard/providers/antigravity')
-      expect(url).not.toContain('/login')
-      body = await page.locator('body').innerText()
-      if (/failed to fetch models: 401/i.test(body)) break
-      await new Promise((r) => setTimeout(r, 500))
-    }
-    expect(body).toMatch(/failed to fetch models: 401/i)
+    await page.getByText(/failed to fetch models: 401/i).waitFor({ timeout: 25_000 })
+    expect(new URL(page.url()).pathname).toBe('/dashboard/providers/antigravity')
+    expect((await page.request.get(`${app.baseURL}/api/settings`)).ok()).toBe(true)
+    expect(calls).toEqual([{
+      method: 'POST',
+      path: '/v1internal:fetchAvailableModels',
+      authenticated: true,
+      project: PROJECT,
+    }])
   }, SLOW)
 })
