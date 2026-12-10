@@ -1,0 +1,15 @@
+{
+  "rows": [
+    {"ageDays": 0, "provider": "opencode-go", "model": "jev-1.14", "endpoint": "/v1/systemone", "prompt": 23, "completion": 4},
+    {"ageDays": 0, "provider": "groq", "model": "fixture-chat", "endpoint": "/v1/chat/completions", "prompt": 2, "completion": 1},
+    {"ageDays": 12, "provider": "groq", "model": "fixture-chat", "endpoint": "/v1/chat/completions", "prompt": 11, "completion": 3}
+  ],
+  "windows": {
+    "today": [2, 25, 5],
+    "24h": [2, 25, 5],
+    "7d": [2, 25, 5],
+    "30d": [3, 36, 8],
+    "60d": [3, 36, 8],
+    "all": [3, 36, 8]
+  }
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-source "$HERE/versions.env"
+source "$HERE/${PARITY_NODE_VERSIONS:-versions.env}"
 NODE_SRC=$(cd "${NODE_SRC:?set NODE_SRC to a disposable Node checkout}" && pwd)
 WORK=$(cd "${PARITY_WORK:?set PARITY_WORK to a scratch directory}" && pwd)
 [[ $(node -p 'process.versions.node') == "$NODE_VERSION" && $(npm --version) == "$NPM_VERSION" ]]
@@ -12,11 +12,11 @@ for file in .env .env.local .env.production .env.production.local .npmrc tests/.
   [[ ! -e "$NODE_SRC/$file" ]] || { echo "Unexpected $file in Node checkout" >&2; exit 1; }
 done
 # Use the tag's committed locks if present. This tag ships neither lock.
-for spec in "package-lock.json:node-root" "tests/package-lock.json:node-tests"; do
+for spec in "package-lock.json:${NODE_ROOT_LOCK:-node-root.package-lock.json}" "tests/package-lock.json:node-tests.package-lock.json"; do
   rel=${spec%:*}
   name=${spec#*:}
   if ! git -C "$NODE_SRC" cat-file -e "HEAD:$rel" 2>/dev/null; then
-    cp "$HERE/locks/$name.package-lock.json" "$NODE_SRC/$rel"
+    cp "$HERE/locks/$name" "$NODE_SRC/$rel"
   fi
 done
 mkdir -p "$WORK/node-build-home" "$WORK/node-build-data"

@@ -2,7 +2,7 @@
 # Start only disposable Node, Go and mock processes against fresh fixture copies.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-source "$HERE/versions.env"
+source "$HERE/${PARITY_NODE_VERSIONS:-versions.env}"
 GO_SRC=$(cd "${GO_SRC:-$HERE/../../..}" && pwd)
 NODE_SRC=$(cd "${NODE_SRC:?set NODE_SRC to the pinned Node checkout}" && pwd)
 WORK=$(cd "${PARITY_WORK:?set PARITY_WORK to a new scratch directory}" && pwd)

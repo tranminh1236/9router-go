@@ -4,7 +4,7 @@ import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const versions = Object.fromEntries(
-  readFileSync(join(import.meta.dirname, "versions.env"), "utf8").trim().split("\n").map((line) => line.split("=")),
+  readFileSync(join(import.meta.dirname, process.env.PARITY_NODE_VERSIONS || "versions.env"), "utf8").trim().split("\n").map((line) => line.split("=")),
 );
 const git = (repo, ...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();
 const digest = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
@@ -49,7 +49,7 @@ export function verifyInputs({ goSrc, goBin, goSha, nodeSrc }) {
     nodeVersion: process.versions.node,
     goVersion: versions.GO_VERIFIED_TOOLCHAIN,
     goBinarySHA256: digest(goBin),
-    nodeRootLockSHA256: lockDigest("package-lock.json", "node-root.package-lock.json"),
+    nodeRootLockSHA256: lockDigest("package-lock.json", versions.NODE_ROOT_LOCK || "node-root.package-lock.json"),
     nodeTestsLockSHA256: lockDigest("tests/package-lock.json", "node-tests.package-lock.json"),
   };
 }
