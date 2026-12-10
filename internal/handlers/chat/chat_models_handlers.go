@@ -172,6 +172,30 @@ func (h *ChatHandler) HandleModelsByKind(w http.ResponseWriter, r *http.Request)
 		sort.Slice(data, func(i, j int) bool {
 			return data[i]["id"].(string) < data[j]["id"].(string)
 		})
+	} else if kind == "systemone" {
+		disabled := h.disabledModelIndex()
+		for id, cfg := range providers.KnownProviders {
+			if cfg.SystemoneURL == "" {
+				continue
+			}
+			alias := providers.GetProviderAlias(id)
+			for _, modelID := range providers.GetProviderModels(id) {
+				if providers.GetProviderModelKind(id, modelID) != kind &&
+					providers.GetProviderModelKind(alias, modelID) != kind {
+					continue
+				}
+				if modelDisabled(disabled, id, modelID) || modelDisabled(disabled, alias, modelID) {
+					continue
+				}
+				data = append(data, map[string]any{
+					"id": alias + "/" + modelID, "object": "model", "kind": kind,
+					"owned_by": alias, "endpoint": kindEndpoint(kind), "created": now,
+				})
+			}
+		}
+		sort.Slice(data, func(i, j int) bool {
+			return data[i]["id"].(string) < data[j]["id"].(string)
+		})
 	} else {
 		for id, cfg := range providers.KnownProviders {
 			var match bool
@@ -182,8 +206,6 @@ func (h *ChatHandler) HandleModelsByKind(w http.ResponseWriter, r *http.Request)
 				match = cfg.TTSURL != ""
 			case "stt":
 				match = cfg.STTURL != ""
-			case "systemone":
-				match = cfg.SystemoneURL != ""
 			case "embedding":
 				match = strings.Contains(cfg.BaseURL, "/embeddings")
 			case "rerank":

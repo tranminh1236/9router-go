@@ -41,17 +41,20 @@ func TestModelLookup_AgreesWithConnectedListing(t *testing.T) {
 	database, cleanup := setupChatTestDB(t)
 	defer cleanup()
 	resetModelScopeDB(t, database)
-	seedActiveKiro(t, database)
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES
+		('catalog-fixture', 'groq', 'apikey', 'Catalog fixture', 1, 1, '{}', '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z')`); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
 
 	h := NewChatHandler(db.NewRepo(database))
 	// The model has to be advertised before the lookup can be said to agree
 	// with it, otherwise this asserts nothing.
-	if !fetchModels(t, h, "?connected=1").idSet()["oc/jev-1.13-free"] {
-		t.Fatal("?connected=1 did not advertise oc/jev-1.13-free")
+	if !fetchModels(t, h, "?connected=1").idSet()["oc/muse-spark-1.2-contributor-free"] {
+		t.Fatal("?connected=1 did not advertise oc/muse-spark-1.2-contributor-free")
 	}
 
 	w := httptest.NewRecorder()
-	h.HandleModelLookup(w, httptest.NewRequest("GET", "/v1/models/oc/jev-1.13-free", nil))
+	h.HandleModelLookup(w, httptest.NewRequest("GET", "/v1/models/oc/muse-spark-1.2-contributor-free", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("lookup of a model advertised by ?connected=1 = %d, want 200: %s",
 			w.Code, w.Body.String())

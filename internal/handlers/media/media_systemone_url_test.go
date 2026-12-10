@@ -1,6 +1,10 @@
 package media
 
-import "testing"
+import (
+	"testing"
+
+	"9router/proxy/internal/handlerutil"
+)
 
 // Port of the upstream buildSystemoneUrl vitest table: a saved host joins the
 // registry path without doubling a "/v1" or "/v1/systemone" it already
@@ -24,7 +28,7 @@ func TestBuildSystemoneURL(t *testing.T) {
 		{"https://proxy.example/custom/systemone", "https://x/y", "", "https://proxy.example/custom/systemone"},
 	}
 	for _, tc := range cases {
-		if got := buildSystemoneURL(tc.override, tc.cfgURL, tc.cfgPath); got != tc.want {
+		if got := handlerutil.BuildSystemoneURL(tc.override, tc.cfgURL, tc.cfgPath); got != tc.want {
 			t.Errorf("buildSystemoneURL(%q, %q, %q) = %q, want %q", tc.override, tc.cfgURL, tc.cfgPath, got, tc.want)
 		}
 	}

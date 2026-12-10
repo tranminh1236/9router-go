@@ -3,8 +3,8 @@
   import { api, getStoredAPIKey, type APIKey, type ProviderConnection, type Settings } from '../../api/client'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
   import { copyToClipboard } from '../../lib/clipboard'
-  import { getModelKind, getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
-  import { parseCustomModelsResponse, subscribeCustomModelsChanged } from '../../lib/customModels'
+  import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
+  import { parseCustomModelsResponse, selectTypedModels, subscribeCustomModelsChanged, type CustomModelEntry } from '../../lib/customModels'
   import type { ProviderCatalogItem } from '../../lib/providers'
   import Badge from '../../lib/ui/Badge.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -243,13 +243,10 @@
 
   // Models state — upstream parity (ModelsCard kindFilter): builtin filtered by
   // kind + custom models for this provider+kind (providerAlias match, builtin dedupe).
-  let customKindModels = $state<Array<{ id: string; name?: string }>>([])
+  let customKindModels = $state<CustomModelEntry[]>([])
   let rawModels = $derived(getModelsByProviderId(provider.id))
-  let mediaModels = $derived.by(() => {
-    const builtin = rawModels.filter((m) => getModelKind(m) === kind)
-    const seen = new Set(builtin.map((m) => m.id))
-    return [...builtin, ...customKindModels.filter((m) => m.id && !seen.has(m.id))]
-  })
+  let mediaModels = $derived(selectTypedModels(kind, rawModels, customKindModels,
+    [provider.id, provider.alias || PROVIDER_ID_TO_ALIAS[provider.id] || provider.id]))
   let selectedModelId = $state('')
   let selectedModelObj = $derived(mediaModels.find((m: any) => m.id === selectedModelId) ?? null)
 
@@ -257,14 +254,9 @@
   // filtered by kind + providerAlias (alias or id), reload on focus/changed.
   // $effect tracks provider.id/kind so navigation between providers reloads.
   $effect(() => {
-    const pid = provider.id
-    const k = kind
-    const storageAlias = provider.alias || PROVIDER_ID_TO_ALIAS[pid] || pid
     const loadCustom = () => {
       api.getCustomModels?.().then((d: any) => {
-        customKindModels = parseCustomModelsResponse(d).filter(
-          (m: any) => getModelKind(m) === k && (m.providerAlias === storageAlias || m.providerAlias === pid)
-        )
+        customKindModels = parseCustomModelsResponse(d)
       }).catch(() => {})
     }
     loadCustom()

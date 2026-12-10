@@ -252,7 +252,7 @@ func TestHandleModels_ConnectedModeConnectionOwnsItsCatalog(t *testing.T) {
 	if !ids["oc/big-pickle"] {
 		t.Error("connected mode dropped the pinned enabledModel of an active connection")
 	}
-	if ids["oc/jev-1.13-free"] {
+	if ids["oc/muse-spark-1.2-contributor-free"] {
 		t.Error("noAuth pass re-published the static catalog over a connection's enabledModels")
 	}
 }
@@ -357,18 +357,18 @@ func TestHandleModels_DisabledModelsStillWin(t *testing.T) {
 	h := NewChatHandler(db.NewRepo(database))
 	queries := []string{"", "?connected=1", "?all=1"}
 	for _, query := range queries {
-		if !fetchModels(t, h, query).idSet()["oc/jev-1.13-free"] {
+		if !fetchModels(t, h, query).idSet()["oc/muse-spark-1.2-contributor-free"] {
 			t.Fatalf("query %q did not list the enabled model", query)
 		}
 	}
 
 	if _, err := database.Exec(`INSERT INTO kv (scope, key, value) VALUES ('disabledModels', 'oc', ?)`,
-		`["jev-1.13-free"]`); err != nil {
+		`["muse-spark-1.2-contributor-free"]`); err != nil {
 		t.Fatalf("seed disabled: %v", err)
 	}
 
 	for _, query := range queries {
-		if fetchModels(t, h, query).idSet()["oc/jev-1.13-free"] {
+		if fetchModels(t, h, query).idSet()["oc/muse-spark-1.2-contributor-free"] {
 			t.Errorf("query %q listed a disabled model", query)
 		}
 	}

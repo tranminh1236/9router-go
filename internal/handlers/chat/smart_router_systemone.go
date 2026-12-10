@@ -109,7 +109,7 @@ func systemoneTargetURL(cfg *providers.ProviderConfig, connOverride string) stri
 	case override != "" && strings.Contains(override, "/chat/completions"):
 		return strings.Replace(strings.TrimRight(override, "/"), "/chat/completions", "/systemone", 1)
 	case override != "":
-		return buildSystemoneURLFromOverride(override, cfg)
+		return handlerutil.BuildSystemoneURL(override, cfg.SystemoneURL, cfg.SystemonePath)
 	case cfg.SystemoneURL != "":
 		return cfg.SystemoneURL
 	default:
@@ -119,11 +119,4 @@ func systemoneTargetURL(cfg *providers.ProviderConfig, connOverride string) stri
 		}
 		return base + "/systemone"
 	}
-}
-
-func buildSystemoneURLFromOverride(override string, cfg *providers.ProviderConfig) string {
-	if cfg.SystemonePath == "" {
-		return strings.TrimRight(override, "/") + "/systemone"
-	}
-	return strings.TrimRight(override, "/") + cfg.SystemonePath
 }

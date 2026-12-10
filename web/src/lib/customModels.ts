@@ -1,3 +1,5 @@
+import { getModelKind } from "./models"
+
 // Shared custom/disabled-models envelope parsing + change notification.
 // Upstream parity:
 // - GET /api/models/custom -> { models: [...] } (ModelSelectModal fetchCustomModels,
@@ -13,8 +15,25 @@ export interface CustomModelEntry {
   providerAlias?: string
   type?: string
   kind?: string
-  caps?: { vision?: boolean; reasoning?: boolean }
+  caps?: Record<string, boolean>
   [key: string]: unknown
+}
+
+export function selectTypedModels<T extends { id: string }>(
+  kind: string,
+  catalog: readonly T[],
+  custom: readonly CustomModelEntry[],
+  providerKeys: readonly string[],
+): (T | CustomModelEntry)[] {
+  const rows = new Map<string, T | CustomModelEntry>()
+  for (const row of catalog) {
+    if (row.id && getModelKind(row) === kind && !rows.has(row.id)) rows.set(row.id, row)
+  }
+  for (const row of custom) {
+    if (row.id && row.providerAlias && providerKeys.includes(row.providerAlias) &&
+        getModelKind(row) === kind && !rows.has(row.id)) rows.set(row.id, row)
+  }
+  return [...rows.values()]
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

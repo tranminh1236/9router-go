@@ -94,10 +94,7 @@ func isLLMModelEntry(outputAlias, staticAlias, providerID, modelID string, fromC
 	return isLLMModelID(modelID)
 }
 
-// nonLLMServiceKinds mirrors upstream MODEL_TYPE_TO_KIND: only these six kinds
-// leave the llm list. A kind outside this set (e.g. the `systemone` marker
-// some registry entries carry) is treated as an LLM, exactly like
-// modelKind() → `MODEL_TYPE_TO_KIND[k] || LLM_KIND`.
+// nonLLMServiceKinds mirrors the kinds recognized by upstream /v1/models.
 var nonLLMServiceKinds = map[string]bool{
 	"image":       true,
 	"tts":         true,
@@ -105,16 +102,14 @@ var nonLLMServiceKinds = map[string]bool{
 	"stt":         true,
 	"imagetotext": true,
 	"video":       true,
+	"systemone":   true,
 }
 
 func isLLMServiceKind(kind string) bool {
 	return !nonLLMServiceKinds[strings.ToLower(strings.TrimSpace(kind))]
 }
 
-// isLLMCustomModel mirrors upstream modelKind() for a kv.customModels row: the
-// row's own `type` decides, and — per MODEL_TYPE_TO_KIND — only image, tts,
-// embedding, stt, imageToText and video leave the LLM list. Anything else
-// (including unknown types like "systemone") is an LLM.
+// isLLMCustomModel uses the type declared by a custom model row.
 func isLLMCustomModel(modelType string) bool {
 	return isLLMServiceKind(modelType)
 }
