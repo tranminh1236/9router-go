@@ -1579,7 +1579,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Category:      CategoryAPIKey,
 		Color:         "#E87040",
 		Icon:          "terminal",
-		ServiceKinds:  []string{"llm", "image", "video", "embedding"},
+		ServiceKinds:  []string{"llm", "image", "video", "embedding", "systemone"},
 		Website:       "https://opencode.ai/auth",
 		Notice:        &Notice{Text: "OpenCode Go subscription: $5/mo (then 10/mo). Access to Kimi, GLM, Qwen, MiMo, MiniMax models.", APIKeyURL: "https://opencode.ai/auth"},
 		ModelsFetcher: &Fetcher{URL: "https://opencode.ai/inference/go/v1/models", Type: "opencode-go"},

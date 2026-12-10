@@ -184,6 +184,12 @@ func dropDailyUsageMemo() {
 	dailyUsageMemoAt = time.Time{}
 }
 
+// AccumulateReportedUsage adds a successful usage row from a non-chat route
+// to the same daily aggregate used by chat. The caller writes history first.
+func (h *ChatHandler) AccumulateReportedUsage(provider, model, endpoint, connectionID, clientKey string, promptTokens, completionTokens int) {
+	h.upsertDailyUsage(provider, model, endpoint, connectionID, clientKey, promptTokens, completionTokens, 0, 0)
+}
+
 // upsertDailyUsage reads the existing daily aggregate, merges new tokens, and upserts.
 func (h *ChatHandler) upsertDailyUsage(provider, model, endpoint, connectionID, apiKey string, promptTokens, completionTokens, cachedTokens int, cost float64) {
 	dailyUsageMu.Lock()

@@ -4727,6 +4727,11 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "opencode-go": [
     {
+      "id": "jev-1.14",
+      "name": "Jev 1.14",
+      "kind": "systemone"
+    },
+    {
       "id": "deepseek-flash",
       "name": "DeepSeek Flash"
     },
@@ -8579,15 +8584,12 @@ export function getModelCaps(modelId: string, modelObj?: unknown): { vision: boo
   }
 
   // Explicit capability flags saved from the Add Custom Model modal
-  // (upstream `caps` object) override the id/name heuristics above.
+  // add supported modalities to the inferred capabilities.
   const objCaps = obj?.caps && typeof obj.caps === "object" ? (obj.caps as Record<string, unknown>) : null;
   if (objCaps) {
     if (objCaps.vision === true) vision = true;
-    if (objCaps.vision === false) vision = false;
-    if (objCaps.audioInput === true) audioInput = true;
-    if (objCaps.audioInput === false) audioInput = false;
+    if (objCaps.audioInput === true || objCaps.audio === true) audioInput = true;
     if (objCaps.reasoning === true) reasoning = true;
-    if (objCaps.reasoning === false) reasoning = false;
   }
   return { vision, audioInput, reasoning };
 }

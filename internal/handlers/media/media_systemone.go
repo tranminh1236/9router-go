@@ -4,7 +4,9 @@ import (
 	"bytes"
 	jsonv1 "encoding/json"
 	json "encoding/json/v2"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -13,6 +15,8 @@ import (
 	"9router/proxy/internal/constants"
 	"9router/proxy/internal/handlers/chat"
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/log"
+	"9router/proxy/internal/middleware"
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
@@ -202,7 +206,7 @@ func (h *MediaHandler) trySystemoneConn(
 	case override != "" && strings.Contains(override, "/chat/completions"):
 		targetURL = strings.Replace(strings.TrimRight(override, "/"), "/chat/completions", "/systemone", 1)
 	case override != "":
-		targetURL = buildSystemoneURL(override, providerCfg.SystemoneURL, providerCfg.SystemonePath)
+		targetURL = handlerutil.BuildSystemoneURL(override, providerCfg.SystemoneURL, providerCfg.SystemonePath)
 	case providerCfg.SystemoneURL != "":
 		targetURL = providerCfg.SystemoneURL
 	default:
@@ -339,6 +343,9 @@ func (h *MediaHandler) trySystemoneConn(
 			}
 		}
 	}
+	if resp.StatusCode == http.StatusOK && len(respBody) < maxSystemoneBody {
+		h.recordSystemoneUsage(r, outBody, modelInfo, conn, apiKey)
+	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(outBody)
 	if resp.StatusCode == http.StatusOK && conn != nil && h.Repo != nil {
@@ -350,29 +357,43 @@ func (h *MediaHandler) trySystemoneConn(
 	return nil
 }
 
-// buildSystemoneURL joins a saved host override with the registry path
-// without doubling a "/v1" or "/v1/systemone" the host already includes
-// (upstream buildSystemoneUrl). An override with no registry path keeps the
-// lane's "/systemone" suffix; one that already names the endpoint is used
-// as-is.
-func buildSystemoneURL(override, cfgURL, cfgPath string) string {
-	base := strings.TrimRight(strings.TrimSpace(override), "/")
-	if base == "" {
-		return cfgURL
+// recordSystemoneUsage books only the successful public endpoint. The Smart
+// Router calls System One directly and leaves accounting to its chat member.
+func (h *MediaHandler) recordSystemoneUsage(r *http.Request, response []byte, model *chat.ModelInfo, conn *models.ProviderConnection, upstreamKey string) {
+	if h.Repo == nil || handlerutil.IsProbeContext(r.Context()) || r.Context().Err() != nil {
+		return
 	}
-	if strings.HasSuffix(base, "/systemone") {
-		return base
+	var result struct {
+		Usage *struct {
+			Input  *int `json:"input_tokens"`
+			Output *int `json:"output_tokens"`
+		} `json:"usage"`
 	}
-	if cfgPath == "" {
-		return base + "/systemone"
+	if json.Unmarshal(response, &result) != nil || result.Usage == nil || result.Usage.Input == nil || result.Usage.Output == nil {
+		return
 	}
-	path := strings.TrimRight(cfgPath, "/")
-	if strings.HasSuffix(base, path) {
-		return base
+	input, output := *result.Usage.Input, *result.Usage.Output
+	if input < 0 || output < 0 || input > math.MaxInt-output {
+		return
 	}
-	prefix := path[:strings.LastIndex(path, "/")]
-	if prefix != "" && strings.HasSuffix(base, prefix) {
-		return base + path[len(prefix):]
+	connectionID, clientKey, maskedClientKey, clientKeyID := "", "", "", ""
+	if conn != nil {
+		connectionID = conn.ID
 	}
-	return base + path
+	if key := middleware.GetAuthenticatedApiKey(r); key != nil {
+		clientKey = key.Key
+		maskedClientKey = handlerutil.MaskAPIKey(clientKey)
+		clientKeyID = key.ID
+	}
+	meta, _ := json.Marshal(map[string]string{"apiKeyId": clientKeyID})
+	total := input + output
+	tokens := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}`, input, output, total)
+	const endpoint = "/v1/systemone"
+	if err := h.Repo.InsertUsageHistory(model.Provider, model.Model, connectionID, handlerutil.MaskAPIKey(upstreamKey),
+		endpoint, input, output, 0, "success", total, string(meta), tokens, maskedClientKey); err != nil {
+		log.Warn("media", "systemone usage insert failed", "error", err)
+	} else {
+		h.ChatH.AccumulateReportedUsage(model.Provider, model.Model, endpoint, connectionID, clientKey, input, output)
+	}
+	middleware.SettleTokenUsageFromContext(r.Context(), total)
 }

@@ -1,3 +1,4 @@
+import { selectTypedModels, type CustomModelEntry } from '../../lib/customModels'
 import type { Combo, ProviderConnection, ProviderNode } from '../../api/client'
 import { getModelCaps, getModelKind, getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
 import { PROVIDER_CATALOG, isChatProvider } from '../../lib/providers'
@@ -29,6 +30,8 @@ export interface LiveCatalogEntry {
   name?: string
   contextLength?: number
   maxOutput?: number
+  kind?: string
+  type?: string
   isVL?: boolean
   isReasoning?: boolean
   thinking_levels?: string[]
@@ -91,8 +94,10 @@ export async function fetchLiveProviderModels(
       for (const list of lists) {
         for (const m of list?.models ?? []) {
           const id = liveEntryId(m)
-          if (!id || seen.has(id)) continue
-          seen.add(id)
+          if (!id) continue
+          const key = JSON.stringify([getModelKind(m), id])
+          if (seen.has(key)) continue
+          seen.add(key)
           merged.push(m)
         }
       }
@@ -110,7 +115,7 @@ export async function fetchLiveProviderModels(
  */
 export function liveModelCaps(model: LiveCatalogEntry): PickerModel['caps'] {
   const id = model.id || model.slug || model.model || ''
-  const fallback = getModelCaps(id)
+  const fallback = getModelCaps(id, model)
   return {
     vision: model.isVL ?? fallback.vision,
     audioInput: fallback.audioInput,
@@ -127,6 +132,7 @@ const MEDIA_KINDS: Record<string, true> = {
   stt: true,
   embedding: true,
   video: true,
+  systemone: true,
 }
 
 function isChatModel(m: unknown): boolean {
@@ -166,7 +172,7 @@ export interface PickerGroup {
 
 export interface PickerExtras {
   modelAliases?: Record<string, string>
-  customModels?: Array<{ providerAlias?: string; id: string; name?: string; type?: string }>
+  customModels?: CustomModelEntry[]
   disabledModels?: Record<string, string[]>
   /** Deprecations keyed "<provider>/<model>", from /api/models/deprecations. */
   deprecations?: Record<string, unknown>
@@ -181,7 +187,8 @@ export interface PickerExtras {
 export function resolveModelPickerGroups(
   connections: ProviderConnection[] = [],
   providerNodes: ProviderNode[] = [],
-  extras: PickerExtras = {}
+  extras: PickerExtras = {},
+  target?: string
 ): PickerGroup[] {
   // Upstream parity (page.js fetchData + ModelSelectModal.js groupedModels):
   // `activeProviders` holds ALL connections (no isActive filter) — every
@@ -194,12 +201,13 @@ export function resolveModelPickerGroups(
     }
   }
 
+  const isRouter = target === 'router'
   const groups: PickerGroup[] = []
   const seenGroupIds = new Set<string>()
 
   // 1. Catalog providers (active connections or noAuth)
   for (const catItem of PROVIDER_CATALOG) {
-    if (!isChatProvider(catItem) && catItem.id !== 'searxng') {
+    if (!isRouter && !isChatProvider(catItem) && catItem.id !== 'searxng') {
       continue
     }
     const isConnected =
@@ -211,10 +219,37 @@ export function resolveModelPickerGroups(
       continue
     }
     const alias = catItem.alias || PROVIDER_ID_TO_ALIAS[catItem.id] || catItem.id
+    if (isRouter) {
+      const disabled = new Set([
+        ...(extras.disabledModels?.[alias] || []),
+        ...(extras.disabledModels?.[catItem.id] || []),
+      ])
+      const typedLive = (extras.liveModels?.[catItem.id] || [])
+        .filter((m): m is LiveCatalogEntry => getModelKind(m) === 'systemone')
+        .map((m) => ({ ...m, id: liveEntryId(m) }))
+      const entries = selectTypedModels('systemone',
+        [...typedLive, ...getModelsByProviderId(catItem.id)], extras.customModels || [], [alias, catItem.id])
+      const models = new Map<string, PickerModel>()
+      for (const model of entries) {
+        if (disabled.has(model.id) || disabled.has(`${alias}/${model.id}`) || disabled.has(`${catItem.id}/${model.id}`)) continue
+        models.set(model.id, {
+          id: model.id,
+          name: model.name || model.id,
+          value: `${alias}/${model.id}`,
+          caps: liveModelCaps(model),
+        })
+      }
+      if (models.size > 0) {
+        groups.push({ id: catItem.id, name: catItem.name || catItem.id, color: catItem.color, models: [...models.values()] })
+      }
+      continue
+    }
     // A provider the picker fetched live is listed from that catalogue; the
     // static bundle is the fallback for a provider whose fetch failed.
     const live = liveEntries(catItem.id, extras.liveModels)
-    const rawModels = live ? [] : getModelsByProviderId(catItem.id)
+    const catalog = getModelsByProviderId(catItem.id)
+    const rawModels = live ? [] : catalog.filter(isChatModel)
+    const typedCatalogIds = new Set(catalog.filter(m => !isChatModel(m)).map(m => m.id))
     const hardcodedIds = new Set(
       live ? live.map(liveEntryId).filter(Boolean) : (rawModels || []).map((m) => m.id)
     )
@@ -224,11 +259,10 @@ export function resolveModelPickerGroups(
     // /api/models/custom for this provider (only aliasName === modelId shown
     // when hardcoded models exist — the "Add Model" button pattern).
     const customs = (extras.customModels || []).filter(
-      (m) => m.providerAlias === alias && m.id && !hardcodedIds.has(m.id)
+      (m) => (m.providerAlias === alias || m.providerAlias === catItem.id) && m.id && !hardcodedIds.has(m.id)
     )
     const validCustoms = customs.filter((m) => {
-      if (!m.type || m.type === 'llm') return true
-      return !MEDIA_KINDS[m.type]
+      return isChatModel(m) || getModelKind(m) === 'imageToText'
     })
     // Upstream parity (ModelSelectModal.js): custom models registered via
     // /api/models/custom are ALWAYS listed for a catalog provider whether or
@@ -245,7 +279,8 @@ export function resolveModelPickerGroups(
         typeof fullModel === 'string' &&
         fullModel.startsWith(`${alias}/`) &&
         (hasHardcoded ? aliasName === fullModel.replace(`${alias}/`, '') : true) &&
-        !hardcodedIds.has(fullModel.replace(`${alias}/`, ''))
+        !hardcodedIds.has(fullModel.replace(`${alias}/`, '')) &&
+        !typedCatalogIds.has(fullModel.replace(`${alias}/`, ''))
     )
 
     if (!hasHardcoded && customs.length === 0 && aliasEntries.length === 0) {
@@ -295,7 +330,7 @@ export function resolveModelPickerGroups(
         id: m.id,
         name: m.name || m.id,
         value: `${alias}/${m.id}`,
-        caps: getModelCaps(m.id),
+        caps: getModelCaps(m.id, m),
         deprecated: isDeprecated(m.id),
       })
     }
@@ -332,6 +367,8 @@ export function resolveModelPickerGroups(
     }
   }
 
+  if (isRouter) return groups
+
   // 2. Custom (openai/anthropic-compatible) nodes — LLM-only. Upstream parity
   // (ModelSelectModal.js isCustomProvider): aliases filtered by raw providerId,
   // values use the display prefix, plus custom models registered for the node id;
@@ -344,13 +381,16 @@ export function resolveModelPickerGroups(
     const displayName = node.name || conn?.name || node.id
     const isCompatibleNode = node.type === 'openai-compatible' || node.type === 'anthropic-compatible'
 
-    const registeredCustom = (extras.customModels || [])
-      .filter((m) => m.providerAlias === node.id && m.id)
+    const registered = (extras.customModels || [])
+      .filter((m) => (m.providerAlias === node.id || m.providerAlias === nodePrefix) && m.id)
+    // Compatible endpoints keep custom rows visible, with a chat declaration
+    // winning when two kinds have the same selectable value.
+    const registeredCustom = [...registered.filter(isChatModel), ...registered.filter(m => !isChatModel(m))]
       .map((m) => ({
         id: m.id,
         name: m.name || m.id,
         value: `${nodePrefix}/${m.id}`,
-        caps: getModelCaps(m.id),
+        caps: getModelCaps(m.id, m),
         deprecated: Boolean(
           extras.deprecations?.[`${node.id.toLowerCase()}/${m.id.toLowerCase()}`]
         ),
@@ -375,14 +415,19 @@ export function resolveModelPickerGroups(
           id: modelId,
           name: aliasName,
           value: `${nodePrefix}/${modelId}`,
-          caps: getModelCaps(modelId),
+          caps: registeredCustom.find(m => m.id === modelId)?.caps || getModelCaps(modelId),
           deprecated: Boolean(
             extras.deprecations?.[`${node.id.toLowerCase()}/${modelId.toLowerCase()}`]
           ),
         }
       })
     const seen = new Set(nodeModels.map((m) => m.value))
-    const mergedModels = [...nodeModels, ...registeredCustom.filter((m) => !seen.has(m.value))]
+    const mergedModels = [...nodeModels]
+    for (const model of registeredCustom) {
+      if (seen.has(model.value)) continue
+      seen.add(model.value)
+      mergedModels.push(model)
+    }
 
     const modelsToShow =
       mergedModels.length > 0
@@ -413,7 +458,7 @@ export function resolveFilteredCombos(
   searchQuery: string,
   target: string
 ): Combo[] {
-  if (target === 'vision' || target === 'audio') {
+  if (target === 'vision' || target === 'audio' || target === 'router') {
     return []
   }
 

@@ -637,3 +637,29 @@ describe('pickerData', () => {
     assert.deepStrictEqual(ids, ['alpha/model-a', 'shared/model-x', 'beta/model-b'])
   })
 })
+
+describe('typed custom pickers', () => {
+  beforeEach(() => __setProviderCatalogForTest(registryItems))
+
+  it('preserves the System One row and its caps through chat and alias collisions', () => {
+    const id = 'custom-shared'
+    const connections = [conn('omniroute', 'openai', 1)]
+    const extras = {
+      customModels: [
+        { id, providerAlias: 'openai', name: 'Chat', type: 'llm', caps: { vision: true } },
+        { id, providerAlias: 'openai', name: 'Router', type: 'systemone', caps: { reasoning: true } },
+      ],
+      modelAliases: { duplicate: `openai/${id}` },
+      liveModels: { openai: [{ id, name: 'Live chat' }] },
+    }
+    const group = resolveModelPickerGroups(connections, [], extras, 'router').find(g => g.id === 'openai')
+    assert.deepEqual(group?.models.filter(m => m.id === id).map(m => [m.name, m.value, m.caps.reasoning]),
+      [['Router', `openai/${id}`, true]])
+    const chat = resolveModelPickerGroups(connections, [], { ...extras, liveModels: {} }).find(g => g.id === 'openai')
+    assert.equal(chat?.models.find(m => m.id === id)?.caps.vision, true)
+    const disabled = resolveModelPickerGroups(connections, [], {
+      ...extras, disabledModels: { openai: [id] },
+    }, 'router').find(g => g.id === 'openai')
+    assert.ok(!disabled?.models.some(m => m.id === id))
+  })
+})

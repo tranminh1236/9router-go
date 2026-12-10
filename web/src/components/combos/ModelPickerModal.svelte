@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import type { CustomModelEntry } from "../../lib/customModels"
   import { Info, Search, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection, type ProviderNode } from '../../api/client'
   import ModelPill from './ModelPill.svelte'
@@ -27,7 +28,7 @@
     combos?: Combo[]
     providerNodes?: ProviderNode[]
     modelAliases?: Record<string, string>
-    customModels?: Array<{ providerAlias?: string; id: string; name?: string; type?: string }>
+    customModels?: CustomModelEntry[]
     disabledModels?: Record<string, string[]>
     /** Overrides the batched fetch; the provider page passes its own cache. */
     deprecations?: Record<string, unknown>
@@ -67,7 +68,7 @@
   // A failed fetch leaves that provider on the static bundle instead of
   // emptying it.
   $effect(() => {
-    if (!isOpen) return
+    if (!isOpen || target === 'router') return
     void fetchLiveProviderModels(connections, LIVE_CATALOG_PROVIDERS, (id) =>
       api.getConnectionModels(id)
     ).then((next) => {
@@ -107,7 +108,7 @@
       disabledModels: disabledModels ?? fetchedExtras.disabledModels,
       deprecations: deprecations ?? fetchedExtras.deprecations,
       liveModels,
-    })
+    }, target)
   )
   let filteredCombos = $derived(
     resolveFilteredCombos(combos, currentComboName, searchQuery, target)
