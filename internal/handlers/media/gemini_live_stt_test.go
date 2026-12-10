@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -71,23 +72,25 @@ func TestToLiveWSURL(t *testing.T) {
 			base:  "https://generativelanguage.googleapis.com/v1beta/models",
 			model: "gemini-2.5-flash-native-audio-preview-09-17",
 			token: "key-1",
-			want:  "wss://generativelanguage.googleapis.com/ws/api/v1beta/models/gemini-2.5-flash-native-audio-preview-09-17:bidiGenerateContent?key=key-1",
+			want:  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=key-1",
 		},
 		{
 			name:  "a trailing slash does not double up",
 			base:  "https://host.example/v1beta/models/",
 			model: "m",
 			token: "t",
-			want:  "wss://host.example/ws/api/v1beta/models/m:bidiGenerateContent?key=t",
+			want:  "wss://host.example/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=t",
 		},
 		{
 			name:  "an existing ws prefix is left alone",
 			base:  "wss://host.example/ws/api/v1beta/models",
 			model: "m",
 			token: "t",
-			want:  "wss://host.example/ws/api/v1beta/models/m:bidiGenerateContent?key=t",
+			want:  "wss://host.example/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=t",
 		},
-		{name: "a non-http scheme is rejected", base: "ftp://host/v1beta/models", wantErr: true},
+		{name: "a non-http scheme is rejected", base: "ftp://host/v1beta/models", model: "m", token: "t", wantErr: true},
+		{name: "cleartext outside loopback is rejected", base: "http://host.invalid", model: "m", token: "t", wantErr: true},
+		{name: "old query is dropped", base: "https://host.example/v1beta/models?old=fixture", model: "m", token: "t", want: "wss://host.example/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=t"},
 	}
 
 	for _, tt := range tests {
@@ -111,14 +114,14 @@ func TestToLiveWSURL(t *testing.T) {
 
 // TestTranscribeGeminiLive_StreamsAudioAndSettlesOnTurnComplete drives the whole
 // session against a stand-in server: the setup frame must carry the model and
-// the system instruction, every audio byte must go up as base64 mediaChunks, and
+// the system instruction, every audio byte must go up as base64 PCM, and
 // the run ends on turnComplete with the accumulated transcript.
 func TestTranscribeGeminiLive_StreamsAudioAndSettlesOnTurnComplete(t *testing.T) {
 	audio := bytes.Repeat([]byte{0x01, 0x02, 0x03, 0x04}, 5000) // 20000 bytes
 	var received int
 
 	srv := newLiveSTTServer(t, func(conn *websocket.Conn) {
-		sendFrame(t, conn, map[string]any{"serverContent": map[string]any{"setupComplete": true}})
+		sendFrame(t, conn, map[string]any{"setupComplete": map[string]any{}})
 		// Drain the media chunks and the flushing turn, then answer.
 		for {
 			_, data, err := conn.ReadMessage()
@@ -129,16 +132,16 @@ func TestTranscribeGeminiLive_StreamsAudioAndSettlesOnTurnComplete(t *testing.T)
 			if err := json.Unmarshal(data, &frame); err != nil {
 				continue
 			}
-			if ri, ok := frame["realtimeInput"].(map[string]any); ok {
-				for _, chunk := range ri["mediaChunks"].([]any) {
-					m, _ := chunk.(map[string]any)
-					data, _ := m["data"].(string)
-					raw, _ := base64.StdEncoding.DecodeString(data)
-					received += len(raw)
+			ri, _ := frame["realtimeInput"].(map[string]any)
+			if audio, ok := ri["audio"].(map[string]any); ok {
+				if audio["mimeType"] != geminiLivePCM {
+					t.Errorf("unexpected MIME %v", audio["mimeType"])
 				}
-				continue
+				data, _ := audio["data"].(string)
+				raw, _ := base64.StdEncoding.DecodeString(data)
+				received += len(raw)
 			}
-			if _, ok := frame["clientContent"]; ok {
+			if ri["audioStreamEnd"] == true {
 				sendFrame(t, conn, map[string]any{"serverContent": map[string]any{
 					"inputTranscription": map[string]any{"text": "hello "},
 				}})
@@ -151,11 +154,10 @@ func TestTranscribeGeminiLive_StreamsAudioAndSettlesOnTurnComplete(t *testing.T)
 		}
 	})
 
-	srv.upgrader.CheckOrigin = func(*http.Request) bool { return true }
 	// Route the production https base at the test server over plain ws.
 	result, err := transcribeGeminiLive(context.Background(),
 		"ws://"+strings.TrimPrefix(srv.URL, "http://")+"/v1beta/models",
-		"live-model", "key-1", audio, "audio/wav",
+		"live-model", "key-1", audio, geminiLivePCM,
 		map[string]string{"prompt": "transcribe", "language": "id"})
 	if err != nil {
 		t.Fatalf("transcribeGeminiLive: %v", err)
@@ -179,8 +181,11 @@ func TestTranscribeGeminiLive_StreamsAudioAndSettlesOnTurnComplete(t *testing.T)
 		t.Errorf("setup.model = %q, want models/live-model", got)
 	}
 	gen, _ := setup["generationConfig"].(map[string]any)
-	if _, has := gen["inputAudioTranscription"]; !has {
-		t.Errorf("setup must request inputAudioTranscription: %v", gen)
+	if _, has := setup["inputAudioTranscription"]; !has {
+		t.Errorf("setup must request inputAudioTranscription: %v", setup)
+	}
+	if got := gen["responseModalities"].([]any)[0]; got != "AUDIO" {
+		t.Errorf("legacy model modality = %v, want AUDIO", got)
 	}
 	sys, _ := setup["systemInstruction"].(map[string]any)
 	parts, _ := sys["parts"].([]any)
@@ -208,16 +213,8 @@ func TestTranscribeGeminiLive_PartialTranscriptOnClose(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := newLiveSTTServer(t, func(conn *websocket.Conn) {
-				sendFrame(t, conn, map[string]any{"serverContent": map[string]any{"setupComplete": true}})
-				// Drain the client's turn before sending anything. After
-				// setupComplete the client streams its audio chunks and then
-				// the flushing clientContent frame; closing on the first read
-				// raced that write, so the close could land before the client
-				// had read the delta sent below — turning a passing case into
-				// "socket closed before completion" about one run in twelve.
-				// Reading through turnComplete means the client is parked in
-				// its read loop by the time this sends, so the close is always
-				// the last thing it observes.
+				sendFrame(t, conn, map[string]any{"setupComplete": map[string]any{}})
+				// Wait for audio completion before closing the socket.
 				for {
 					_, data, err := conn.ReadMessage()
 					if err != nil {
@@ -227,10 +224,8 @@ func TestTranscribeGeminiLive_PartialTranscriptOnClose(t *testing.T) {
 					if err := json.Unmarshal(data, &frame); err != nil {
 						continue
 					}
-					if cc, ok := frame["clientContent"].(map[string]any); ok {
-						if done, _ := cc["turnComplete"].(bool); done {
-							break
-						}
+					if cc, ok := frame["realtimeInput"].(map[string]any); ok && cc["audioStreamEnd"] == true {
+						break
 					}
 				}
 				if tt.delta != "" {
@@ -238,13 +233,13 @@ func TestTranscribeGeminiLive_PartialTranscriptOnClose(t *testing.T) {
 						"inputTranscription": map[string]any{"text": tt.delta},
 					}})
 				}
-				// Close without ever signalling turnComplete.
+				// WebSocket close code 1000 may finish a partial transcript.
+				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
 			})
-			srv.upgrader.CheckOrigin = func(*http.Request) bool { return true }
 
 			result, err := transcribeGeminiLive(context.Background(),
 				"ws://"+strings.TrimPrefix(srv.URL, "http://")+"/v1beta/models",
-				"live-model", "key-1", []byte{0x01, 0x02}, "audio/wav", nil)
+				"live-model", "key-1", []byte{0x01, 0x02}, geminiLivePCM, nil)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatalf("expected an error, got %+v", result)
@@ -309,5 +304,98 @@ func TestLiveTimeoutFieldClampsAtMax(t *testing.T) {
 	}
 	if got := liveTimeoutField(nil, "turn_timeout_ms", 7*time.Second); got != 7*time.Second {
 		t.Errorf("a missing timeout = %v, want the fallback", got)
+	}
+}
+
+func TestTranscribeGeminiLiveLifecycle(t *testing.T) {
+	for _, phase := range []string{"text", "setup-timeout", "turn-timeout", "cancel"} {
+		t.Run(phase, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			receivedEarly := make(chan bool, 1)
+			closed := make(chan struct{})
+			srv := newLiveSTTServer(t, func(conn *websocket.Conn) {
+				defer close(closed)
+				if phase == "cancel" {
+					cancel()
+					_, _, _ = conn.ReadMessage()
+					return
+				}
+				if phase == "setup-timeout" {
+					_, _, err := conn.ReadMessage()
+					receivedEarly <- err == nil
+					return
+				}
+				sendFrame(t, conn, map[string]any{"serverContent": map[string]any{"inputTranscription": map[string]any{"text": "ignore before ack"}}})
+				sendFrame(t, conn, map[string]any{"setupComplete": map[string]any{}})
+				for {
+					var frame map[string]any
+					if conn.ReadJSON(&frame) != nil {
+						return
+					}
+					ri, _ := frame["realtimeInput"].(map[string]any)
+					if ri["audioStreamEnd"] == true {
+						break
+					}
+				}
+				if phase == "text" {
+					sendFrame(t, conn, map[string]any{"serverContent": map[string]any{"inputTranscription": map[string]any{"text": "fixture"}, "turnComplete": true}})
+				}
+				_, _, _ = conn.ReadMessage()
+			})
+			model := "gemini-3.5-transcribe-live"
+			out, err := transcribeGeminiLive(ctx, srv.URL, model, "key-test", []byte{1, 2}, geminiLivePCM,
+				map[string]string{"setup_timeout_ms": "80", "turn_timeout_ms": "80", "system_instruction": "omit for TEXT"})
+			select {
+			case <-closed:
+			case <-time.After(2 * time.Second):
+				t.Fatal("websocket remained open")
+			}
+			setup, _ := srv.frames[0]["setup"].(map[string]any)
+			if _, exists := setup["systemInstruction"]; exists {
+				t.Error("TEXT model received systemInstruction")
+			}
+			if got := setup["generationConfig"].(map[string]any)["responseModalities"].([]any)[0]; got != "TEXT" {
+				t.Errorf("modality=%v", got)
+			}
+			if phase == "text" {
+				if err != nil || out.text != "fixture" {
+					t.Fatalf("result=%v error=%v", out, err)
+				}
+				return
+			}
+			var liveErr *liveSTTError
+			if !errors.As(err, &liveErr) || liveErr.status != 504 {
+				t.Fatalf("expected 504, got %v", err)
+			}
+			if phase == "setup-timeout" && <-receivedEarly {
+				t.Error("sent audio before setup acknowledgement")
+			}
+		})
+	}
+}
+
+func TestTranscribeGeminiLiveInvalidInput(t *testing.T) {
+	for _, tc := range []struct {
+		token string
+		audio []byte
+	}{{"", []byte{1, 2}}, {"key", []byte{1}}} {
+		_, err := transcribeGeminiLive(context.Background(), "https://fixture.invalid", "model", tc.token, tc.audio, geminiLivePCM, nil)
+		var liveErr *liveSTTError
+		if !errors.As(err, &liveErr) || liveErr.status >= 500 {
+			t.Fatalf("expected validation before dialing, got %v", err)
+		}
+	}
+}
+
+func TestGeminiLiveDecodeContainer(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg is required to exercise local decoding")
+	}
+	// One second of synthetic mono PCM at the Codex input rate.
+	wav := buildWav(make([]byte, codexSampleRate*2))
+	pcm, err := decodeSTTPCM(t.Context(), wav, geminiLiveSampleRate)
+	if err != nil || len(pcm) != geminiLiveSampleRate*2 {
+		t.Fatalf("decoded PCM = %d bytes, error = %v", len(pcm), err)
 	}
 }

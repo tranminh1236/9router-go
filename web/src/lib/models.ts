@@ -2863,6 +2863,15 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "kind": "stt"
     },
     {
+      "id": "gemini-3.5-transcribe-live",
+      "name": "Gemini 3.5 Transcribe Live",
+      "params": [
+        "setup_timeout_ms",
+        "turn_timeout_ms"
+      ],
+      "kind": "stt"
+    },
+    {
       "id": "gemini-2.5-flash-native-audio-preview-09-17",
       "name": "Gemini Live Transcription (Realtime)",
       "params": [
