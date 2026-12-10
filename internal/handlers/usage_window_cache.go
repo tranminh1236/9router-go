@@ -399,7 +399,10 @@ func (c *rawWindowCache) getRawWindow(repo *db.Repo, window usagePeriod) (*rawAg
 		return nil, fmt.Errorf("raw window cache: window %q is not a raw-history window", window.shape.key())
 	}
 	now := time.Now()
-	cutoff := window.since.UTC().Format(time.RFC3339)
+	// Go writes whole seconds and Node imports include fractional seconds.
+	// A bare trailing Z sorts after a dot, so use .000Z as the inclusive
+	// lower bound while preserving the window's whole-second granularity.
+	cutoff := window.since.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05.000Z")
 
 	c.mu.Lock()
 	defer c.mu.Unlock()

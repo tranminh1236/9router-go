@@ -51,7 +51,13 @@ type UsageHistoryRow struct {
 // GetUsageDailyRecent returns the most recent daily usage records up to limit.
 
 func (r *Repo) GetUsageDailyRecent(limit int) ([]string, error) {
-	rows, err := r.db.QueryContext(context.Background(), `SELECT data FROM usageDaily ORDER BY dateKey DESC LIMIT ?`, limit)
+	return r.GetUsageDailyRecentSince(context.Background(), "", limit)
+}
+
+// GetUsageDailyRecentSince returns daily rollups on or after an inclusive
+// calendar date key. An empty key keeps the unbounded-date read.
+func (r *Repo) GetUsageDailyRecentSince(ctx context.Context, dateKey string, limit int) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT data FROM usageDaily WHERE dateKey >= ? ORDER BY dateKey DESC LIMIT ?`, dateKey, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query recent usageDaily: %w", err)
 	}

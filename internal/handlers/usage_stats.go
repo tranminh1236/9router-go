@@ -18,10 +18,12 @@ type usagePeriod struct {
 	// two sub-day windows instead scan raw usageHistory, because a daily rollup
 	// cannot express "since 14:00 yesterday".
 	daily bool
-	// days is the usageDaily row limit for a daily window.
+	// days bounds the read for a daily window.
 	days int
-	// since is the usageHistory cutoff for a raw-history window.
+	// since is the inclusive timestamp cutoff for raw history and details.
 	since time.Time
+	// dailySince is the first local calendar date included in the rollup.
+	dailySince string
 	// shape names the window for the aggregate cache. It is decided here because
 	// this is where the difference is actually known: `today` starts at midnight
 	// and every poll in that day shares one start, while `24h` and `<n>h` are
@@ -64,7 +66,7 @@ func resolveUsagePeriod(raw string, now time.Time) usagePeriod {
 	}
 
 	if n, ok := usagePeriodCount(raw, "d"); ok {
-		return usagePeriod{daily: true, days: n}
+		return dailyUsageWindow(now, n)
 	}
 	if n, ok := usagePeriodCount(raw, "h"); ok {
 		span := time.Duration(n) * time.Hour
@@ -74,7 +76,16 @@ func resolveUsagePeriod(raw string, now time.Time) usagePeriod {
 	// Unrecognized input falls back to the 7-day window rather than erroring: the
 	// dashboard keeps working against an older gateway that does not know a
 	// period, which is the common case when the SPA is newer than the server.
-	return usagePeriod{daily: true, days: 7}
+	return dailyUsageWindow(now, 7)
+}
+
+func dailyUsageWindow(now time.Time, days int) usagePeriod {
+	return usagePeriod{
+		daily:      true,
+		days:       days,
+		since:      now.AddDate(0, 0, -days),
+		dailySince: now.AddDate(0, 0, 1-days).Format("2006-01-02"),
+	}
 }
 
 // usagePeriodCount parses the "<n><unit>" shorthand, accepting only a positive
@@ -313,7 +324,7 @@ func HandleUsageStats(repo *db.Repo) http.HandlerFunc {
 		}
 
 		if window.daily {
-			dailyRows, err := repo.GetUsageDailyRecent(window.days)
+			dailyRows, err := repo.GetUsageDailyRecentSince(r.Context(), window.dailySince, window.days)
 			if err != nil {
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 				return

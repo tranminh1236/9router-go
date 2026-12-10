@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"9router/proxy/internal/db"
 )
@@ -31,7 +32,7 @@ func TestHandleUsageStats_PopulatesByEndpoint(t *testing.T) {
 			}
 		}
 	}`
-	_, err := database.Exec(`INSERT INTO usageDaily (dateKey, data) VALUES ('2026-10-14', ?)`, dailyJSON)
+	_, err := database.Exec(`INSERT INTO usageDaily (dateKey, data) VALUES (?, ?)`, time.Now().Format("2006-01-02"), dailyJSON)
 	if err != nil {
 		t.Fatalf("seed usageDaily: %v", err)
 	}
