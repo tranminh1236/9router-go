@@ -38,7 +38,7 @@ func zenUsageURLFromBase(baseURL string) string {
 	return ""
 }
 
-var openCodeZenQuotaNames = []struct {
+var openCodeQuotaNames = []struct {
 	period string
 	name   string
 }{
@@ -48,16 +48,19 @@ var openCodeZenQuotaNames = []struct {
 }
 
 func fetchOpenCodeZenUsage(ctx context.Context, apiKey, baseURL string) usageResult {
-	const plan = "OpenCode Zen"
-	apiKey = strings.TrimSpace(apiKey)
-	if apiKey == "" {
-		return usageResult{message: "OpenCode Zen API key not available. Add a key to view usage."}
-	}
-
 	usageURL := openCodeZenUsageURL
 	if derived := openCodeZenUsageURLFor(baseURL); derived != "" {
 		usageURL = derived
 	}
+	return fetchOpenCodeUsage(ctx, apiKey, usageURL, "OpenCode Zen", "billing", zenQuotaWindow)
+}
+
+func fetchOpenCodeUsage(ctx context.Context, apiKey, usageURL, plan, entitlement string, quotaWindow func(map[string]any) (float64, any, bool)) usageResult {
+	apiKey = strings.TrimSpace(apiKey)
+	if apiKey == "" {
+		return usageResult{message: plan + " API key not available. Add a key to view usage."}
+	}
+
 	headers := map[string]string{
 		"Authorization": "Bearer " + apiKey,
 		"Accept":        "application/json",
@@ -65,34 +68,34 @@ func fetchOpenCodeZenUsage(ctx context.Context, apiKey, baseURL string) usageRes
 	}
 	status, _, out, err := usageGet(ctx, usageURL, headers)
 	if err != nil {
-		return usageResult{message: fmt.Sprintf("OpenCode Zen error: %v", err)}
+		return usageResult{message: fmt.Sprintf("%s error: %v", plan, err)}
 	}
 
 	switch status {
 	case http.StatusUnauthorized:
-		return usageResult{plan: plan, message: "OpenCode Zen authentication failed. Check the API key."}
+		return usageResult{plan: plan, message: plan + " authentication failed. Check the API key."}
 	case http.StatusForbidden:
-		if openCodeZenIsEntitlementError(out) {
-			return usageResult{plan: plan, message: "OpenCode Zen billing required for this API key."}
+		if openCodeIsEntitlementError(out) {
+			return usageResult{plan: plan, message: plan + " " + entitlement + " required for this API key."}
 		}
-		return usageResult{plan: plan, message: "OpenCode Zen access forbidden for this API key."}
+		return usageResult{plan: plan, message: plan + " access forbidden for this API key."}
 	}
 	if status < 200 || status >= 300 {
-		return usageResult{plan: plan, message: fmt.Sprintf("OpenCode Zen usage API error (%d).", status)}
+		return usageResult{plan: plan, message: fmt.Sprintf("%s usage API error (%d).", plan, status)}
 	}
 
 	usage, ok := usageJSON(out)["usage"].(map[string]any)
 	if !ok {
-		return usageResult{plan: plan, message: "OpenCode Zen usage response did not contain quota data."}
+		return usageResult{plan: plan, message: plan + " usage response did not contain quota data."}
 	}
 
 	quotas := map[string]any{}
-	for _, q := range openCodeZenQuotaNames {
+	for _, q := range openCodeQuotaNames {
 		quota, ok := usage[q.period].(map[string]any)
 		if !ok {
 			continue
 		}
-		percent, ok := usageFiniteNum(quota["percent"])
+		percent, resetAt, ok := quotaWindow(quota)
 		if !ok {
 			continue
 		}
@@ -102,20 +105,25 @@ func fetchOpenCodeZenUsage(ctx context.Context, apiKey, baseURL string) usageRes
 			"total":               100,
 			"remaining":           100 - used,
 			"remainingPercentage": 100 - used,
-			"resetAt":             usageResetTime(quota["resetsAt"]),
+			"resetAt":             resetAt,
 			"unlimited":           false,
 		}
 	}
 	if len(quotas) == 0 {
-		return usageResult{plan: plan, message: "OpenCode Zen usage response did not contain valid quota data."}
+		return usageResult{plan: plan, message: plan + " usage response did not contain valid quota data."}
 	}
 	return usageResult{plan: plan, quotas: quotas}
 }
 
-// openCodeZenIsEntitlementError reports whether a 403 body is the "this key has
+func zenQuotaWindow(quota map[string]any) (float64, any, bool) {
+	percent, ok := usageFiniteNum(quota["percent"])
+	return percent, usageResetTime(quota["resetsAt"]), ok
+}
+
+// openCodeIsEntitlementError reports whether a 403 body is the "this key has
 // no paid plan" case, which the dashboard shows differently from a plain
 // access denial.
-func openCodeZenIsEntitlementError(body []byte) bool {
+func openCodeIsEntitlementError(body []byte) bool {
 	errObj, _ := usageJSON(body)["error"].(map[string]any)
 	return errObj["type"] == "EntitlementError"
 }

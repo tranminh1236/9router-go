@@ -70,7 +70,12 @@ func fetchCodexUsageFor(ctx context.Context, accessToken, accountID string) usag
 	// wham/usage reports rate-limit windows and never when the plan itself
 	// lapses. Both ride in extra so the dashboard draws them next to the
 	// windows; a failure there must not hide the quota rows that did load.
-	resetCreditsExtra := map[string]any{"resetCredits": map[string]any{"availableCount": usage.ResetCredits}}
+	resetCreditsExtra := map[string]any{
+		"resetCredits":       map[string]any{"availableCount": usage.ResetCredits},
+		"limitReached":       usage.LimitReached != nil && *usage.LimitReached,
+		"reviewLimitReached": usage.ReviewLimitReached,
+		"sparkLimitReached":  usage.SparkLimitReached,
+	}
 	if sub := <-subCh; sub != nil {
 		// A zero time is "no expiry", not year 1: the dashboard would draw it.
 		var expiresAt any
@@ -113,7 +118,7 @@ func addCodexWindow(quotas map[string]any, key string, w *codexquota.Window) {
 		"unlimited": false,
 	}
 	if w.ResetAt != nil {
-		quota["resetAt"] = w.ResetAt.UTC().Format(time.RFC3339)
+		quota["resetAt"] = w.ResetAt.UTC().Format("2006-01-02T15:04:05.000Z")
 	}
 	quotas[key] = quota
 }
