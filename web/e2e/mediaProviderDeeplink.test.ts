@@ -56,3 +56,30 @@ describe('media provider deep-link', () => {
     await expectMediaProviderDetailVisible(dashboard)
   }, SLOW)
 })
+
+test('Desearch displays the generic search icon and keeps its provider link', async () => {
+  if (!app) throw new Error('dashboard not started')
+  const { page, baseURL } = app
+  await page.goto(baseURL + '/dashboard/media-providers/web')
+  const card = page.locator('a[href="/dashboard/media-providers/webSearch/desearch"]')
+  await card.getByRole('heading', { name: 'Desearch', exact: true }).waitFor()
+  const icon = card.getByRole('img', { name: 'Desearch', exact: true })
+  await icon.scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => {
+    const image = document.querySelector<HTMLImageElement>('img[alt="Desearch"]')
+    return image?.complete && image.naturalWidth === 64 && image.naturalHeight === 64
+  })
+  expect(await icon.evaluate((image: HTMLImageElement) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')
+    if (!context) return false
+    context.drawImage(image, 0, 0)
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+    return pixels.some((value, index) => index % 4 === 3 && value > 0)
+  })).toBe(true)
+  await card.click()
+  expect(new URL(page.url()).pathname).toBe('/dashboard/media-providers/webSearch/desearch')
+  await page.getByRole('heading', { name: 'Connections', exact: true }).waitFor()
+}, SLOW)

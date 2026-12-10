@@ -125,11 +125,16 @@ func InsecureClientFor(proxyURL string) *http.Client {
 	return client
 }
 
+// IsProxyRefusal reports the HTTP responses that the proxy retry policy
+// treats as egress failures.
+func IsProxyRefusal(resp *http.Response) bool {
+	return resp != nil && resp.StatusCode == http.StatusForbidden &&
+		(resp.Header.Get("X-Proxy-Error") != "" || strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/plain"))
+}
+
 func isProxyFailure(err error, resp *http.Response) bool {
-	if resp != nil && resp.StatusCode == http.StatusForbidden {
-		if resp.Header.Get("X-Proxy-Error") != "" || strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/plain") {
-			return true
-		}
+	if IsProxyRefusal(resp) {
+		return true
 	}
 	if err != nil {
 		errStr := strings.ToLower(err.Error())
@@ -430,10 +435,16 @@ type singleAttemptKey struct{}
 // such as a custom JSON business endpoint whose operation may already have
 // run. The caller owns resp.Body and decides which statuses are errors.
 func SendOnce(ctx context.Context, client *http.Client, method, url string, headers map[string]string, body []byte) (*http.Response, error) {
-	req, err := newJSONRequest(context.WithValue(ctx, singleAttemptKey{}, true), method, url, headers, canonicalChatBody(body))
+	req, err := newJSONRequest(ctx, method, url, headers, canonicalChatBody(body))
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
+	return SendPreparedOnce(client, req)
+}
+
+// SendPreparedOnce applies the same no-replay policy to a caller-built request.
+func SendPreparedOnce(client *http.Client, req *http.Request) (*http.Response, error) {
+	req = req.WithContext(context.WithValue(req.Context(), singleAttemptKey{}, true))
 	if client == nil {
 		client = http.DefaultClient
 	}

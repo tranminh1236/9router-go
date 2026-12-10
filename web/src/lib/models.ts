@@ -6853,6 +6853,30 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "xai": [
     {
+      "id": "grok-tts",
+      "name": "Grok Text to Speech",
+      "kind": "tts"
+    },
+    {
+      "id": "grok-voice-transcribe-2.0",
+      "name": "Grok Voice Transcribe 2.0",
+      "params": [
+        "language",
+        "response_format",
+        "timestamp_granularities",
+        "format",
+        "multichannel",
+        "channels",
+        "diarize",
+        "keyterm",
+        "filler_words",
+        "vad_threshold",
+        "redact",
+        "show_redacted_text"
+      ],
+      "kind": "stt"
+    },
+    {
       "id": "grok-4.7",
       "name": "Grok 4.7"
     },

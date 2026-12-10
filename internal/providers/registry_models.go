@@ -1,6 +1,9 @@
 package providers
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // CodexAutoPingModel is the model used to auto-ping the Codex 5h reset window.
 const CodexAutoPingModel = "gpt-5.6-terra"
@@ -280,7 +283,7 @@ var ProviderModels = map[string][]string{
 	"voyage-ai":            {"voyage-3-large", "voyage-3.5", "voyage-3.5-lite", "voyage-code-3", "voyage-finance-2", "voyage-law-2", "voyage-multilingual-2"},
 	"vx":                   {"gemini-3.1-pro-preview", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-2.5-flash", "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.0-generate-001", "veo-2.0-generate-001"},
 	"vxp":                  {"deepseek-ai/deepseek-v3.2-maas", "qwen/qwen3-next-80b-a3b-thinking-maas", "qwen/qwen3-next-80b-a3b-instruct-maas", "zai-org/glm-5-maas"},
-	"xai":                  {"grok-4.7", "grok-4.6", "grok-4.5", "grok-4", "grok-4-fast-reasoning", "grok-code-fast-1", "grok-3", "grok-2-image-1212", "grok-imagine-video"},
+	"xai":                  {"grok-tts", "grok-voice-transcribe-2.0", "grok-4.7", "grok-4.6", "grok-4.5", "grok-4", "grok-4-fast-reasoning", "grok-code-fast-1", "grok-3", "grok-2-image-1212", "grok-imagine-video"},
 	"xiaomi-mimo":          {"mimo-x-pro-preview", "mimo-x-flash-preview", "mimo-v2.5-pro", "mimo-v2.5", "mimo-v2-omni", "mimo-v2-flash", "mimo-v2.5-tts"},
 	"xiaomi-tokenplan":     {"mimo-v2.6-pro", "mimo-v2.6-flash", "mimo-v2.5-asr", "mimo-v2.5-tts", "mimo-v2.5-tts-voiceclone", "mimo-v2.5-tts-voicedesign"},
 	"xmtp":                 {"mimo-v2.6-pro", "mimo-v2.6-flash", "mimo-v2.5-asr", "mimo-v2.5-tts", "mimo-v2.5-tts-voiceclone", "mimo-v2.5-tts-voicedesign"},
@@ -509,22 +512,22 @@ var ProviderModelKinds = map[string]map[string]string{
 		"embedding-001":    "embedding",
 		"gemini-2.0-flash": "stt",
 		"gemini-2.5-flash-native-audio-preview-09-17": "stt",
-		"gemini-3.5-transcribe-live":                 "stt",
-		"gemini-2.5-flash":               "stt",
-		"gemini-2.5-flash-image":         "image",
-		"gemini-2.5-flash-lite":          "stt",
-		"gemini-2.5-flash-preview-tts":   "tts",
-		"gemini-2.5-pro":                 "stt",
-		"gemini-2.5-pro-preview-tts":     "tts",
-		"gemini-3-pro-image-preview":     "image",
-		"gemini-3.1-flash-image-preview": "image",
-		"gemini-3.1-flash-tts-preview":   "tts",
-		"gemini-3.8-flash-tts":           "tts",
-		"gemini-3.8-flash-lite-tts":      "tts",
-		"gemini-embedding-001":           "embedding",
-		"gemini-embedding-2-preview":     "embedding",
-		"text-embedding-004":             "embedding",
-		"text-embedding-005":             "embedding",
+		"gemini-3.5-transcribe-live":                  "stt",
+		"gemini-2.5-flash":                            "stt",
+		"gemini-2.5-flash-image":                      "image",
+		"gemini-2.5-flash-lite":                       "stt",
+		"gemini-2.5-flash-preview-tts":                "tts",
+		"gemini-2.5-pro":                              "stt",
+		"gemini-2.5-pro-preview-tts":                  "tts",
+		"gemini-3-pro-image-preview":                  "image",
+		"gemini-3.1-flash-image-preview":              "image",
+		"gemini-3.1-flash-tts-preview":                "tts",
+		"gemini-3.8-flash-tts":                        "tts",
+		"gemini-3.8-flash-lite-tts":                   "tts",
+		"gemini-embedding-001":                        "embedding",
+		"gemini-embedding-2-preview":                  "embedding",
+		"text-embedding-004":                          "embedding",
+		"text-embedding-005":                          "embedding",
 	},
 	"gh": {
 		"text-embedding-3-small": "embedding",
@@ -923,8 +926,10 @@ var ProviderModelKinds = map[string]map[string]string{
 		"veo-3.1-generate-preview":      "video",
 	},
 	"xai": {
-		"grok-2-image-1212":  "image",
-		"grok-imagine-video": "video",
+		"grok-tts":                  "tts",
+		"grok-voice-transcribe-2.0": "stt",
+		"grok-2-image-1212":         "image",
+		"grok-imagine-video":        "video",
 	},
 	"xiaomi-mimo": {
 		"mimo-v2.5-tts": "tts",
@@ -986,6 +991,12 @@ func GetProviderModelKind(aliasOrID, modelID string) string {
 			return kind
 		}
 	}
+	canonical := ResolveAlias(aliasOrID)
+	if cfg := KnownProviders[canonical]; len(cfg.TTSModels) > 0 &&
+		slices.Contains(cfg.TTSModels, strings.TrimPrefix(strings.TrimPrefix(modelID, aliasOrID+"/"), canonical+"/")) {
+		return serviceKindTTS
+	}
+
 	return ""
 }
 
@@ -1007,6 +1018,9 @@ func GetProviderModels(aliasOrID string) []string {
 		if models, ok := ProviderModels[canon]; ok {
 			return models
 		}
+	}
+	if cfg, ok := KnownProviders[ResolveAlias(aliasOrID)]; ok && len(cfg.TTSModels) > 0 {
+		return cfg.TTSModels
 	}
 	return nil
 }

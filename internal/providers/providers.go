@@ -15,6 +15,8 @@ type ProviderConfig struct {
 	StaticHeaders map[string]string // extra headers to set on every request
 	Format        string            // "" (OpenAI standard), "gemini-native"
 	ImageURL      string            // override /images/generations endpoint
+	TTSFormat     string            // native speech request format
+	TTSModels     []string          // known speech model IDs, default first
 	TTSURL        string            // override /audio/speech endpoint
 	STTURL        string            // override /audio/transcriptions endpoint
 	VideoURL      string            // override /videos/generations endpoint

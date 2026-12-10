@@ -283,29 +283,24 @@ func (h *MediaHandler) tryMiMoSpeechConn(
 
 	// response_format=json returns {audio, format}; default returns raw audio bytes.
 	if responseFmt == "json" {
-		if conn != nil && h.Repo != nil {
-			_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
-			if !handlerutil.IsProbeContext(r.Context()) {
-				_ = h.Repo.UnlockConnectionModel(r.Context(), conn.ID, modelInfo.Model)
-			}
+		w.Header().Set("Content-Type", "application/json")
+		payload, _ := json.Marshal(map[string]string{"audio": audio, "format": format})
+		w.WriteHeader(http.StatusOK)
+		if _, err := w.Write(payload); err == nil {
+			h.recordSpeechConnectionSuccess(r, conn, modelInfo.Model)
 		}
-		handlerutil.WriteJSON(w, http.StatusOK, map[string]string{"audio": audio, "format": format})
 		return nil
 	}
 	raw, err := base64.StdEncoding.DecodeString(audio)
 	if err != nil {
 		return &mediaForwardAttemptErr{status: http.StatusBadGateway, jsonMsg: "MiMo TTS returned invalid audio", retryable: false}
 	}
-	if conn != nil && h.Repo != nil {
-		_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
-		if !handlerutil.IsProbeContext(r.Context()) {
-			_ = h.Repo.UnlockConnectionModel(r.Context(), conn.ID, modelInfo.Model)
-		}
-	}
 	w.Header().Set("Content-Type", "audio/"+format)
 	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(raw)
+	if _, err := w.Write(raw); err == nil {
+		h.recordSpeechConnectionSuccess(r, conn, modelInfo.Model)
+	}
 	return nil
 }
 

@@ -23,6 +23,11 @@ var CredentialFallbacks = map[string]string{
 	"clinepass":     "cline",
 }
 
+// ConnectionUnavailableError reports that account selection found no usable connections.
+type ConnectionUnavailableError string
+
+func (err ConnectionUnavailableError) Error() string { return string(err) }
+
 // errNoUsablePool is the routing verdict for "rotation is configured but every
 // active pool is excluded". It is not a client error: the attempt drops its
 // pool binding and goes direct, which is what lets the failover loop keep
@@ -141,7 +146,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 				}
 				return conn, connData, nil
 			}
-			return nil, nil, fmt.Errorf("no active connections for provider: %s", provider)
+			return nil, nil, ConnectionUnavailableError(fmt.Sprintf("no active connections for provider: %s", provider))
 		}
 
 		settings := h.settingsForRequest(ctx)
@@ -167,7 +172,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		// affected; a legacy row with a null expiry stays usable.
 		connections = filterExpiredQoderConnections(provider, connections)
 		if len(connections) == 0 {
-			return nil, nil, fmt.Errorf("no active connections for provider: %s", provider)
+			return nil, nil, ConnectionUnavailableError(fmt.Sprintf("no active connections for provider: %s", provider))
 		}
 
 		// Service-kind and media eligibility filter: connections with
@@ -177,7 +182,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		if serviceKind != "" {
 			connections = filterConnectionsForServiceKind(connections, serviceKind)
 			if len(connections) == 0 {
-				return nil, nil, fmt.Errorf("no active connections for provider: %s", provider)
+				return nil, nil, ConnectionUnavailableError(fmt.Sprintf("no active connections for provider: %s", provider))
 			}
 		}
 
@@ -358,11 +363,11 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			// Every candidate was in cooldown, so say when the first one comes
 			// back instead of a bare "all excluded" the caller cannot act on.
 			if !cooldownUntil.IsZero() {
-				return nil, nil, fmt.Errorf(
+				return nil, nil, ConnectionUnavailableError(fmt.Sprintf(
 					"no available connections for provider: %s (all in cooldown, earliest reset %s)",
-					provider, cooldownUntil.UTC().Format(time.RFC3339))
+					provider, cooldownUntil.UTC().Format(time.RFC3339)))
 			}
-			return nil, nil, fmt.Errorf("no available connections for provider: %s (all excluded)", provider)
+			return nil, nil, ConnectionUnavailableError(fmt.Sprintf("no available connections for provider: %s (all excluded)", provider))
 		}
 	}
 

@@ -203,6 +203,12 @@ func probeProxyURL(ctx context.Context, proxyURLStr string) error {
 // provider-specific api-key probes. Providers in the registry are delegated to
 // validateProviderKey (the shared probe matrix) with the connection's client.
 func (h *DashboardHandler) probeAPIKeyConnection(ctx context.Context, conn *models.ProviderConnection, data connectionProbeData, raw map[string]any, client *http.Client) probeOutcome {
+	provider := providers.ResolveAlias(conn.Provider)
+	// Desearch uses a fixed balance probe, including for saved connections.
+	if provider == "desearch" {
+		out := validateDesearchKey(withProbeClient(ctx, client), providers.KnownProviders[provider].ValidateURL, data.APIKey)
+		return probeOutcome{valid: out.valid, message: out.message}
+	}
 	if conn.AuthType == "compatible" || strings.HasPrefix(conn.Provider, "openai-compatible-") || strings.HasPrefix(conn.Provider, "anthropic-compatible-") {
 		return h.probeCompatibleConnection(ctx, conn, data, raw, client)
 	}
@@ -215,7 +221,6 @@ func (h *DashboardHandler) probeAPIKeyConnection(ctx context.Context, conn *mode
 		}
 	}
 
-	provider := providers.ResolveAlias(conn.Provider)
 	cfg, known := providers.KnownProviders[provider]
 	if !known {
 		if _, ok := oauthProbeConfigs[provider]; ok {

@@ -125,6 +125,8 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://integrate.api.nvidia.com/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
+		TTSURL:     "https://integrate.api.nvidia.com/v1/audio/speech",
+		TTSModels:  []string{"fastpitch", "tacotron2"},
 	},
 	"openrouter": {
 		BaseURL:        "https://openrouter.ai/api/v1/chat/completions",
@@ -250,6 +252,8 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "bearer",
 	},
 	"xai": {
+		TTSURL:     "https://api.x.ai/v1/tts",
+		STTURL:     "https://api.x.ai/v1/stt",
 		BaseURL:    "https://api.x.ai/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
@@ -521,6 +525,9 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"fish-audio": {
 		BaseURL:    "https://api.fish.audio/v1/tts",
+		TTSURL:     "https://api.fish.audio/v1/tts",
+		TTSFormat:  "fish-audio",
+		TTSModels:  []string{"s2.1-pro-free", "s2.1-pro", "s2-pro", "s1"},
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
@@ -791,6 +798,14 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://polly.us-east-1.amazonaws.com/v1/speech",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
+	},
+	"desearch": {
+		BaseURL:      "https://api.desearch.ai/web",
+		AuthHeader:   "Authorization",
+		AuthScheme:   "raw",
+		SearchURL:    "https://api.desearch.ai/web",
+		SearchMethod: "GET",
+		ValidateURL:  "https://api.desearch.ai/desearch/balance",
 	},
 	"brave-search": {
 		BaseURL:      "https://api.search.brave.com/res/v1/web/search",

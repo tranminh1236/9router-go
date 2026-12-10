@@ -23,7 +23,8 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 	}
 	model := defaultModel
 	var reqBody struct {
-		Model string `json:"model"`
+		Model    string `json:"model"`
+		Provider string `json:"provider"`
 	}
 	if err := json.Unmarshal(body, &reqBody); err == nil && reqBody.Model != "" {
 		model = reqBody.Model
@@ -46,6 +47,10 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
+	if endpoint == "/v1/search" && reqBody.Provider == "desearch" {
+		model = reqBody.Provider
+	}
+
 	if (endpoint == "/v1/search" || endpoint == "/v1/scrape") && (model == "search" || model == "default" || model == "web" || model == "webSearch") {
 		model = h.defaultWebSearchModel()
 	}
@@ -90,7 +95,9 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 	if len(modelInfo.ComboModels) > 0 {
 		var lastErr string
 		lastStatus := http.StatusBadGateway
+		var terminalNativeFailure *mediaForwardAttemptErr
 		for _, entry := range modelInfo.ComboModels {
+			terminalNativeFailure = nil
 			subInfo, err := h.ChatH.ResolveModel(r.Context(), entry)
 			if err != nil {
 				continue
@@ -184,6 +191,19 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 				}
 			}
 
+			if isXAINativeAudio(subInfo.Provider, endpoint) || isConfiguredSpeech(subInfo.Provider, endpoint) ||
+				isDesearchSearch(subInfo.Provider, endpoint) || isHuggingFaceImage(subInfo.Provider, endpoint) {
+				terminalNativeFailure = h.tryMediaConnections(w, r, body, body, subInfo, endpoint)
+				if terminalNativeFailure == nil {
+					return
+				}
+				lastErr, lastStatus = terminalNativeFailure.jsonMsg, terminalNativeFailure.status
+				if !terminalNativeFailure.retryable || preferredMediaConnID(r, subInfo) != "" || r.Context().Err() != nil {
+					terminalNativeFailure.write(w)
+					return
+				}
+				continue
+			}
 			conn, connData, err := h.ChatH.GetBestConnectionWithContext(r.Context(), subInfo.Provider, subInfo.ConnectionID, nil, subInfo.Model)
 			if err != nil || conn == nil {
 				lastErr = fmt.Sprintf("no connection for %s", subInfo.Provider)
@@ -328,10 +348,21 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			if _, err := io.Copy(w, resp.Body); err != nil {
 				log.Warn("media", "client stream ended early", "endpoint", endpoint,
 					"conn", conn.ID[:min(8, len(conn.ID))], "err", err)
+				if isSpeechEndpoint(endpoint) {
+					return
+				}
 			}
 			// Best-effort bookkeeping after a served request; a failure here
 			// must not turn a 200 into an error.
-			_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
+			if isSpeechEndpoint(endpoint) && resp.StatusCode == http.StatusOK {
+				h.recordSpeechConnectionSuccess(r, conn, subInfo.Model)
+			} else {
+				_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
+			}
+			return
+		}
+		if terminalNativeFailure != nil {
+			terminalNativeFailure.write(w)
 			return
 		}
 		handlerutil.WriteJSONError(w, lastStatus, fmt.Sprintf("all combo models failed: %s", lastErr))
@@ -481,8 +512,6 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	preferredConnID := preferredMediaConnID(r, modelInfo)
-
 	baseFinalBody := body
 	if !isMultipartRequest(r) {
 		baseFinalBody = handlerutil.UpdateModelInBody(body, modelInfo.Model)
@@ -500,7 +529,39 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 		baseFinalBody = formatXAIVideoPayload(baseFinalBody)
 	}
 
+	if failure := h.tryMediaConnections(w, r, body, baseFinalBody, modelInfo, endpoint); failure != nil {
+		failure.write(w)
+	}
+}
+
+func (h *MediaHandler) tryMediaConnections(w http.ResponseWriter, r *http.Request, body, baseFinalBody []byte, modelInfo *chat.ModelInfo, endpoint string) *mediaForwardAttemptErr {
+	desearch := isDesearchSearch(modelInfo.Provider, endpoint)
+	huggingFaceImage := isHuggingFaceImage(modelInfo.Provider, endpoint)
+	var search *desearchInput
+	if desearch {
+		var failure *mediaForwardAttemptErr
+		search, failure = parseDesearchInput(body)
+		if failure != nil {
+			return failure
+		}
+	}
+	if desearch && modelInfo.Model == "" {
+		// The provider is the sole search model, so select and park it under
+		// one stable name even when the request used the bare provider ID.
+		resolved := *modelInfo
+		resolved.Model = "desearch"
+		modelInfo = &resolved
+	}
+
+	if isConfiguredSpeech(modelInfo.Provider, endpoint) && modelInfo.Model == "" {
+		resolved := *modelInfo
+		resolved.Model, _ = configuredSpeechModel("", "", providers.KnownProviders[modelInfo.Provider].TTSModels)
+		modelInfo = &resolved
+	}
+
+	preferredConnID := preferredMediaConnID(r, modelInfo)
 	usePinned := preferredConnID != ""
+	strictPin := usePinned && (isXAINativeAudio(modelInfo.Provider, endpoint) || isConfiguredSpeech(modelInfo.Provider, endpoint) || desearch || huggingFaceImage)
 	excludeIDs := []string{}
 	tried := make(map[string]struct{})
 	var lastErr *mediaForwardAttemptErr
@@ -508,11 +569,9 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 	for {
 		if r.Context().Err() != nil {
 			if lastErr != nil {
-				lastErr.write(w)
-				return
+				return lastErr
 			}
-			handlerutil.WriteJSONError(w, http.StatusBadGateway, r.Context().Err().Error())
-			return
+			return mediaFailure(http.StatusBadGateway, r.Context().Err().Error())
 		}
 		conn, connData, err := h.ChatH.GetBestConnectionWithContext(r.Context(), modelInfo.Provider, preferredConnID, excludeIDs, modelInfo.Model)
 		if err != nil || connData == nil {
@@ -531,34 +590,36 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			}
 			if connData == nil {
 				if lastErr != nil {
-					lastErr.write(w)
-					return
+					return lastErr
 				}
 				log.Warn("media", "no connection", "endpoint", endpoint, "provider", modelInfo.Provider, "model", modelInfo.Model, "error", err)
-				handlerutil.WriteJSONError(w, http.StatusNotFound, mediaConnectionError(err, modelInfo.Provider))
-				return
+				failure := mediaFailure(http.StatusNotFound, mediaConnectionError(err, modelInfo.Provider))
+				var unavailable chat.ConnectionUnavailableError
+				failure.retryable = !usePinned && (desearch || huggingFaceImage) && errors.As(err, &unavailable)
+				return failure
 			}
 		}
+		if strictPin && (conn == nil || conn.ID != preferredConnID) {
+			return mediaFailure(http.StatusNotFound, "pinned connection is not available")
+		}
+
 		if conn != nil {
 			if _, seen := tried[conn.ID]; seen {
 				if lastErr != nil {
-					lastErr.write(w)
-					return
+					return lastErr
 				}
-				handlerutil.WriteJSONError(w, http.StatusNotFound, mediaConnectionError(nil, modelInfo.Provider))
-				return
+				return mediaFailure(http.StatusNotFound, mediaConnectionError(nil, modelInfo.Provider))
 			}
 			tried[conn.ID] = struct{}{}
 		}
 
-		attemptErr := h.tryMediaForwardConn(w, r, body, baseFinalBody, modelInfo, endpoint, conn, connData)
+		attemptErr := h.tryMediaForwardConn(w, r, body, baseFinalBody, modelInfo, endpoint, conn, connData, search)
 		if attemptErr == nil {
-			return
+			return nil
 		}
 		lastErr = attemptErr
 		if conn == nil || usePinned || !attemptErr.retryable || r.Context().Err() != nil {
-			lastErr.write(w)
-			return
+			return lastErr
 		}
 		excludeIDs = append(excludeIDs, conn.ID)
 	}

@@ -20,8 +20,21 @@ import (
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
+	"9router/proxy/internal/proxy"
 	"9router/proxy/internal/usagetracker"
 )
+
+func mediaFailure(status int, message string) *mediaForwardAttemptErr {
+	return &mediaForwardAttemptErr{status: status, jsonMsg: message}
+}
+
+func isDesearchSearch(provider, endpoint string) bool {
+	return provider == "desearch" && endpoint == "/v1/search"
+}
+
+func isHuggingFaceImage(provider, endpoint string) bool {
+	return provider == "huggingface" && kindFromEndpoint(endpoint) == "image"
+}
 
 func preferredMediaConnID(r *http.Request, modelInfo *chat.ModelInfo) string {
 	if id := r.Header.Get("x-connection-id"); id != "" {
@@ -34,14 +47,19 @@ func preferredMediaConnID(r *http.Request, modelInfo *chat.ModelInfo) string {
 }
 
 type mediaForwardAttemptErr struct {
-	status    int
-	headers   http.Header
-	rawBody   []byte
-	jsonMsg   string
-	retryable bool
+	status         int
+	headers        http.Header
+	rawBody        []byte
+	jsonMsg        string
+	retryable      bool
+	quotaBody      []byte
+	committedError error
 }
 
 func (e *mediaForwardAttemptErr) write(w http.ResponseWriter) {
+	if retryAfter := e.headers.Get("Retry-After"); retryAfter != "" {
+		w.Header().Set("Retry-After", retryAfter)
+	}
 	if e.rawBody != nil {
 		if e.headers != nil {
 			copyUpstreamHeaders(w.Header(), e.headers)
@@ -62,6 +80,7 @@ func (h *MediaHandler) tryMediaForwardConn(
 	endpoint string,
 	conn *models.ProviderConnection,
 	connData *chat.ConnectionData,
+	search *desearchInput,
 ) (attemptErr *mediaForwardAttemptErr) {
 	providerCfg, err := h.ChatH.GetProviderConfig(modelInfo.Provider, connData)
 	if err != nil {
@@ -83,9 +102,10 @@ func (h *MediaHandler) tryMediaForwardConn(
 		}
 	}
 
+	huggingFaceImage := isHuggingFaceImage(modelInfo.Provider, endpoint)
 	client, clientErr := h.ChatH.GetClientForConnection(connData)
 	if clientErr != nil {
-		return &mediaForwardAttemptErr{status: http.StatusBadGateway, jsonMsg: clientErr.Error(), retryable: true}
+		return &mediaForwardAttemptErr{status: http.StatusBadGateway, jsonMsg: clientErr.Error(), retryable: search == nil && !huggingFaceImage}
 	}
 	// The client is the chat handler's shared one; the guard rides on a copy
 	// so a redirect on this fetch cannot walk into a private address.
@@ -96,9 +116,50 @@ func (h *MediaHandler) tryMediaForwardConn(
 		connID = conn.ID
 	}
 	usagetracker.GetTracker().TrackPending(modelInfo.Model, modelInfo.Provider, connID, true, false)
+	deliveryFailed := false
 	defer func() {
-		usagetracker.GetTracker().TrackPending(modelInfo.Model, modelInfo.Provider, connID, false, attemptErr != nil)
+		usagetracker.GetTracker().TrackPending(modelInfo.Model, modelInfo.Provider, connID, false, attemptErr != nil || deliveryFailed)
 	}()
+
+	xai := isXAINativeAudio(modelInfo.Provider, endpoint)
+	configuredSpeech := isSpeechEndpoint(endpoint) && providerCfg.TTSFormat != ""
+	if xai || configuredSpeech {
+		start := time.Now()
+		key := connData.APIKey
+		if conn != nil && conn.AuthType != "apikey" && conn.AuthType != "api_key" {
+			key = ""
+		}
+		var outcome *mediaForwardAttemptErr
+		hasOutput := true
+		if xai {
+			hasOutput, outcome = h.tryXAIAudio(w, r, client, body, modelInfo.Model, endpoint, key)
+		} else {
+			outcome = h.tryConfiguredTTS(w, r, client, body, modelInfo.Model, providerCfg, key)
+		}
+		if outcome != nil {
+			if outcome.committedError != nil {
+				deliveryFailed = true
+				log.Warn("media", "speech delivery ended early", "provider", modelInfo.Provider, "error", outcome.committedError)
+				return nil
+			}
+			return h.classifyNativeMediaFailure(r, outcome, conn, modelInfo)
+		}
+		if isSpeechEndpoint(endpoint) && (!hasOutput || r.Context().Err() != nil) {
+			deliveryFailed = true
+			return nil
+		}
+		h.recordMediaForwardSuccess(r, nil, modelInfo, endpoint, conn, key, start)
+		return nil
+	}
+
+	if search != nil {
+		start := time.Now()
+		if outcome := tryDesearch(w, r, client, search, apiKey); outcome != nil {
+			return h.classifyNativeMediaFailure(r, outcome, conn, modelInfo)
+		}
+		h.recordMediaForwardSuccess(r, body, modelInfo, endpoint, conn, apiKey, start)
+		return nil
+	}
 
 	baseURL := strings.TrimRight(providerCfg.BaseURL, "/")
 	if connData != nil && connData.BaseURL != "" {
@@ -167,6 +228,16 @@ func (h *MediaHandler) tryMediaForwardConn(
 	}
 
 	attemptBody := baseFinalBody
+	huggingFaceOverride := ""
+	if huggingFaceImage {
+		if connData != nil {
+			huggingFaceOverride = strings.TrimSpace(connData.BaseURL)
+		}
+		targetURL, attemptBody, err = huggingFaceImageRequest(r.Context(), modelInfo.Model, providerCfg.ImageURL, huggingFaceOverride, endpoint, body)
+		if err != nil {
+			return mediaFailure(http.StatusBadRequest, err.Error())
+		}
+	}
 	// Brave's search lane is a GET whose parameters live in the query
 	// string; forwarding the JSON body earns a 422 for the missing q.
 	if endpoint == "/v1/search" && providerCfg.SearchMethod == "GET" && modelInfo.Provider == "brave-search" {
@@ -286,6 +357,10 @@ func (h *MediaHandler) tryMediaForwardConn(
 	req.Header = r.Header.Clone()
 	req.Header.Del("Host")
 	req.Header.Del("Content-Length")
+	if huggingFaceImage {
+		req.Header = make(http.Header)
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for k, v := range providerCfg.StaticHeaders {
 		req.Header.Set(k, v)
 	}
@@ -310,23 +385,37 @@ func (h *MediaHandler) tryMediaForwardConn(
 		}
 	}
 	start := time.Now()
-	resp, err := doDirectOrClient(r.Context(), client, req)
+	var resp *http.Response
+	if huggingFaceImage {
+		resp, err = proxy.SendPreparedOnce(client, req)
+	} else {
+		resp, err = doDirectOrClient(r.Context(), client, req)
+	}
 	if err != nil {
 		log.Error("media", "upstream request failed", "endpoint", endpoint, "provider", modelInfo.Provider, "model", modelInfo.Model, "conn", connIDStr, "error", err)
 		return &mediaForwardAttemptErr{
 			status:    http.StatusBadGateway,
 			jsonMsg:   "upstream request failed",
-			retryable: r.Context().Err() == nil && !isVideoCreateEndpoint(endpoint),
+			retryable: !huggingFaceImage && r.Context().Err() == nil && !isVideoCreateEndpoint(endpoint),
 		}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	if huggingFaceImage && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return mediaFailure(http.StatusBadGateway, "HuggingFace image redirect refused")
+	}
 	if resp.StatusCode >= 400 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		if errBody == nil {
 			errBody = []byte{}
 		}
 		log.Warn("media", "upstream error", "endpoint", endpoint, "provider", modelInfo.Provider, "model", modelInfo.Model, "conn", connIDStr, "status", resp.StatusCode, "body", string(errBody[:min(1024, len(errBody))]))
+		if huggingFaceImage && resp.StatusCode == http.StatusTooManyRequests {
+			failure := nativeMediaFailure(resp, resp.StatusCode, "", errBody, apiKey)
+			failure.rawBody = errBody
+			failure.headers = resp.Header.Clone()
+			return h.classifyNativeMediaFailure(r, failure, conn, modelInfo)
+		}
 		backoff := 0
 		if conn != nil && h.Repo != nil {
 			backoff = h.Repo.GetConnectionBackoffLevel(r.Context(), conn.ID)
@@ -334,7 +423,10 @@ func (h *MediaHandler) tryMediaForwardConn(
 		snippet := string(errBody[:min(500, len(errBody))])
 		classification := providers.ClassifyErrorForProvider(resp.StatusCode, snippet, backoff, modelInfo.Provider, errBody)
 		shouldRotate := classification.ShouldFallback
-		if isVideoCreateEndpoint(endpoint) && resp.StatusCode >= 500 {
+		// A failed egress or an ambiguous generation must not spend the POST
+		// again on a different member.
+		if (huggingFaceImage && proxy.IsProxyRefusal(resp)) ||
+			((huggingFaceImage || isVideoCreateEndpoint(endpoint)) && resp.StatusCode >= 500) {
 			shouldRotate = false
 		}
 		if shouldRotate && conn != nil && h.Repo != nil && !handlerutil.IsProbeContext(r.Context()) {
@@ -349,12 +441,71 @@ func (h *MediaHandler) tryMediaForwardConn(
 		}
 	}
 
+	if huggingFaceImage {
+		image, err := normalizeHuggingFaceImage(r.Context(), visionImageDownloadClient(), resp, huggingFaceOverride != "")
+		if err != nil {
+			return mediaFailure(http.StatusBadGateway, "invalid HuggingFace image response")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		if _, err := w.Write(image); err == nil && r.Context().Err() == nil {
+			h.recordMediaForwardSuccess(r, body, modelInfo, endpoint, conn, apiKey, start)
+		} else {
+			deliveryFailed = true
+		}
+		return nil
+	}
+
 	copyUpstreamHeaders(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	_, copyErr := io.Copy(w, resp.Body)
+	if isSpeechEndpoint(endpoint) && (copyErr != nil || r.Context().Err() != nil) {
+		deliveryFailed = true
+		log.Warn("media", "speech delivery ended early", "provider", modelInfo.Provider, "error", errors.Join(copyErr, r.Context().Err()))
+		return nil
+	}
 
-	if resp.StatusCode == http.StatusOK && conn != nil {
-		if h.Repo != nil {
+	if resp.StatusCode == http.StatusOK {
+		h.recordMediaForwardSuccess(r, body, modelInfo, endpoint, conn, apiKey, start)
+	}
+	return nil
+}
+
+func nativeMediaFailure(resp *http.Response, status int, message string, body []byte, key string) *mediaForwardAttemptErr {
+	failure := mediaFailure(status, message)
+	if status == http.StatusTooManyRequests {
+		failure.headers = make(http.Header)
+		if value := resp.Header.Get("Retry-After"); value != "" && (key == "" || !strings.Contains(value, key)) {
+			failure.headers.Set("Retry-After", value)
+		}
+		failure.quotaBody = body
+		if key != "" && bytes.Contains(body, []byte(key)) {
+			failure.quotaBody = bytes.ReplaceAll(body, []byte(key), []byte("[redacted]"))
+		}
+	}
+	return failure
+}
+
+func (h *MediaHandler) classifyNativeMediaFailure(r *http.Request, failure *mediaForwardAttemptErr, conn *models.ProviderConnection, model *chat.ModelInfo) *mediaForwardAttemptErr {
+	if failure.status == http.StatusTooManyRequests && conn != nil {
+		wait, retry := h.ChatH.ApplyMediaQuotaCooldown(r.Context(), conn.ID, model.Provider, model.Model, failure.headers, failure.quotaBody)
+		failure.retryable = retry
+		failure.headers.Del("Retry-After")
+		if wait != "" {
+			if failure.headers == nil {
+				failure.headers = make(http.Header)
+			}
+			failure.headers.Set("Retry-After", wait)
+		}
+	}
+	return failure
+}
+
+func (h *MediaHandler) recordMediaForwardSuccess(r *http.Request, body []byte, modelInfo *chat.ModelInfo, endpoint string, conn *models.ProviderConnection, apiKey string, start time.Time) {
+	if conn != nil {
+		if isSpeechEndpoint(endpoint) {
+			h.recordSpeechConnectionSuccess(r, conn, modelInfo.Model)
+		} else if h.Repo != nil {
 			_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
 			if !handlerutil.IsProbeContext(r.Context()) {
 				_ = h.Repo.UnlockConnectionModel(r.Context(), conn.ID, modelInfo.Model)
@@ -370,7 +521,6 @@ func (h *MediaHandler) tryMediaForwardConn(
 		}
 		h.ChatH.LogUsage(r.Context(), logInfo, nil, latencyMs, body, nil)
 	}
-	return nil
 }
 
 // rewriteMultipartModelPart rebuilds a multipart body with only the "model"
@@ -429,4 +579,8 @@ func isVideoCreateEndpoint(endpoint string) bool {
 		return true
 	}
 	return false
+}
+
+func isSpeechEndpoint(endpoint string) bool {
+	return endpoint == "/v1/audio/speech" || endpoint == "/audio/speech"
 }
