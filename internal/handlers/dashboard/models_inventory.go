@@ -21,6 +21,6 @@ func (h *DashboardHandler) HandleGetModelInventory(w http.ResponseWriter, r *htt
 		ch = chat.NewChatHandler(h.Repo)
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-		"providers": ch.ModelInventory(),
+		"providers": ch.ModelInventory(r.Context()),
 	})
 }

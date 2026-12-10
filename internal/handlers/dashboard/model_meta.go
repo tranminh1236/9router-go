@@ -63,7 +63,7 @@ func (h *DashboardHandler) HandleGetModelMeta(w http.ResponseWriter, r *http.Req
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	customs, err := h.Repo.GetCustomModels()
+	customs, err := h.Repo.GetCustomModelsContext(r.Context())
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return

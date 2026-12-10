@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"strings"
 
 	"9router/proxy/internal/db"
@@ -16,6 +17,7 @@ import (
 // appendLooseCustomModels lists custom models on a fresh install (upstream
 // lists every llm-typed custom row when there are no connections at all).
 func (h *ChatHandler) appendLooseCustomModels(
+	ctx context.Context,
 	data []ModelInfoObject,
 	seen map[string]bool,
 	disabled map[string]map[string]bool,
@@ -23,7 +25,7 @@ func (h *ChatHandler) appendLooseCustomModels(
 	usable map[string]bool,
 ) []ModelInfoObject {
 	prefixMap := h.providerNodePrefixMap()
-	customs := h.customModelsByProvider()
+	customs := h.customModelsByProvider(ctx)
 	alive := h.aliveAliases()
 	for providerID, list := range customs {
 		if !alive[providerID] {
@@ -98,27 +100,7 @@ func (h *ChatHandler) registerCustomModelCaps(prefix, providerID string, cm *db.
 	if len(cm.Caps) == 0 && ctxLen == 0 && maxOut == 0 {
 		return
 	}
-	var caps providers.Capabilities
-	if cm.Caps["vision"] {
-		caps.Vision = true
-	}
-	if cm.Caps["reasoning"] {
-		caps.Reasoning = true
-	}
-	if cm.Caps["search"] {
-		caps.Search = true
-	}
-	if cm.Caps["tools"] {
-		caps.Tools = true
-	}
-	if cm.Caps["image"] || cm.Caps["imageOutput"] {
-		caps.ImageOutput = true
-	}
-	if cm.Caps["audio"] {
-		caps.AudioInput = true
-	}
-	caps.ContextWindow = ctxLen
-	caps.MaxOutput = maxOut
+	caps := cm.DeclaredCapabilities()
 	providers.SetCustomModelCaps(prefix, cm.ID, caps)
 	if prefix != providerID {
 		providers.SetCustomModelCaps(providerID, cm.ID, caps)
@@ -141,7 +123,7 @@ func declaredTokenLimits(cm *db.CustomModel) (contextWindow int, maxOutput int) 
 // or by the provider node's storage id, since a custom row is keyed by the
 // latter while /v1/models publishes it under the former. Returns (0, 0) when
 // nothing was declared, which hands the decision back to the substring table.
-func (h *ChatHandler) declaredTokenLimitsFor(provider, modelID string) (contextWindow int, maxOutput int) {
+func (h *ChatHandler) declaredTokenLimitsFor(ctx context.Context, provider, modelID string) (contextWindow int, maxOutput int) {
 	if h.Repo == nil || modelID == "" || provider == "" {
 		return 0, 0
 	}
@@ -149,7 +131,7 @@ func (h *ChatHandler) declaredTokenLimitsFor(provider, modelID string) (contextW
 	if _, after, ok := strings.CutLast(modelID, "/"); ok {
 		bare = after
 	}
-	customs := h.customModelsByProvider()
+	customs := h.customModelsByProvider(ctx)
 	keys := []string{provider}
 	if node, _, err := h.Repo.GetProviderNodeByPrefix(provider); err == nil && node != nil {
 		keys = append(keys, node.ID)

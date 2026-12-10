@@ -82,6 +82,19 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 		return DefaultCapabilities
 	}
 
+	res := baseCapabilitiesForModel(provider, model)
+	if isCommandCodeGoatProvider(provider) || isCommandCodeProvider(provider) {
+		return res
+	}
+	if custom, ok := lookupCustomModelCaps(provider, model); ok {
+		applyCustomCaps(&res, custom)
+	}
+	// Sparse manual overrides are authoritative over every capability source.
+	LookupModelCapsOverride(provider, model).applyToCapabilities(&res)
+	return res
+}
+
+func baseCapabilitiesForModel(provider, model string) Capabilities {
 	key := unique.Make(provider + "||" + model)
 	capsCacheMu.RLock()
 	if cached, ok := capsCache[key]; ok {
@@ -181,13 +194,6 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 		}
 	}
 
-	// 6. Custom model caps (from kv customModels) — additive, like dynamic,
-	// except the token limits: those are a declaration, so a declared number
-	// replaces the table's guess instead of only filling a gap.
-	if custom, ok := lookupCustomModelCaps(provider, model); ok {
-		applyCustomCaps(&res, custom)
-	}
-
 	// Last resort: a model id that names its modality ("qwen3-vl-plus",
 	// "glm-4.6v") is a vision model even when no table knows it yet. Only
 	// ever turns vision ON.
@@ -222,12 +228,6 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 		(GetProviderModelKind(provider, model) == serviceKindTTS || looksLikeTTSModel(baseModel)) {
 		res.AudioOutput = true
 	}
-
-	// The operator's pinned fields win over every detection level above. This
-	// is the last word because the sparse override means "I know this endpoint
-	// better than the tables do", so it has to outrank even the name heuristic
-	// and the TTS rule.
-	LookupModelCapsOverride(provider, model).applyToCapabilities(&res)
 
 	capsCacheMu.Lock()
 	capsCache[key] = res

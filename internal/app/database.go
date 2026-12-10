@@ -11,6 +11,7 @@ import (
 	"9router/proxy/internal/config"
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/log"
+	"9router/proxy/internal/providers"
 	"9router/proxy/internal/translator"
 	"9router/proxy/internal/vault"
 )
@@ -88,6 +89,7 @@ func ProvideDatabase(lc fx.Lifecycle, cfg *config.Config) (*sql.DB, error) {
 func ProvideRepo(lc fx.Lifecycle, conn *sql.DB) *db.Repo {
 	repo := db.NewRepo(conn)
 	repo.SetVault(vault.NewFromEnv())
+	providers.SetCustomCapsSource(repo.CustomModelCapabilities)
 	// G26: hydrate thought signatures from SQLite so a signature written before
 	// a restart is still replayable on the next tool turn. Fail-open — a broken
 	// database only leaves the store process-local, exactly as it was before.
@@ -97,6 +99,7 @@ func ProvideRepo(lc fx.Lifecycle, conn *sql.DB) *db.Repo {
 	// closes. Best-effort: a failed flush only undercounts the bookkeeping.
 	lc.Append(fx.Hook{
 		OnStop: func(ctx context.Context) error {
+			providers.SetCustomCapsSource(nil)
 			repo.FlushAllApiKeyUsage()
 			return nil
 		},

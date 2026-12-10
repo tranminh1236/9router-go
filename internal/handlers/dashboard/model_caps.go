@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -85,7 +86,7 @@ func (h *DashboardHandler) HandleGetModelCaps(w http.ResponseWriter, r *http.Req
 		caps[model] = entry
 	}
 
-	if custom := h.customModelCaps(provider, resolved, models); len(custom) > 0 {
+	if custom := h.customModelCaps(r.Context(), provider, resolved, models); len(custom) > 0 {
 		for id, cEntry := range custom {
 			if _, exists := caps[id]; !exists {
 				caps[id] = cEntry
@@ -125,11 +126,11 @@ func (h *DashboardHandler) HandleGetModelCaps(w http.ResponseWriter, r *http.Req
 // catalog at all, so before this the endpoint answered caps: {} and the
 // dashboard never saw the models it had just been given — nor the limits they
 // declare.
-func (h *DashboardHandler) customModelCaps(provider, resolved string, staticModels []string) map[string]modelCaps {
+func (h *DashboardHandler) customModelCaps(ctx context.Context, provider, resolved string, staticModels []string) map[string]modelCaps {
 	if h.Repo == nil {
 		return nil
 	}
-	customs, err := h.Repo.GetCustomModels()
+	customs, err := h.Repo.GetCustomModelsContext(ctx)
 	if err != nil {
 		return nil
 	}
@@ -175,29 +176,7 @@ func (h *DashboardHandler) customModelCaps(provider, resolved string, staticMode
 // same publication /v1/models performs before it resolves a capability, so
 // this endpoint and the discovery list cannot disagree about the same row.
 func publishCustomModelCaps(cm *db.CustomModel) {
-	var caps providers.Capabilities
-	for name, on := range cm.Caps {
-		switch name {
-		case "vision":
-			caps.Vision = on
-		case "reasoning":
-			caps.Reasoning = on
-		case "jailbreak", "uncensored", "unrestricted":
-			caps.Jailbreak = on
-		case "search":
-			caps.Search = on
-		case "tools":
-			caps.Tools = on
-		case "image", "imageOutput":
-			caps.ImageOutput = on
-		case "audio":
-			caps.AudioInput = on
-		case "pdf":
-			caps.PDF = on
-		}
-	}
-	caps.ContextWindow = cm.ContextWindow
-	caps.MaxOutput = cm.MaxOutput
+	caps := cm.DeclaredCapabilities()
 	providers.SetCustomModelCaps(cm.ProviderAlias, cm.ID, caps)
 }
 

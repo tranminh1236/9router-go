@@ -295,7 +295,7 @@ func (h *ChatHandler) resolveModel(ctx context.Context, modelStr string) (*Model
 
 		// A custom model may be registered without a second alias. A bare id
 		// must identify one provider unambiguously.
-		customs, _ := h.Repo.GetCustomModels()
+		customs, _ := h.Repo.GetCustomModelsContext(ctx)
 		var custom *ModelInfo
 		for _, model := range customs {
 			if model == nil || model.ID != modelStr {

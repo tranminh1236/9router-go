@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unique"
 )
 
@@ -27,6 +28,20 @@ func InvalidateCapabilitiesCache() {
 	tokenLimitsCacheMu.Unlock()
 }
 
+type customCapsSource func(provider, model string) (Capabilities, bool)
+
+var persistedCustomCaps atomic.Pointer[customCapsSource]
+
+// SetCustomCapsSource installs the application's repository-backed lookup.
+func SetCustomCapsSource(lookup func(provider, model string) (Capabilities, bool)) {
+	if lookup == nil {
+		persistedCustomCaps.Store(nil)
+		return
+	}
+	source := customCapsSource(lookup)
+	persistedCustomCaps.Store(&source)
+}
+
 // SetCustomModelCaps registers caps for a custom model (provider/model).
 //
 // A model id the provider's static registry catalog already owns is refused
@@ -38,7 +53,7 @@ func InvalidateCapabilitiesCache() {
 // process-wide, so publishing on the wrong route used to change every later
 // capability read for the lifetime of the process.
 func SetCustomModelCaps(provider, model string, caps Capabilities) {
-	if staticCatalogOwnsModel(provider, model) {
+	if persistedCustomCaps.Load() != nil || staticCatalogOwnsModel(provider, model) {
 		return
 	}
 	key := provider + "||" + model
@@ -76,6 +91,12 @@ func staticCatalogOwnsModel(provider, model string) bool {
 
 // GetCustomModelCaps returns custom caps if present.
 func GetCustomModelCaps(provider, model string) (Capabilities, bool) {
+	if source := persistedCustomCaps.Load(); source != nil {
+		if staticCatalogOwnsModel(provider, model) {
+			return Capabilities{}, false
+		}
+		return (*source)(provider, model)
+	}
 	key := provider + "||" + model
 	customCapsMu.RLock()
 	caps, ok := customCaps[key]

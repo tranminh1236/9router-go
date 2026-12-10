@@ -137,7 +137,7 @@ func (h *ChatHandler) buildModelsListForMode(
 				data = appendStaticModel(data, seen, alias, mID)
 			}
 		}
-		data = h.appendLooseCustomModels(data, seen, disabled, filterConnected, usable)
+		data = h.appendLooseCustomModels(ctx, data, seen, disabled, filterConnected, usable)
 		return finalizeModels(data)
 	}
 
@@ -166,7 +166,7 @@ func (h *ChatHandler) buildModelsListForMode(
 		}
 	}
 
-	customs := h.customModelsByProvider()
+	customs := h.customModelsByProvider(ctx)
 	aliases := h.modelAliasTargets()
 	nodePrefixes := h.providerNodePrefixMap()
 
@@ -328,12 +328,12 @@ func (h *ChatHandler) providerNodePrefixMap() map[string]string {
 
 // customModelsByProvider indexes kv.customModels rows by their stored
 // providerAlias so a connection can pick up the models registered for it.
-func (h *ChatHandler) customModelsByProvider() map[string][]*db.CustomModel {
+func (h *ChatHandler) customModelsByProvider(ctx context.Context) map[string][]*db.CustomModel {
 	out := make(map[string][]*db.CustomModel)
 	if h.Repo == nil {
 		return out
 	}
-	customs, err := h.Repo.GetCustomModels()
+	customs, err := h.Repo.GetCustomModelsContext(ctx)
 	if err != nil {
 		return out
 	}
