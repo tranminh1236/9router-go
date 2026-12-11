@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"9router/proxy/internal/auth"
+	"9router/proxy/internal/db"
+	"9router/proxy/internal/models"
 )
 
 // TestBackupPreservesApiKeyLimits proves a database backup carries every
@@ -27,6 +29,11 @@ func TestBackupPreservesApiKeyLimits(t *testing.T) {
 	}
 	if err := repo.SetApiKeyBudget("bk1", 9000000, 45000); err != nil {
 		t.Fatalf("SetApiKeyBudget: %v", err)
+	}
+	note, expiry := "synthetic note", "2030-01-01T00:00:00Z"
+	limit := models.APIKeyUsageLimit{Type: "usd", Value: 12.5, Reset: "weekly"}
+	if err := repo.SetNodeKeyFields(t.Context(), "bk1", db.NodeKeyPatch{Note: &note, ExpiresAt: &expiry, SetUsageLimit: true, UsageLimit: &limit}); err != nil {
+		t.Fatal(err)
 	}
 
 	router := setupTestRouter(repo)
@@ -60,6 +67,10 @@ func TestBackupPreservesApiKeyLimits(t *testing.T) {
 	}
 	if restored == nil {
 		t.Fatal("key was not restored")
+	}
+	if restored.Note == nil || *restored.Note != note || restored.ExpiresAt == nil || *restored.ExpiresAt != expiry ||
+		restored.UsageLimit == nil || *restored.UsageLimit != limit {
+		t.Fatal("portable key fields did not survive backup restoration")
 	}
 	checks := map[string]struct {
 		got  *int

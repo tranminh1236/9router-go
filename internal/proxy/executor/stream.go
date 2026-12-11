@@ -3,9 +3,12 @@ package executor
 import (
 	"bytes"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +19,25 @@ import (
 
 // ---- Codex Responses API SSE → Chat SSE ----
 
+const responsesJSONIdleMessage = "Upstream Responses stream stalled while preparing JSON"
+
+func responsesJSONIdleTimeout() time.Duration {
+	ms, err := strconv.ParseInt(os.Getenv("RESPONSES_JSON_IDLE_TIMEOUT_MS"), 10, 64)
+	if err == nil && ms > 0 && ms <= int64((1<<63-1)/time.Millisecond) {
+		return time.Duration(ms) * time.Millisecond
+	}
+	return 120 * time.Second
+}
+
 func handleCodexStream(w http.ResponseWriter, req *Request, upstream io.Reader) error {
+	if !req.IsStream {
+		if body, ok := upstream.(io.ReadCloser); ok {
+			reader := proxy.NewStallReaderWithContext(reqCtx(req), body, responsesJSONIdleTimeout(), "responses-json")
+			defer reader.Close()
+			upstream = reader
+		}
+	}
+
 	responseID := fmt.Sprintf("chatcmpl-%d", time.Now().UnixNano())
 	created := time.Now().Unix()
 	state := &CodexStreamState{}
@@ -192,7 +213,7 @@ func handleCodexStream(w http.ResponseWriter, req *Request, upstream io.Reader) 
 	const maxCodexSSEBytes = 10 << 20
 	var sseBuf bytes.Buffer
 	var sseTruncated bool
-	_ = proxy.ScanStream(upstream, func(payload []byte) {
+	scanErr := proxy.ScanStream(upstream, func(payload []byte) {
 		if sseTruncated {
 			return
 		}
@@ -210,6 +231,9 @@ func handleCodexStream(w http.ResponseWriter, req *Request, upstream io.Reader) 
 		}
 	})
 
+	if errors.Is(scanErr, proxy.ErrStreamStall) {
+		return proxy.UpstreamFailure(http.StatusGatewayTimeout, responsesJSONIdleMessage)
+	}
 	// Upstream error events must fail loudly, never masquerade as an empty
 	// 200. Parse status/message from the recorded event (default 502).
 	if len(state.UpstreamErr) > 0 && state.OutputLength == 0 && state.ToolCallCount == 0 {

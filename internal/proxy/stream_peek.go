@@ -45,6 +45,16 @@ const (
 // budget, whichever comes first), which is why a healthy stream costs one
 // round-trip's worth of buffering rather than the whole turn.
 func PeekFirstStreamEvent(ctx context.Context, r io.Reader, maxBytes int) ([]byte, io.Reader, error) {
+	return peekFirstStreamEvent(ctx, r, maxBytes, false)
+}
+
+// PeekCodexStreamStart holds the HTTP response through Codex bootstrap frames.
+func PeekCodexStreamStart(ctx context.Context, r io.Reader) (io.Reader, error) {
+	_, replay, err := peekFirstStreamEvent(ctx, r, MaxPeekBytes, true)
+	return replay, err
+}
+
+func peekFirstStreamEvent(ctx context.Context, r io.Reader, maxBytes int, codex bool) ([]byte, io.Reader, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -61,6 +71,17 @@ func PeekFirstStreamEvent(ctx context.Context, r io.Reader, maxBytes int) ([]byt
 	// several frames, so the decision cannot be made on one event alone.
 	bannerText := ""
 	err := ScanStreamEvents(lr, func(ev SSEEvent) bool {
+		if codex {
+			preamble, overloaded := codexBootstrapEvent(ev)
+			if overloaded {
+				buf.refuse(UpstreamFailure(http.StatusServiceUnavailable, "Codex upstream is overloaded"))
+				return false
+			}
+			if preamble {
+				return true
+			}
+			return !buf.accept(ev)
+		}
 		// A failure can arrive as a labelled frame (`event: error`) or as a
 		// plain data frame whose payload carries an `error` object — OpenRouter
 		// relays a dead downstream the second way on HTTP 200. Both are
@@ -97,10 +118,32 @@ func PeekFirstStreamEvent(ctx context.Context, r io.Reader, maxBytes int) ([]byt
 			return nil, nil, lr.err
 		}
 		return nil, nil, err
-	case !buf.carried && !buf.overflow:
+	case !buf.carried && (!buf.overflow || codex):
 		return nil, nil, UpstreamFailure(http.StatusBadGateway, NoCompletionInStream)
 	}
 	return peeked, replay, nil
+}
+
+func codexBootstrapEvent(ev SSEEvent) (preamble, overloaded bool) {
+	var frame struct {
+		Type  string `json:"type"`
+		Error struct {
+			Type string `json:"type"`
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(ev.Data, &frame, handlerutil.UpstreamBody)
+	eventType := frame.Type
+	if eventType == "" {
+		eventType = ev.Event
+	}
+	switch eventType {
+	case "response.created", "response.in_progress", "response.metadata", "codex.rate_limits", "codex.response.metadata":
+		return true, false
+	case "error":
+		return false, frame.Error.Code == "server_is_overloaded" || frame.Error.Type == "service_unavailable_error"
+	}
+	return false, false
 }
 
 // peekBuffer accumulates the raw bytes the scanner consumed and records

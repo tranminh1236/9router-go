@@ -137,8 +137,14 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	// caller keeps its own wire end to end instead of being converted to Chat
 	// Completions and back. The OpenAI lane is untouched: BaseURL and headers
 	// are only rewritten when the request arrived on the Messages endpoint.
-	if claudeMessagesRequest(endpoint) {
+	onMessagesLane := claudeMessagesRequest(endpoint) && providerCfg.ClaudeMessagesURL != ""
+	if onMessagesLane {
 		providerCfg = withClaudeMessagesLane(providerCfg, connData)
+		if provider == "minimax" || provider == "minimax-cn" {
+			providerCfg.AuthHeader, providerCfg.AuthScheme = "x-api-key", "raw"
+			providerCfg.Format = providers.FormatClaude
+			body = executor.StripLegacyMiniMaxOutputConfig(body, wireModel)
+		}
 	}
 	// anthropic-compatible nodes fronting a Claude model need Anthropic-Beta flags (parity #3797).
 	// WithStaticHeader copies the config and the map, so the shared registry entry is never mutated.
@@ -231,14 +237,14 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 		// A provider that moved this request onto its Messages endpoint: the
 		// body is Claude-shaped because the lane was chosen for this request,
 		// not because the provider's registry entry declares one format.
-		providerCfg.ClaudeMessagesURL != "")
+		onMessagesLane)
 
 	// upstreamClaude is what the executor needs to translate the Claude reply
 	// back for a Chat Completions client. Anthropic's own API and a third-party
 	// Messages endpoint both answer in Claude, so both take the caller's
 	// anthropic-beta merge below; only Anthropic's own wants the beta query and
 	// the OAuth cloaking, which stay on isAnthropic alone.
-	upstreamClaude := isAnthropic || servesClaudeMessages(provider, providerCfg) || providerCfg.ClaudeMessagesURL != ""
+	upstreamClaude := isAnthropic || servesClaudeMessages(provider, providerCfg) || onMessagesLane
 	compressStart := time.Now()
 	pipedBody, origTokens, savedTokens, savedPct := h.applyTokenSavers(ctx, body, claudeNative, provider, model)
 	compressDurMs := int(time.Since(compressStart).Milliseconds())

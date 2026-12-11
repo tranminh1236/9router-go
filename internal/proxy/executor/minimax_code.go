@@ -277,6 +277,14 @@ func randomSessionID() string {
 	return hex.EncodeToString(b[:])
 }
 
+// StripLegacyMiniMaxOutputConfig applies the direct API-key Messages quirk.
+func StripLegacyMiniMaxOutputConfig(body []byte, model string) []byte {
+	if model == "MiniMax-M4" {
+		return body
+	}
+	return stripMinimaxOutputConfig(body)
+}
+
 // stripMinimaxOutputConfig removes output_config from Claude requests destined for MiniMax (upstream #820).
 func stripMinimaxOutputConfig(body []byte) []byte {
 	var m map[string]any

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -78,6 +79,7 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 		usage = map[string]int{}
 	}
 
+	now := time.Now()
 	sanitized := make([]map[string]any, 0, len(keys))
 	for _, k := range keys {
 		if k == nil {
@@ -136,6 +138,9 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 			// window applies.
 			"contextLimit": intOrZero(k.ContextLimit),
 			"expiresAt":    stringOrEmpty(k.ExpiresAt),
+			"note":         k.Note,
+			"limit":        k.UsageLimit,
+			"limitStatus":  h.nodeKeyLimitStatus(r.Context(), k, now),
 			"lastUsedAt":   stringOrEmpty(k.LastUsedAt),
 			"usedCount":    intOrZero(k.UsedCount),
 			"metadata":     stringOrEmpty(k.Metadata),
@@ -237,6 +242,7 @@ func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Req
 	defer r.Body.Close()
 
 	var req struct {
+		nodeKeyFields
 		ID        string `json:"id"`
 		Key       string `json:"key"`
 		Name      string `json:"name"`
@@ -268,6 +274,11 @@ func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	patch, err := req.nodeKeyFields.validate()
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// Validated before the insert, so a refused limit leaves no key behind.
 	quota, err := mergeLimit(req.TokenQuota, nil)
 	if err != nil {
@@ -298,6 +309,9 @@ func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Req
 		KeyDisplay:   keikey.Mask(req.Key),
 		TokenQuota:   quota,
 		ContextLimit: contextLimit,
+		ExpiresAt:    patch.ExpiresAt,
+		Note:         patch.Note,
+		UsageLimit:   patch.UsageLimit,
 	}
 	if err := h.Repo.CreateApiKeyWithLimits(r.Context(), params); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())

@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -207,6 +209,10 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 		fetch = func(ctx context.Context, _ string) []LiveModel {
 			return h.fetchOpenCodeLiveCatalog(ctx, conn, connData)
 		}
+	case providerID == "minimax":
+		fetch = func(ctx context.Context, _ string) []LiveModel {
+			return h.fetchMiniMaxLiveCatalog(ctx, connData)
+		}
 	case providerID == "anthropic":
 		fetch = func(ctx context.Context, token string) []LiveModel {
 			return h.fetchAnthropicLiveCatalog(ctx, conn, connData, token)
@@ -298,6 +304,9 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 
 func liveCatalogKey(providerID string, conn *models.ProviderConnection, connData *shared.ConnectionData) string {
 	seed := providerID
+	if providerID == "minimax" {
+		return fmt.Sprintf("minimax|%s|%x", conn.ID, sha256.Sum256([]byte(connData.APIKey+"\x00"+connData.BaseURL)))
+	}
 	if psd := connData.ProviderSpecificData; psd != nil {
 		if s, _ := psd["profileArn"].(string); s != "" {
 			seed += "|" + s
@@ -338,7 +347,11 @@ func liveCatalogCached(key string) ([]LiveModel, bool) {
 func liveCatalogStoreModels(key string, discovered []LiveModel) {
 	liveCatalogStore.mu.Lock()
 	defer liveCatalogStore.mu.Unlock()
-	liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(liveCatalogTTL), models: discovered}
+	ttl := liveCatalogTTL
+	if strings.HasPrefix(key, "minimax|") {
+		ttl = 10 * time.Minute
+	}
+	liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(ttl), models: discovered}
 }
 
 func liveCatalogStoreNegative(key string) {

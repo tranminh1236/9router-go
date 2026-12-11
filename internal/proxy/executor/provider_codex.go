@@ -57,6 +57,15 @@ func ForwardCodex(w http.ResponseWriter, req *Request) error {
 		return fmt.Errorf("ForwardCodex: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if req.IsStream && req.Provider == "codex" && isEventStreamResponse(resp.Header) {
+		body := proxy.NewStallReaderWithContext(ctx, resp.Body, cfg.ResolveStallTimeout(proxy.ResolveDefaultStallTimeout()), "codex-stream")
+		defer body.Close()
+		replay, err := proxy.PeekCodexStreamStart(ctx, body)
+		if err != nil {
+			return err
+		}
+		return handleCodexStream(w, req, replay)
+	}
 	return handleCodexStream(w, req, resp.Body)
 }
 

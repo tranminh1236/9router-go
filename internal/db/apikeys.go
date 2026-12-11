@@ -34,7 +34,7 @@ const apiKeyColumns = `SELECT id, key, name, machineId, isActive, createdAt,
 	keyHash, lookupHash, keyDisplay,
 	expiresAt, lastUsedAt, usedCount, metadata, planId,
 	limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff,
-	rateLimitRPH, rateLimitRPD`
+	rateLimitRPH, rateLimitRPD, note, limitType, limitValue, limitReset`
 
 // apiKeyColumnsLegacy is the pre-F-2 read: everything above except the five
 // budget columns.
@@ -148,6 +148,8 @@ func apiKeyScan(k *models.APIKey, withAdditive bool) (dest []any, apply func()) 
 	// F-2 per-period budget. limitMicros and limitTokens are plain int64 on
 	// the model rather than pointers: 0 is the meaningful "not set" value, so
 	// there is no NULL to preserve.
+	var note, limitType, limitReset sql.NullString
+	var limitValue sql.NullFloat64
 	var limitMicros, limitTokens int64
 	var budgetPeriod string
 	var isActive any
@@ -165,7 +167,7 @@ func apiKeyScan(k *models.APIKey, withAdditive bool) (dest []any, apply func()) 
 		// added by the same EnsureAdditiveColumns pass, so a database that has
 		// one has all of them. Appending them here keeps the destination count
 		// equal to apiKeyColumns' column count.
-		dest = append(dest, &rateRPH, &rateRPD)
+		dest = append(dest, &rateRPH, &rateRPD, &note, &limitType, &limitValue, &limitReset)
 	}
 	apply = func() {
 		switch v := isActive.(type) {
@@ -198,6 +200,12 @@ func apiKeyScan(k *models.APIKey, withAdditive bool) (dest []any, apply func()) 
 			k.BudgetPeriod = budgetPeriod
 			k.AlertPct = alertPct
 			k.HardCutoff = hardCutoff != 0
+			if note.Valid {
+				k.Note = &note.String
+			}
+			if limitType.Valid && limitValue.Valid && limitReset.Valid {
+				k.UsageLimit = &models.APIKeyUsageLimit{Type: limitType.String, Value: limitValue.Float64, Reset: limitReset.String}
+			}
 		}
 	}
 	return dest, apply

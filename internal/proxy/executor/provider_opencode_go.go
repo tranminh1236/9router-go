@@ -14,6 +14,7 @@ import (
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
+	"9router/proxy/internal/thinking"
 	"9router/proxy/internal/translator"
 )
 
@@ -406,6 +407,34 @@ func forwardOpencodeGoGemini(w http.ResponseWriter, req *Request, cleanModel, se
 	return geminiNonStream(ctx, w, resp.Body)
 }
 
+// Muse Ember is published on the Console Go Responses API. Use the
+// connection's key and the standard Responses wire for this model.
+func forwardOpenCodeGoMuseEmber(w http.ResponseWriter, req *Request) error {
+	if req.APIKey == "" {
+		return proxy.UpstreamFailure(http.StatusUnauthorized, "OpenCode Go API key required")
+	}
+	var body map[string]any
+	if err := json.Unmarshal(req.Body, &body); err != nil {
+		return fmt.Errorf("decode Muse Ember request: %w", err)
+	}
+	body["model"] = "muse-ember-1.1-free"
+	delete(body, "stop")
+	normalized, err := marshalStable(body)
+	if err != nil {
+		return fmt.Errorf("encode Muse Ember request: %w", err)
+	}
+	cfg := *req.Config
+	url := strings.TrimRight(cfg.BaseURL, "/")
+	if !strings.HasSuffix(url, "/responses") {
+		url = strings.TrimSuffix(url, "/chat/completions") + "/responses"
+	}
+	cfg.BaseURL = url
+	cfg.AuthHeader, cfg.AuthScheme, cfg.NoAuth = "Authorization", "bearer", false
+	forward := *req
+	forward.Config, forward.Body = &cfg, normalized
+	return ForwardCompatibleResponses(w, &forward)
+}
+
 func ForwardOpencodeGo(w http.ResponseWriter, req *Request) error {
 	body := InjectReasoningContent(req.Body, "opencode-go")
 
@@ -419,6 +448,9 @@ func ForwardOpencodeGo(w http.ResponseWriter, req *Request) error {
 	sessionHeader := deriveOpencodeSession(req.SessionID, "", req.ConnectionID)
 
 	cleanModel := stripOpenCodePrefix(reqObj.Model, "opencode-go", "ocg")
+	if strings.EqualFold(thinking.StripSuffix(cleanModel), "muse-ember-1.1-free") {
+		return forwardOpenCodeGoMuseEmber(w, req)
+	}
 
 	// Free-tier ids 403 on the keyed go lane just like on zen, so they take
 	// the keyless inference gate with public credentials (see zen).

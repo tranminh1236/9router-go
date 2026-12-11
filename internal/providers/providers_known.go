@@ -136,6 +136,9 @@ var KnownProviders = map[string]ProviderConfig{
 		ImageURL:       "https://openrouter.ai/api/v1/images/generations",
 		VideoURL:       "https://openrouter.ai/api/v1/videos",
 		SystemoneURL:   "https://openrouter.ai/api/v1/systemone",
+		TTSURL:         "https://openrouter.ai/api/v1/audio/speech",
+		TTSFormat:      "openrouter",
+		TTSModels:      []string{"openai/gpt-4o-mini-tts", "elevenlabs/eleven-v4-turbo", "fish-audio/drama-3", "openai/tts-1-hd", "openai/tts-1"},
 		StaticHeaders: map[string]string{
 			"HTTP-Referer": "https://endpoint-proxy.local",
 			"X-Title":      "Endpoint Proxy",
@@ -544,6 +547,7 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"minimax": {
 		BaseURL:               "https://api.minimax.io/v1/chat/completions",
+		ClaudeMessagesURL:     "https://api.minimax.io/anthropic/v1/messages?beta=true",
 		AuthHeader:            "Authorization",
 		AuthScheme:            "bearer",
 		RequireClaudeToolType: true,
@@ -609,6 +613,7 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"minimax-cn": {
 		BaseURL:               "https://api.minimaxi.com/v1/chat/completions",
+		ClaudeMessagesURL:     "https://api.minimaxi.com/anthropic/v1/messages?beta=true",
 		AuthHeader:            "Authorization",
 		AuthScheme:            "bearer",
 		RequireClaudeToolType: true,

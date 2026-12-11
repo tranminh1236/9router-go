@@ -381,6 +381,10 @@ var goOnlyColumns = [][3]string{
 	{"apiKeys", "keyDisplay", "TEXT DEFAULT ''"},
 	// F-14 Time-limit keys + resale metadata
 	{"apiKeys", "expiresAt", "TEXT DEFAULT ''"},
+	{"apiKeys", "note", "TEXT"},
+	{"apiKeys", "limitType", "TEXT"},
+	{"apiKeys", "limitValue", "REAL"},
+	{"apiKeys", "limitReset", "TEXT"},
 	{"apiKeys", "lastUsedAt", "TEXT DEFAULT ''"},
 	{"apiKeys", "usedCount", "INTEGER DEFAULT 0"},
 	{"apiKeys", "metadata", "TEXT DEFAULT ''"},

@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	json "encoding/json/v2"
 	"errors"
@@ -70,6 +71,30 @@ func (h *DashboardHandler) writeConnectionModels(w http.ResponseWriter, r *http.
 	if conn.Data != "" {
 		_ = json.Unmarshal([]byte(conn.Data), &connData)
 	}
+	if conn.Provider == "minimax" {
+		var catalog []chat.LiveModel
+		if h.ChatH != nil {
+			catalog = h.ChatH.MiniMaxConnectionModels(r.Context(), conn)
+		}
+		if len(catalog) == 0 {
+			for _, id := range providers.GetProviderModels(conn.Provider) {
+				catalog = append(catalog, chat.LiveModel{ID: id})
+			}
+		}
+		items := make([]map[string]any, 0, len(catalog))
+		for _, model := range catalog {
+			caps := providers.GetCapabilitiesDetailForModel(conn.Provider, model.ID)
+			items = append(items, map[string]any{
+				"id": model.ID, "name": cmp.Or(model.Name, model.ID),
+				"kind":            cmp.Or(providers.GetProviderModelKind(conn.Provider, model.ID), "llm"),
+				"contextWindow":   cmp.Or(model.ContextLength, caps.ContextWindow),
+				"maxOutputTokens": cmp.Or(model.MaxOutput, caps.MaxOutput),
+			})
+		}
+		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"provider": conn.Provider, "connectionId": conn.ID, "models": items})
+		return
+	}
+
 	// The Zed catalogue branch reads the same fields through a named type.
 	zedData := &zedConnectionData{
 		APIKey:               connData.APIKey,

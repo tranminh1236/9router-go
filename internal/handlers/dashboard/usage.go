@@ -149,6 +149,7 @@ func (h *DashboardHandler) HandleGetConnectionUsage(w http.ResponseWriter, r *ht
 		}
 	}
 	if ok {
+		h.releaseConfirmedUsageLock(r.Context(), conn, res)
 		h.syncCodexPlanFromUsage(r.Context(), conn, data, res.plan)
 		handlerutil.WriteJSON(w, http.StatusOK, res.toResponse())
 		return

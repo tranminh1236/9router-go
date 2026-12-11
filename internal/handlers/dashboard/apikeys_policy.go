@@ -46,6 +46,7 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 	defer r.Body.Close()
 
 	var req struct {
+		nodeKeyFields
 		RateLimitRPM         *int `json:"rateLimitRpm"`
 		RateLimitTPM         *int `json:"rateLimitTpm"`
 		RateLimitRPH         *int `json:"rateLimitRph"`
@@ -66,7 +67,6 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 		// use, in tokens. It is a separate axis from the token quota, which
 		// bounds what the key may spend over its whole life.
 		ContextLimit *int    `json:"contextLimit"`
-		ExpiresAt    *string `json:"expiresAt"`
 		Metadata     *string `json:"metadata"`
 		// F-3: the reusable policy template this key inherits from. Pointer so
 		// an omitted field leaves the assignment alone; an empty string is a
@@ -190,13 +190,10 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 	// Every field is validated before the first write, so a refused request
 	// leaves the row exactly as it was instead of applying the fields that
 	// happened to be checked first.
-	expiresAt := ""
-	if req.ExpiresAt != nil {
-		expiresAt = strings.TrimSpace(*req.ExpiresAt)
-		if err := validateAPIKeyExpiry(expiresAt); err != nil {
-			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
-			return
-		}
+	patch, err := req.nodeKeyFields.validate()
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 	meta := ""
 	if req.Metadata != nil {
@@ -271,12 +268,6 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if req.ExpiresAt != nil {
-		if err := h.Repo.SetApiKeyExpiry(id, expiresAt); err != nil {
-			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-	}
 	if req.Metadata != nil {
 		if err := h.Repo.SetApiKeyMetadata(id, meta); err != nil {
 			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
@@ -313,6 +304,10 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+	}
+	if err := h.Repo.SetNodeKeyFields(r.Context(), id, patch); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 	// The auth cache holds a verified key row for a few seconds so argon2
 	// does not run on every request. A policy change is not a latency trade-off:

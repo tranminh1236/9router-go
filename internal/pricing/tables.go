@@ -168,6 +168,8 @@ var (
 
 	// providerPricing overrides the canonical table for one gateway.
 	providerPricing = map[string]map[string]ModelPricing{
+		"minimax":    {"MiniMax-M4": {InputPer1M: 0.80, OutputPer1M: 3.10, CachedPer1M: 0.05, ReasoningPer1M: 3.10}},
+		"minimax-cn": {"MiniMax-M4": {InputPer1M: 0.80, OutputPer1M: 3.10, CachedPer1M: 0.05, ReasoningPer1M: 3.10}},
 		"gh": {
 			"gpt-5.3-codex": {InputPer1M: 1.75, OutputPer1M: 14, CachedPer1M: 0.175, ReasoningPer1M: 14, CacheCreationPer1M: 1.75},
 		},

@@ -46,6 +46,9 @@ type CreateApiKeyParams struct {
 	KeyDisplay   string
 	TokenQuota   int
 	ContextLimit int
+	ExpiresAt    *string
+	Note         *string
+	UsageLimit   *models.APIKeyUsageLimit
 }
 
 // CreateApiKeyWithLimits inserts a new client API key and writes its initial
@@ -104,6 +107,13 @@ func (r *Repo) CreateApiKeyWithLimits(ctx context.Context, p CreateApiKeyParams)
 		)
 		if err != nil {
 			return fmt.Errorf("set api key display %s: %w", p.ID, err)
+		}
+	}
+
+	if p.ExpiresAt != nil || p.Note != nil || p.UsageLimit != nil {
+		patch := NodeKeyPatch{ExpiresAt: p.ExpiresAt, Note: p.Note, SetUsageLimit: p.UsageLimit != nil, UsageLimit: p.UsageLimit}
+		if err := writeNodeKeyPatch(ctx, tx, p.ID, patch); err != nil {
+			return err
 		}
 	}
 

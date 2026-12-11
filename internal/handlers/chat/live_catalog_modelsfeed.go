@@ -165,7 +165,7 @@ func parseModelsFeedLiveModels(body []byte) []LiveModel {
 
 		out = append(out, LiveModel{
 			ID:                  id,
-			Name:                firstNonEmptyString(entry, "name"),
+			Name:                firstNonEmptyString(entry, "display_name", "name"),
 			ContextLength:       ctxLen,
 			MaxOutput:           maxOut,
 			CompletionChat:      completionChat,
