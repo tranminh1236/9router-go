@@ -26,6 +26,7 @@ func TestIndependentCodexSchemaLiterals(t *testing.T) {
 			}
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n"))
 	}))
 	defer srv.Close()
 	err := ForwardCodex(httptest.NewRecorder(), &Request{Ctx: t.Context(), Provider: "codex", Client: srv.Client(), Config: &providers.ProviderConfig{BaseURL: srv.URL}, Body: []byte(input), IsStream: true})
