@@ -33,7 +33,7 @@ func TestRelease061QuotaObservationKeepsNewerLock(t *testing.T) {
 			if err := repo.CreateProviderConnectionFull(t.Context(), tc.name, "opencode-go", "apikey", "Fixture", nil, tc.current); err != nil {
 				t.Fatal(err)
 			}
-			h.releaseConfirmedUsageLock(t.Context(), &models.ProviderConnection{ID: tc.name, Provider: "opencode-go", Data: tc.before}, tc.result)
+			h.applyUsageObservation(t.Context(), &models.ProviderConnection{ID: tc.name, Provider: "opencode-go", AuthType: "apikey", Data: tc.before}, nil, tc.result)
 			got, err := repo.GetProviderConnectionByID(tc.name)
 			if err != nil {
 				t.Fatal(err)

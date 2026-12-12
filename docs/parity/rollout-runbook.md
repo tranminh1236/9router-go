@@ -75,6 +75,14 @@ vẫn cho qua.
 4. Chỉ chuyển traffic khi các test đạt và operator phê duyệt. Nếu health/policy sai, client lỗi vượt ngưỡng hoặc RTO không đạt, ngừng chuyển traffic và chặn ghi trên Go. Dừng đúng PID/service từ lifecycle của lượt thử. Cho Node chạy từ bản sao snapshot pre-cutover, smoke health/policy rồi chuyển traffic lại.
 5. Bảo toàn DB Go sau cutover để đối soát. Snapshot cũ phục hồi tới thời điểm chụp. Usage, cấu hình hoặc key ghi mới sau cutover cần người sở hữu dữ liệu duyệt trước khi replay. Ghi RTO thực, thời điểm chuyển traffic và dữ liệu chưa đối soát.
 
+### Điều kiện rollback Node v0.6.1
+
+Rollback bằng bản sao snapshot SQLite pre-cutover đã checkpoint WAL và xác minh hash. Sau khi Node mở bản sao, kiểm tra `/api/keys/{id}`, quota và expiry cùng ca cho phép và từ chối trước khi chuyển traffic. Node v0.6.1 JSON export bỏ quota và expiry. Import Node chấp nhận JSON Go và bỏ các trường đó, kể cả khi trả 200. Go JSON giữ policy nhưng không sao lưu usage ledger hay carryover. DB mới dựng từ JSON có thể thiếu số đã tiêu. Snapshot Go đầy đủ giữ history và carryover đến thời điểm chụp. Node không tính bảng carryover của Go, vì vậy giữ nguyên snapshot Node riêng cho rollback.
+
+Trước khi bật retention với hạn mức lifetime, lưu snapshot đầy đủ. Khi nâng từ bản Go trước bản sửa retention, chỉ cộng phần history còn giữ và carryover ghi từ bản sửa. Phần đã bị prune trước đó phải đối soát bằng snapshot/ledger có attribution còn lưu. Ghi khoảng lịch sử thiếu trong rehearsal và gate rollout, không dựng số thay thế từ native quota đã reset.
+
+PostgreSQL 17.12 có lỗi bootstrap SQLSTATE 42601 trong shim `json(v TEXT)` trên cả Go base và ứng viên được review. Giữ rollout PG17 ở trạng thái chặn đến khi bootstrap và phục hồi trên phiên bản đó được kiểm chứng.
+
 ## Bước 4 — gate dữ liệu thật
 
 **Dừng ở đây** nếu chưa được cấp quyền đọc snapshot thật. Approval của

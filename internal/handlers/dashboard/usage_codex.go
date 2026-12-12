@@ -95,10 +95,14 @@ func fetchCodexUsageFor(ctx context.Context, accessToken, accountID string) usag
 	// resetCredits is read by the dashboard at QuotaTrackerView.svelte's
 	// getCodexResetCreditCount off the raw response, so it rides in extra.
 	return usageResult{
-		plan:              usage.Plan,
-		quotas:            quotas,
-		extra:             resetCreditsExtra,
-		codexLimitReached: usage.LimitReached,
+		plan:   usage.Plan,
+		quotas: quotas,
+		extra:  resetCreditsExtra,
+		codexRecovered: codexRecovery{
+			main:   usage.LimitReached != nil && !*usage.LimitReached && availableCodexWindows(usage.Session, usage.Weekly),
+			review: usage.ReviewLimitKnown && !usage.ReviewLimitReached && availableCodexWindows(usage.ReviewSession, usage.ReviewWeekly),
+			spark:  usage.SparkLimitKnown && !usage.SparkLimitReached && availableCodexWindows(usage.SparkSession, usage.SparkWeekly),
+		},
 	}
 }
 

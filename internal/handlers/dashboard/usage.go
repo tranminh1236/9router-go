@@ -143,14 +143,12 @@ func (h *DashboardHandler) HandleGetConnectionUsage(w http.ResponseWriter, r *ht
 			log.Warn("usage", "forced credential refresh failed", "provider", conn.Provider, "conn", connID, "error", retry.err)
 		} else if retry.refreshed {
 			if retried, retryOK := fetchProviderUsage(r.Context(), conn.Provider, data); retryOK {
-				handlerutil.WriteJSON(w, http.StatusOK, retried.toResponse())
-				return
+				res = retried
 			}
 		}
 	}
 	if ok {
-		h.releaseConfirmedUsageLock(r.Context(), conn, res)
-		h.syncCodexPlanFromUsage(r.Context(), conn, data, res.plan)
+		h.applyUsageObservation(r.Context(), conn, data, res)
 		handlerutil.WriteJSON(w, http.StatusOK, res.toResponse())
 		return
 	}

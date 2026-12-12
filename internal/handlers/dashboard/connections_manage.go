@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"9router/proxy/internal/connlimit"
+	"9router/proxy/internal/handlers/chat"
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/middleware"
 )
@@ -176,6 +177,9 @@ func (h *DashboardHandler) HandleDeleteConnection(w http.ResponseWriter, r *http
 	}
 	connlimit.Close(id) // release breaker/backoff state so nothing leaks
 	liveModelsCatalog.invalidate(id)
+	if provider == "minimax" {
+		chat.InvalidateLiveCatalog("minimax")
+	}
 	if provider != "" && remaining == 0 {
 		h.pruneDeletedProviderFromCombosBestEffort(r.Context(), provider)
 	}

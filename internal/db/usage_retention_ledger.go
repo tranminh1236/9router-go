@@ -29,11 +29,8 @@ import (
 // disappear — and exactly one reader learns about it, instead of every ledger
 // consumer having to filter synthetic rows out of the ledger itself.
 //
-// Only tokens are carried, not cost. Nothing bills from `cost` today (it is
-// telemetry; see the budget notes in docs/keirouter-port-plan.md), so there is
-// nothing to keep exact yet. The day a per-period USD budget is measured from
-// this table, the carryover has to grow a cost column or that budget moves when
-// an operator prunes.
+// The portable API-key lifetime limit carries tokens and USD separately, since
+// the native quota reset mark does not reset a portable lifetime limit.
 
 // LedgerPruneResult reports what one ledger prune removed.
 type LedgerPruneResult struct {
@@ -54,6 +51,7 @@ type ledgerRow struct {
 	apiKey    string
 	provider  string
 	tokens    int64
+	usdNanos  int64
 }
 
 // ledgerWatchedKey is one apiKeys row a carryover can be attributed to.
@@ -127,7 +125,7 @@ func (r *Repo) PruneUsageHistory(ctx context.Context, retention time.Duration) (
 			return result, err
 		}
 		cursor = chunk[len(chunk)-1].rowid
-		result.Rows += len(chunk)
+		result.Rows += carried.rows
 		result.CarriedTokens += int(carried.total())
 	}
 
@@ -362,6 +360,7 @@ func (w *ledgerWatchIndex) refreshProviderMarks(ctx context.Context, tx *sql.Tx)
 // tokens per client key for usageLedgerCarryover, and tokens per custom provider
 // node for providerLedgerCarryover.
 type ledgerCarry struct {
+	rows      int
 	keys      map[string]int64
 	providers map[string]int64
 }
@@ -471,15 +470,11 @@ func (w *ledgerWatchIndex) foldProviders(chunk []ledgerRow) map[string]int64 {
 // readLedgerChunk reads the next chunk of doomed rows in rowid order.
 //
 // Ordered by rowid rather than by timestamp so the cursor advances monotonically
-// and the whole prune is one sequential pass, however many chunks it takes. The
-// token columns are CAST because a row whose INTEGER-affinity column holds
-// non-numeric text (an import, or a hand-edited database) would otherwise fail
-// the scan and block retention forever on every pass.
+// and the whole prune is one sequential pass, however many chunks it takes.
+// The delete transaction reads the values of the rows it takes ownership of.
 func (r *Repo) readLedgerChunk(ctx context.Context, cursor int64, cutoff string) ([]ledgerRow, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, COALESCE(clientKey, ''), COALESCE(apiKey, ''), COALESCE(provider, ''),
-		       CAST(COALESCE(promptTokens, 0) AS INTEGER) + CAST(COALESCE(completionTokens, 0) AS INTEGER)
-		  FROM usageHistory
+		SELECT id FROM usageHistory
 		 WHERE id > ? AND timestamp < ?
 		 ORDER BY id
 		 LIMIT ?`, cursor, cutoff, retentionChunkSize)
@@ -491,7 +486,7 @@ func (r *Repo) readLedgerChunk(ctx context.Context, cursor int64, cutoff string)
 	var chunk []ledgerRow
 	for rows.Next() {
 		var row ledgerRow
-		if err := rows.Scan(&row.rowid, &row.clientKey, &row.apiKey, &row.provider, &row.tokens); err != nil {
+		if err := rows.Scan(&row.rowid); err != nil {
 			return nil, fmt.Errorf("scan usageHistory chunk: %w", err)
 		}
 		chunk = append(chunk, row)
@@ -542,10 +537,20 @@ func (r *Repo) deleteLedgerChunk(ctx context.Context, chunk []ledgerRow, watched
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
 
+	// Use RETURNING to fold only rows this transaction actually deleted.
+	// Concurrent cleanup passes may have selected the same IDs.
+	deleted, err := r.takeLedgerRows(ctx, tx, string(encoded))
+	if err != nil {
+		return ledgerCarry{}, err
+	}
+	if len(deleted) == 0 {
+		return ledgerCarry{}, nil
+	}
 	if err := watched.refreshMarks(ctx, tx); err != nil {
 		return ledgerCarry{}, err
 	}
-	carried := watched.fold(chunk)
+	carried := watched.fold(deleted)
+	carried.rows = len(deleted)
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, keyID := range sortedKeyIDs(carried.keys) {
@@ -567,8 +572,8 @@ func (r *Repo) deleteLedgerChunk(ctx context.Context, chunk []ledgerRow, watched
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, r.deleteLedgerChunkStmt(), string(encoded)); err != nil {
-		return ledgerCarry{}, fmt.Errorf("delete usageHistory chunk: %w", err)
+	if err := carryPortableKeySpend(ctx, tx, deleted); err != nil {
+		return ledgerCarry{}, err
 	}
 
 	if err := tx.Commit(); err != nil {

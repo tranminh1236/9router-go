@@ -384,6 +384,17 @@ var postgresTables = []pgTableDef{
 		},
 	},
 	{
+		name: "portableKeySpendCarryover",
+		columns: []pgColumn{
+			{"clientKeyDigest", "TEXT NOT NULL"},
+			{"apiKeyDigest", "TEXT NOT NULL"},
+			{"tokens", "BIGINT NOT NULL"},
+			{"usdNanos", "BIGINT NOT NULL"},
+		},
+		primaryKey: "PRIMARY KEY (clientKeyDigest, apiKeyDigest)",
+		indexes:    []string{"CREATE INDEX IF NOT EXISTS idx_portable_key_spend_apikey ON portableKeySpendCarryover(apiKeyDigest)"},
+	},
+	{
 		name: "usageLedgerCarryover",
 		columns: []pgColumn{
 			{"keyId", "TEXT PRIMARY KEY"},

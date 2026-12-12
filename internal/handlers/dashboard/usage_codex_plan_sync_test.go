@@ -274,7 +274,7 @@ func TestCodexPlanSyncNeverTouchesNonCodexConnection(t *testing.T) {
 		t.Fatalf("unmarshal claude data: %v", err)
 	}
 
-	handler.syncCodexPlanFromUsage(context.Background(), conn, data, "pro")
+	handler.applyUsageObservation(context.Background(), conn, data, usageResult{plan: "pro"})
 
 	if got := readStoredCodexPSD(t, repo, "claude-1")["chatgptPlanType"]; got != "free" {
 		t.Errorf("claude chatgptPlanType = %v, want free untouched by plan sync", got)

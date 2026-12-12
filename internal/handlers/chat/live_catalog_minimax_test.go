@@ -5,12 +5,101 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 )
+
+func TestRelease061MiniMaxRefreshKeepsLaneAndInvalidates(t *testing.T) {
+	var phase atomic.Int64
+	var claudeCalls atomic.Int64
+	var once sync.Once
+	started, resume := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			fmt.Fprint(w, `{"data":[{"id":"open-model"}]}`)
+			return
+		}
+		claudeCalls.Add(1)
+		switch phase.Load() {
+		case 1:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case 2:
+			once.Do(func() { close(started); <-resume })
+		}
+		fmt.Fprint(w, `{"data":[{"id":"claude-model"}]}`)
+	}))
+	defer server.Close()
+	conn := &models.ProviderConnection{ID: "partial-" + server.URL, Provider: "minimax"}
+	data := &ConnectionData{APIKey: "first-fixture", BaseURL: server.URL}
+	cacheKey := liveCatalogKey("minimax", conn, data)
+	h := &ChatHandler{Client: server.Client()}
+	has := func(models []LiveModel, id string) bool {
+		return slices.ContainsFunc(models, func(m LiveModel) bool { return m.ID == id })
+	}
+	expire := func() {
+		liveCatalogStore.mu.Lock()
+		defer liveCatalogStore.mu.Unlock()
+		entry := liveCatalogStore.entries[cacheKey]
+		entry.expiresAt = time.Now().Add(-time.Second)
+		liveCatalogStore.entries[cacheKey] = entry
+	}
+	if got := h.resolveMiniMaxCatalog(t.Context(), cacheKey, data); !has(got, "claude-model") {
+		t.Fatal("cold cache lost working lane")
+	}
+	phase.Store(1)
+	expire()
+	if got := h.resolveMiniMaxCatalog(t.Context(), cacheKey, data); !has(got, "claude-model") {
+		t.Fatal("stale lane lost before refresh")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if cached, ok := liveCatalogCached(cacheKey); ok {
+			if !has(cached, "claude-model") || !has(cached, "open-model") || claudeCalls.Load() != 2 {
+				t.Fatal("partial refresh lost prior results")
+			}
+			liveCatalogStore.mu.RLock()
+			ttl := time.Until(liveCatalogStore.entries[cacheKey].expiresAt)
+			liveCatalogStore.mu.RUnlock()
+			if ttl < 25*time.Second || ttl > 30*time.Second {
+				t.Fatalf("partial TTL %v", ttl)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("refresh timed out")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	other := &ConnectionData{APIKey: "second-fixture", BaseURL: server.URL}
+	if got := h.resolveMiniMaxCatalog(t.Context(), liveCatalogKey("minimax", conn, other), other); has(got, "claude-model") {
+		t.Fatal("another key inherited stale catalog")
+	}
+
+	phase.Store(2)
+	expire()
+	h.resolveMiniMaxCatalog(t.Context(), cacheKey, data)
+	<-started
+	liveCatalogStore.mu.RLock()
+	generation := liveCatalogStore.miniMaxGeneration
+	liveCatalogStore.mu.RUnlock()
+	oldFlight := liveCatalogFlight.DoChan(fmt.Sprintf("%s|%d", cacheKey, generation), func() (any, error) {
+		return nil, fmt.Errorf("expected refresh already in flight")
+	})
+	InvalidateLiveCatalog("minimax")
+	close(resume)
+	if result := <-oldFlight; result.Err != nil {
+		t.Fatal(result.Err)
+	}
+	if _, ok := liveCatalogCached(cacheKey); ok {
+		t.Fatal("invalidated refresh repopulated the cache")
+	}
+}
 
 func TestRelease061MiniMaxCatalogMergesLanes(t *testing.T) {
 	var requests atomic.Int64

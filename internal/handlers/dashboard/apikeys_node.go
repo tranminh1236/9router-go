@@ -98,6 +98,10 @@ func (h *DashboardHandler) nodeKeyLimitStatus(ctx context.Context, k *models.API
 	expiresAt, err := time.Parse(time.RFC3339, expiry)
 	status := map[string]any{"expired": err == nil && !now.Before(expiresAt), "expiresAt": k.ExpiresAt, "limit": k.UsageLimit}
 	if k.UsageLimit != nil {
+		if db.IsHashedKeyRow(k) {
+			status["usageUnavailable"] = true
+			return status
+		}
 		used, resetAt, err := h.Repo.MeasureNodeKeyLimit(ctx, k.Key, *k.UsageLimit, now)
 		if err != nil {
 			log.Warn("apikeys", "measure portable limit", "id", k.ID, "error", err)

@@ -602,6 +602,17 @@ var keiRouterTables = []tableDef{
 // ProviderTokenUsage.
 var usageLedgerTables = []tableDef{
 	{
+		name: "portableKeySpendCarryover",
+		columns: [][2]string{
+			{"clientKeyDigest", "TEXT NOT NULL"},
+			{"apiKeyDigest", "TEXT NOT NULL"},
+			{"tokens", "INTEGER NOT NULL"},
+			{"usdNanos", "INTEGER NOT NULL"},
+		},
+		primaryKey: "PRIMARY KEY (clientKeyDigest, apiKeyDigest)",
+		indexes:    []string{"CREATE INDEX IF NOT EXISTS idx_portable_key_spend_apikey ON portableKeySpendCarryover(apiKeyDigest)"},
+	},
+	{
 		name: "usageLedgerCarryover",
 		columns: [][2]string{
 			{"keyId", "TEXT PRIMARY KEY"},

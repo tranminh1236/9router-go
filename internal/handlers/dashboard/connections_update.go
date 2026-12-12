@@ -281,6 +281,9 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 	// The edit may have changed the node's baseUrl or the credential; the
 	// cached catalogue belongs to the previous configuration.
 	liveModelsCatalog.invalidate(id)
+	if existing.Provider == "minimax" {
+		chat.InvalidateLiveCatalog("minimax")
+	}
 
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"status":        "ok",

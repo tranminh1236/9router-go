@@ -2,8 +2,10 @@ package chat
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,16 +26,97 @@ func (h *ChatHandler) MiniMaxConnectionModels(ctx context.Context, conn *models.
 	return h.resolveLiveCatalog(ctx, conn, &data, conn.Provider)
 }
 
-func (h *ChatHandler) fetchMiniMaxLiveCatalog(ctx context.Context, data *ConnectionData) []LiveModel {
+type miniMaxSources struct {
+	openAI, claude []LiveModel
+}
+
+func miniMaxBaseURL(data *ConnectionData) string {
+	if data.BaseURL != "" {
+		return strings.TrimSpace(data.BaseURL)
+	}
+	base, _ := data.ProviderSpecificData["baseUrl"].(string)
+	return strings.TrimSpace(base)
+}
+
+func (h *ChatHandler) resolveMiniMaxCatalog(ctx context.Context, key string, data *ConnectionData) []LiveModel {
 	if data.APIKey == "" {
 		return nil
 	}
+	liveCatalogStore.mu.RLock()
+	previous, present := liveCatalogStore.entries[key]
+	generation := liveCatalogStore.miniMaxGeneration
+	liveCatalogStore.mu.RUnlock()
+	if present && time.Now().Before(previous.expiresAt) {
+		return previous.models
+	}
+	base, keyValue := miniMaxBaseURL(data), data.APIKey
+	flightKey := fmt.Sprintf("%s|%d", key, generation)
+	result := liveCatalogFlight.DoChan(flightKey, func() (any, error) {
+		if cached, ok := liveCatalogCached(key); ok {
+			return cached, nil
+		}
+		sources := h.fetchMiniMaxLiveCatalog(context.WithoutCancel(ctx), base, keyValue)
+		ttl := 10 * time.Minute
+		if len(sources.openAI) == 0 || len(sources.claude) == 0 {
+			ttl = 30 * time.Second
+		}
+		if len(sources.openAI) == 0 {
+			sources.openAI = previous.miniMax.openAI
+		}
+		if len(sources.claude) == 0 {
+			sources.claude = previous.miniMax.claude
+		}
+		models := mergeMiniMaxModels(sources)
+		liveCatalogStore.mu.Lock()
+		defer liveCatalogStore.mu.Unlock()
+		if generation != liveCatalogStore.miniMaxGeneration {
+			return []LiveModel(nil), nil
+		}
+		if _, exists := liveCatalogStore.entries[key]; !exists {
+			evictOldMiniMaxCatalog()
+		}
+		liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(ttl), models: models, miniMax: sources}
+		return models, nil
+	})
+	if len(previous.models) != 0 {
+		return previous.models
+	}
+	select {
+	case <-ctx.Done():
+		return nil
+	case fetched := <-result:
+		models, _ := fetched.Val.([]LiveModel)
+		return models
+	}
+}
+
+// evictOldMiniMaxCatalog runs under the shared cache mutex.
+func evictOldMiniMaxCatalog() {
+	const maxEntries = 128
+	count := 0
+	oldestKey := ""
+	var oldest time.Time
+	for key, value := range liveCatalogStore.entries {
+		if !strings.HasPrefix(key, "minimax|") {
+			continue
+		}
+		count++
+		if oldestKey == "" || value.expiresAt.Before(oldest) {
+			oldestKey, oldest = key, value.expiresAt
+		}
+	}
+	if count >= maxEntries {
+		delete(liveCatalogStore.entries, oldestKey)
+	}
+}
+
+func (h *ChatHandler) fetchMiniMaxLiveCatalog(ctx context.Context, configured, apiKey string) miniMaxSources {
 	openAIURL := "https://api.minimax.io/v1/models"
 	claudeURL := "https://api.minimax.io/anthropic/v1/models"
-	if data.BaseURL != "" {
+	if configured != "" {
 		// Respect the operator's endpoint without sending the key to the
 		// registry host. Derive both documented lanes from the override.
-		base := strings.TrimRight(data.BaseURL, "/")
+		base := strings.TrimRight(configured, "/")
 		for _, suffix := range []string{"/v1/chat/completions", "/anthropic/v1/messages", "/v1"} {
 			if root, ok := strings.CutSuffix(base, suffix); ok {
 				base = root
@@ -47,11 +130,14 @@ func (h *ChatHandler) fetchMiniMaxLiveCatalog(ctx context.Context, data *Connect
 	client := handlerutil.WithoutRedirects(h.Client)
 	openAI := make(chan []LiveModel, 1)
 	go func() {
-		openAI <- readMiniMaxModels(ctx, client, openAIURL, "Authorization", "Bearer "+data.APIKey)
+		openAI <- readMiniMaxModels(ctx, client, openAIURL, "Authorization", "Bearer "+apiKey)
 	}()
-	claude := readMiniMaxModels(ctx, client, claudeURL, "x-api-key", data.APIKey)
-	open := <-openAI
-	if len(open)+len(claude) == 0 {
+	claude := readMiniMaxModels(ctx, client, claudeURL, "x-api-key", apiKey)
+	return miniMaxSources{openAI: <-openAI, claude: claude}
+}
+
+func mergeMiniMaxModels(sources miniMaxSources) []LiveModel {
+	if len(sources.openAI)+len(sources.claude) == 0 {
 		return nil
 	}
 	var result []LiveModel
@@ -60,7 +146,7 @@ func (h *ChatHandler) fetchMiniMaxLiveCatalog(ctx context.Context, data *Connect
 		index[id] = len(result)
 		result = append(result, LiveModel{ID: id})
 	}
-	for _, model := range append(open, claude...) {
+	for _, model := range slices.Concat(sources.openAI, sources.claude) {
 		if i, ok := index[model.ID]; ok {
 			previous := result[i]
 			if model.Name == "" {

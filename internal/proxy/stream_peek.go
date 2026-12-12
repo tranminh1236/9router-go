@@ -125,12 +125,16 @@ func peekFirstStreamEvent(ctx context.Context, r io.Reader, maxBytes int, codex 
 }
 
 func codexBootstrapEvent(ev SSEEvent) (preamble, overloaded bool) {
+	type failure struct {
+		Type string `json:"type"`
+		Code string `json:"code"`
+	}
 	var frame struct {
-		Type  string `json:"type"`
-		Error struct {
-			Type string `json:"type"`
-			Code string `json:"code"`
-		} `json:"error"`
+		Type     string   `json:"type"`
+		Error    *failure `json:"error"`
+		Response struct {
+			Error *failure `json:"error"`
+		} `json:"response"`
 	}
 	_ = json.Unmarshal(ev.Data, &frame, handlerutil.UpstreamBody)
 	eventType := frame.Type
@@ -140,10 +144,24 @@ func codexBootstrapEvent(ev SSEEvent) (preamble, overloaded bool) {
 	switch eventType {
 	case "response.created", "response.in_progress", "response.metadata", "codex.rate_limits", "codex.response.metadata":
 		return true, false
+	case "response.failed":
+		if frame.Response.Error != nil {
+			frame.Error = frame.Response.Error
+		}
 	case "error":
-		return false, frame.Error.Code == "server_is_overloaded" || frame.Error.Type == "service_unavailable_error"
+		// The error can be carried either as the frame or as a nested object.
+		if frame.Error == nil {
+			var flat failure
+			if json.Unmarshal(ev.Data, &flat, handlerutil.UpstreamBody) == nil {
+				frame.Error = &flat
+			}
+		}
+	default:
+		return false, false
 	}
-	return false, false
+	return false, frame.Error != nil &&
+		(strings.EqualFold(frame.Error.Code, "server_is_overloaded") ||
+			strings.EqualFold(frame.Error.Type, "service_unavailable_error"))
 }
 
 // peekBuffer accumulates the raw bytes the scanner consumed and records

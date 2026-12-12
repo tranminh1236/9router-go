@@ -72,6 +72,7 @@ func (h *DashboardHandler) writeConnectionModels(w http.ResponseWriter, r *http.
 		_ = json.Unmarshal([]byte(conn.Data), &connData)
 	}
 	if conn.Provider == "minimax" {
+		w.Header().Set("Cache-Control", "no-store")
 		var catalog []chat.LiveModel
 		if h.ChatH != nil {
 			catalog = h.ChatH.MiniMaxConnectionModels(r.Context(), conn)

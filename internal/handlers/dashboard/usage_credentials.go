@@ -229,8 +229,13 @@ func (h *DashboardHandler) runUsageRefresh(ctx context.Context, conn *models.Pro
 			}
 		}
 	}
-	creds = h.adoptStoredUsageCredentials(ctx, conn, creds)
-	result, err := h.refreshUsageCredentials(ctx, conn, creds, nil)
+	var result *oauth.TokenResult
+	err := oauth.WithRefreshLock(conn.ID, func() error {
+		creds = h.adoptStoredUsageCredentials(ctx, conn, creds)
+		var err error
+		result, err = h.refreshUsageCredentials(ctx, conn, creds, nil)
+		return err
+	})
 	if err != nil {
 		h.markDeadGrant(conn, err)
 		return usageRefreshOutcome{attempted: true, err: err}
@@ -262,35 +267,64 @@ func (h *DashboardHandler) refreshUsageCredentials(ctx context.Context, conn *mo
 	if result == nil || result.AccessToken == "" {
 		return nil, nil
 	}
-	h.persistUsageTokens(ctx, conn, creds.raw, result)
+	if err := h.persistUsageTokens(ctx, conn, creds, result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 
 // persistUsageTokens stores the refreshed token material back on the row.
-func (h *DashboardHandler) persistUsageTokens(ctx context.Context, conn *models.ProviderConnection, raw map[string]any, result *oauth.TokenResult) {
+func (h *DashboardHandler) persistUsageTokens(ctx context.Context, conn *models.ProviderConnection, creds usageCredentials, result *oauth.TokenResult) error {
+	raw := creds.raw
+	fields := map[string]any{}
 	// Kiro writes its OAuth token into both fields on login (HandleKiroAPIKey,
 	// HandleKiroImport), so apiKey mirrors accessToken there. Rotating only
 	// accessToken would leave the stale copy in place for every reader that takes
 	// apiKey. An api_key connection whose key differs from the OAuth token keeps
 	// its own key — that one is not ours to overwrite.
 	stored, _ := raw["accessToken"].(string)
-	oauth.SyncMirroredAPIKey(raw, conn.Provider, stored, result.AccessToken)
-	if result.AccessToken != "" {
-		raw["accessToken"] = result.AccessToken
+	if oldKey, ok := raw["apiKey"]; ok {
+		fields["apiKey"] = oldKey
+		oauth.SyncMirroredAPIKey(fields, conn.Provider, stored, result.AccessToken)
+		if fields["apiKey"] == oldKey {
+			delete(fields, "apiKey")
+		}
 	}
+	fields["accessToken"] = result.AccessToken
 	if result.RefreshToken != "" {
-		raw["refreshToken"] = result.RefreshToken
+		fields["refreshToken"] = result.RefreshToken
 	}
 	if result.ExpiresIn > 0 {
-		raw["expiresIn"] = result.ExpiresIn
-		raw["expiresAt"] = time.Now().Add(time.Duration(result.ExpiresIn) * time.Second).UTC().Format(time.RFC3339)
+		fields["expiresIn"] = result.ExpiresIn
+		fields["expiresAt"] = time.Now().Add(time.Duration(result.ExpiresIn) * time.Second).UTC().Format(time.RFC3339)
 	}
 	if result.ProjectID != "" {
-		raw["projectId"] = result.ProjectID
+		fields["projectId"] = result.ProjectID
 	}
-	if encoded, err := json.Marshal(raw); err == nil {
-		_ = h.Repo.UpdateConnectionData(ctx, conn.ID, string(encoded))
+	if err := h.Repo.MergeUsageCredentials(ctx, conn, creds.refreshTokenFor(), fields); err != nil {
+		return err
 	}
+	latest, err := h.Repo.GetProviderConnectionByID(conn.ID)
+	if err != nil {
+		return fmt.Errorf("read refreshed connection %s: %w", conn.ID, err)
+	}
+	if latest == nil {
+		// The account was deleted while the exchange ran. There is no stored
+		// state to update, but the current usage read can finish.
+		for key, value := range fields {
+			raw[key] = value
+		}
+		return nil
+	}
+	updated, err := latestStoredCredentials(latest)
+	if err != nil {
+		return err
+	}
+	clear(raw)
+	for key, value := range updated.raw {
+		raw[key] = value
+	}
+	return nil
 }
 
 // =============================================================================

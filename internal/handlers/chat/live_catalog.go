@@ -98,12 +98,14 @@ type LiveModel struct {
 type liveCatalogEntry struct {
 	expiresAt time.Time
 	models    []LiveModel
+	miniMax   miniMaxSources
 }
 
 var liveCatalogStore = struct {
-	mu         sync.RWMutex
-	entries    map[string]liveCatalogEntry
-	refreshing map[string]bool
+	mu                sync.RWMutex
+	entries           map[string]liveCatalogEntry
+	refreshing        map[string]bool
+	miniMaxGeneration uint64
 }{entries: make(map[string]liveCatalogEntry), refreshing: make(map[string]bool)}
 
 // liveCatalogFlight collapses concurrent discoveries for the same credential
@@ -210,9 +212,7 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 			return h.fetchOpenCodeLiveCatalog(ctx, conn, connData)
 		}
 	case providerID == "minimax":
-		fetch = func(ctx context.Context, _ string) []LiveModel {
-			return h.fetchMiniMaxLiveCatalog(ctx, connData)
-		}
+		return h.resolveMiniMaxCatalog(ctx, liveCatalogKey(providerID, conn, connData), connData)
 	case providerID == "anthropic":
 		fetch = func(ctx context.Context, token string) []LiveModel {
 			return h.fetchAnthropicLiveCatalog(ctx, conn, connData, token)
@@ -305,7 +305,7 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 func liveCatalogKey(providerID string, conn *models.ProviderConnection, connData *shared.ConnectionData) string {
 	seed := providerID
 	if providerID == "minimax" {
-		return fmt.Sprintf("minimax|%s|%x", conn.ID, sha256.Sum256([]byte(connData.APIKey+"\x00"+connData.BaseURL)))
+		return fmt.Sprintf("minimax|%s|%x", conn.ID, sha256.Sum256([]byte(connData.APIKey+"\x00"+miniMaxBaseURL(connData))))
 	}
 	if psd := connData.ProviderSpecificData; psd != nil {
 		if s, _ := psd["profileArn"].(string); s != "" {
@@ -347,11 +347,7 @@ func liveCatalogCached(key string) ([]LiveModel, bool) {
 func liveCatalogStoreModels(key string, discovered []LiveModel) {
 	liveCatalogStore.mu.Lock()
 	defer liveCatalogStore.mu.Unlock()
-	ttl := liveCatalogTTL
-	if strings.HasPrefix(key, "minimax|") {
-		ttl = 10 * time.Minute
-	}
-	liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(ttl), models: discovered}
+	liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(liveCatalogTTL), models: discovered}
 }
 
 func liveCatalogStoreNegative(key string) {
@@ -475,6 +471,9 @@ func laneFormat(name string) (string, bool) {
 func InvalidateLiveCatalog(providerID string) {
 	liveCatalogStore.mu.Lock()
 	defer liveCatalogStore.mu.Unlock()
+	if providerID == "" || providerID == "minimax" {
+		liveCatalogStore.miniMaxGeneration++
+	}
 	if providerID == "" {
 		liveCatalogStore.entries = make(map[string]liveCatalogEntry)
 		liveCatalogStore.refreshing = make(map[string]bool)

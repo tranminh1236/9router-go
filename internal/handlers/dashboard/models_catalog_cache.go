@@ -101,7 +101,10 @@ func (c *modelsCatalog) serve(
 			return nil, modelsHTTPError{code: capture.status, body: capture.body.Bytes()}
 		}
 		body := capture.body.Bytes()
-		c.storeIfCurrent(connID, gen, body)
+		// MiniMax's shared resolver owns the lane retry schedule.
+		if capture.header.Get("Cache-Control") != "no-store" {
+			c.storeIfCurrent(connID, gen, body)
+		}
 		return body, nil
 	})
 
