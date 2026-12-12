@@ -42,16 +42,30 @@ func (h *ChatHandler) resolveMiniMaxCatalog(ctx context.Context, key string, dat
 	if data.APIKey == "" {
 		return nil
 	}
-	liveCatalogStore.mu.RLock()
+	liveCatalogStore.mu.Lock()
 	previous, present := liveCatalogStore.entries[key]
 	generation := liveCatalogStore.miniMaxGeneration
-	liveCatalogStore.mu.RUnlock()
-	if present && time.Now().Before(previous.expiresAt) {
+	if (present && time.Now().Before(previous.expiresAt)) || liveCatalogStore.refreshing[key] {
+		liveCatalogStore.mu.Unlock()
 		return previous.models
 	}
+	stale := len(previous.models) != 0
+	if stale {
+		liveCatalogStore.refreshing[key] = true
+	}
+	liveCatalogStore.mu.Unlock()
 	base, keyValue := miniMaxBaseURL(data), data.APIKey
 	flightKey := fmt.Sprintf("%s|%d", key, generation)
 	result := liveCatalogFlight.DoChan(flightKey, func() (any, error) {
+		if stale {
+			defer func() {
+				liveCatalogStore.mu.Lock()
+				defer liveCatalogStore.mu.Unlock()
+				if generation == liveCatalogStore.miniMaxGeneration {
+					delete(liveCatalogStore.refreshing, key)
+				}
+			}()
+		}
 		if cached, ok := liveCatalogCached(key); ok {
 			return cached, nil
 		}
@@ -72,13 +86,13 @@ func (h *ChatHandler) resolveMiniMaxCatalog(ctx context.Context, key string, dat
 		if generation != liveCatalogStore.miniMaxGeneration {
 			return []LiveModel(nil), nil
 		}
-		if _, exists := liveCatalogStore.entries[key]; !exists {
-			evictOldMiniMaxCatalog()
+		if _, exists := liveCatalogStore.entries[key]; !exists && !makeRoomForMiniMaxCatalog() {
+			return models, nil
 		}
 		liveCatalogStore.entries[key] = liveCatalogEntry{expiresAt: time.Now().Add(ttl), models: models, miniMax: sources}
 		return models, nil
 	})
-	if len(previous.models) != 0 {
+	if stale {
 		return previous.models
 	}
 	select {
@@ -90,8 +104,8 @@ func (h *ChatHandler) resolveMiniMaxCatalog(ctx context.Context, key string, dat
 	}
 }
 
-// evictOldMiniMaxCatalog runs under the shared cache mutex.
-func evictOldMiniMaxCatalog() {
+// makeRoomForMiniMaxCatalog runs under the shared cache mutex.
+func makeRoomForMiniMaxCatalog() bool {
 	const maxEntries = 128
 	count := 0
 	oldestKey := ""
@@ -101,13 +115,21 @@ func evictOldMiniMaxCatalog() {
 			continue
 		}
 		count++
+		if liveCatalogStore.refreshing[key] {
+			continue
+		}
 		if oldestKey == "" || value.expiresAt.Before(oldest) {
 			oldestKey, oldest = key, value.expiresAt
 		}
 	}
-	if count >= maxEntries {
-		delete(liveCatalogStore.entries, oldestKey)
+	if count < maxEntries {
+		return true
 	}
+	if oldestKey == "" {
+		return false
+	}
+	delete(liveCatalogStore.entries, oldestKey)
+	return true
 }
 
 func (h *ChatHandler) fetchMiniMaxLiveCatalog(ctx context.Context, configured, apiKey string) miniMaxSources {
