@@ -15,6 +15,7 @@ import (
 
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/keikey"
 )
 
 // HandleExportDatabase handles GET /api/settings/database (backup download).
@@ -324,6 +325,18 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	keys, _ := payload["apiKeys"].([]any)
+	replacements := make(map[string]string, len(keys))
+	for _, item := range keys {
+		key, _ := item.(map[string]any)
+		if id, _ := key["id"].(string); id != "" {
+			replacements[id], _ = key["key"].(string)
+		}
+	}
+	previousKeyIDs, err := h.Repo.PrepareApiKeyReplacement(ctx, tx, replacements)
+	if err != nil {
+		return nil, err
+	}
 	// Secrets are stripped from the backup, so a restore must not let their
 	// absence delete the live credentials: wiping the settings row without
 	// them would silently reset the dashboard to the default password and
@@ -452,7 +465,6 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		}
 	}
 
-	keys, _ := payload["apiKeys"].([]any)
 	for _, item := range keys {
 		k, ok := item.(map[string]any)
 		if !ok {
@@ -574,6 +586,9 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
+	}
+	for _, id := range previousKeyIDs {
+		keikey.DefaultAuthCache().InvalidateByID(id)
 	}
 	h.Repo.InvalidateCustomModelExtraBody()
 	return report, nil

@@ -81,6 +81,8 @@ Rollback bằng bản sao snapshot SQLite pre-cutover đã checkpoint WAL và x�
 
 Trước khi bật retention với hạn mức lifetime, lưu snapshot đầy đủ. Khi nâng từ bản Go trước bản sửa retention, chỉ cộng phần history còn giữ và carryover ghi từ bản sửa. Phần đã bị prune trước đó phải đối soát bằng snapshot/ledger có attribution còn lưu. Ghi khoảng lịch sử thiếu trong rehearsal và gate rollout, không dựng số thay thế từ native quota đã reset.
 
+Để writer cũ ghi hết hàng đợi trước cutover. Từ bản sửa vòng bốn, xoay secret, xóa key và restore JSON trên DB Go đang dùng cùng giữ quy thuộc lifetime đã xác minh và dấu retire của mask trong giao dịch đổi key. Giữ các khoản legacy mơ hồ ngoài meter ngay cả khi một key trùng mask bị xóa. Xác minh ID trước khi dùng JSON để khôi phục một key, vì ledger đã quy thuộc cho ID đó vẫn nằm trong DB đích. Đối soát mọi lần xóa hoặc thay thế danh sách đã xảy ra trước bản sửa nếu thiếu căn cứ owner. Backup cấu hình vào DB trống cần snapshot đầy đủ riêng để phục hồi ledger và dấu retire.
+
 PostgreSQL 17.12 có lỗi bootstrap SQLSTATE 42601 trong shim `json(v TEXT)` trên cả Go base và ứng viên được review. Giữ rollout PG17 ở trạng thái chặn đến khi bootstrap và phục hồi trên phiên bản đó được kiểm chứng.
 
 ## Bước 4 — gate dữ liệu thật

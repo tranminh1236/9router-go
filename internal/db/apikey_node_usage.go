@@ -123,19 +123,19 @@ func (r *Repo) measurePortableLifetimeUsage(ctx context.Context, keyID, rawKey, 
 	return spend / divisor, nil, nil
 }
 
-// movePortableKeySpend runs while the rotation transaction owns the ledger
+// movePortableKeySpend runs while the key lifecycle transaction owns the ledger
 // write lock. A concurrent prune sees either the legacy row or its stable ID.
-func movePortableKeySpend(tx *sql.Tx, keyID, raw string) error {
+func movePortableKeySpend(ctx context.Context, tx *sql.Tx, keyID, raw string) error {
 	masked := handlerutil.MaskAPIKey(raw)
 	args := portableKeyArgs(keyID, raw, masked)
-	if _, err := tx.Exec(portableKeyScope+` UPDATE usageHistory SET clientKeyId = ?
+	if _, err := tx.ExecContext(ctx, portableKeyScope+` UPDATE usageHistory SET clientKeyId = ?
 		WHERE COALESCE(clientKeyId,'') = '' AND EXISTS (SELECT 1 FROM owner WHERE `+
 		portableLegacyMatch("clientKey", "apiKey", "owner.raw", "CASE WHEN owner.maskOwned = 1 THEN owner.masked END")+`)`,
 		append(args, keyID)...); err != nil {
 		return err
 	}
 
-	rows, err := tx.Query(portableKeyScope+` DELETE FROM portableKeySpendCarryover
+	rows, err := tx.QueryContext(ctx, portableKeyScope+` DELETE FROM portableKeySpendCarryover
 		WHERE EXISTS (SELECT 1 FROM owner WHERE `+
 		portableLegacyMatch("clientKeyDigest", "apiKeyDigest", "owner.rawDigest", "CASE WHEN owner.maskOwned = 1 THEN owner.maskDigest END")+`)
 		RETURNING tokens, usdNanos`, args...)
@@ -155,15 +155,15 @@ func movePortableKeySpend(tx *sql.Tx, keyID, raw string) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if err := addPortableSpend(context.Background(), tx, portableKeyID(keyID), "", tokens, usdNanos); err != nil {
+	if err := addPortableSpend(ctx, tx, portableKeyID(keyID), "", tokens, usdNanos); err != nil {
 		return err
 	}
 	// A colliding or late legacy mask must never be claimed by a later owner.
-	return retirePortableMask(tx, "retired-mask:"+portableUsageDigest(masked))
+	return retirePortableMask(ctx, tx, "retired-mask:"+portableUsageDigest(masked))
 }
 
-func retirePortableMask(tx *sql.Tx, marker string) error {
-	_, err := tx.Exec(`INSERT INTO portableKeySpendCarryover
+func retirePortableMask(ctx context.Context, tx *sql.Tx, marker string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO portableKeySpendCarryover
 		(clientKeyDigest, apiKeyDigest, tokens, usdNanos) VALUES (?, '', 0, 0)
 		ON CONFLICT (clientKeyDigest, apiKeyDigest) DO NOTHING`, marker)
 	return err
