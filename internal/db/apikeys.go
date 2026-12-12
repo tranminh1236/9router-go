@@ -356,17 +356,47 @@ func (r *Repo) GetApiKeyByID(id string) (*models.APIKey, error) {
 // argon2id path, so its new secret would never be found and the key would
 // appear dead to every client holding it.
 func (r *Repo) RotateApiKeySecret(id, plaintext, keyDisplay string) error {
-	res, err := r.db.Exec(
-		`UPDATE apiKeys SET key = ?, keyDisplay = ?, keyHash = '', lookupHash = '' WHERE id = ?`,
-		plaintext, keyDisplay, id,
-	)
+	tx, err := r.db.Begin()
 	if err != nil {
-		return fmt.Errorf("rotate api key secret %s: %w", id, err)
+		return fmt.Errorf("begin api key rotation: %w", err)
 	}
-	if n, err := res.RowsAffected(); err == nil && n == 0 {
+	defer tx.Rollback() //nolint:errcheck // no-op after commit
+
+	if engineOf(r.db) == EnginePostgres {
+		// Order the rotation against pruning and old-shape ledger writes.
+		if _, err := tx.Exec(`LOCK TABLE usageHistory, apiKeys IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return fmt.Errorf("lock api key rotation ledger: %w", err)
+		}
+	}
+	// SQLite acquires its write lock at this statement, before any read.
+	var oldKey, keyHash, oldDisplay string
+	err = tx.QueryRow(`UPDATE apiKeys SET id = id WHERE id = ? RETURNING key, COALESCE(keyHash,''), COALESCE(keyDisplay,'')`, id).
+		Scan(&oldKey, &keyHash, &oldDisplay)
+	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("rotate api key secret %s: %w", id, errNoSuchApiKey)
 	}
-	return nil
+	if err != nil {
+		return fmt.Errorf("lock api key secret %s: %w", id, err)
+	}
+	if keyHash != "" {
+		marker := "retired-mask:unknown"
+		runes := []rune(oldDisplay)
+		if len(runes) == 15 && string(runes[8:11]) == "***" {
+			marker = "retired-mask:" + portableUsageDigest(oldDisplay)
+		}
+		if err := retirePortableMask(tx, marker); err != nil {
+			return fmt.Errorf("retire legacy api key mask %s: %w", id, err)
+		}
+	} else if oldKey != "" {
+		if err := movePortableKeySpend(tx, id, oldKey); err != nil {
+			return fmt.Errorf("preserve api key spend %s: %w", id, err)
+		}
+	}
+	if _, err := tx.Exec(`UPDATE apiKeys SET key = ?, keyDisplay = ?, keyHash = '', lookupHash = '' WHERE id = ?`,
+		plaintext, keyDisplay, id); err != nil {
+		return fmt.Errorf("rotate api key secret %s: %w", id, err)
+	}
+	return tx.Commit()
 }
 
 // SetApiKeyDisplay records the masked form of a row's secret without touching

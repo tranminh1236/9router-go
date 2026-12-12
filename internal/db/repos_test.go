@@ -702,6 +702,7 @@ func TestInsertUsageHistory(t *testing.T) {
 		connectionId TEXT,
 		apiKey TEXT,
 		clientKey TEXT,
+		clientKeyId TEXT,
 		endpoint TEXT,
 		promptTokens INTEGER,
 		completionTokens INTEGER,

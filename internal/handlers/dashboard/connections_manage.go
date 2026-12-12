@@ -178,7 +178,7 @@ func (h *DashboardHandler) HandleDeleteConnection(w http.ResponseWriter, r *http
 	connlimit.Close(id) // release breaker/backoff state so nothing leaks
 	liveModelsCatalog.invalidate(id)
 	if provider == "minimax" {
-		chat.InvalidateLiveCatalog("minimax")
+		chat.InvalidateMiniMaxConnection(id)
 	}
 	if provider != "" && remaining == 0 {
 		h.pruneDeletedProviderFromCombosBestEffort(r.Context(), provider)

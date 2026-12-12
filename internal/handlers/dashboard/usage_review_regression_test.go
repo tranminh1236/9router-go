@@ -13,7 +13,7 @@ import (
 )
 
 func TestRelease061UsageObservationAfterRefresh(t *testing.T) {
-	for _, scenario := range []string{"refresh", "concurrent error", "spark blocked", "spark unmeasured", "spark recovered", "spark account lock", "concurrent model lock"} {
+	for _, scenario := range []string{"refresh", "concurrent error", "spark blocked", "spark unmeasured", "spark recovered", "spark account lock", "concurrent model lock", "legacy spark blocked", "legacy unknown", "legacy recovered", "legacy concurrent error"} {
 		t.Run(scenario, func(t *testing.T) {
 			repo, cleanup := setupTestDB(t)
 			defer cleanup()
@@ -26,6 +26,9 @@ func TestRelease061UsageObservationAfterRefresh(t *testing.T) {
 			switch scenario {
 			case "spark blocked", "spark unmeasured", "spark recovered", "spark account lock", "concurrent model lock":
 				original["modelLock_gpt-5.3-codex-spark"] = "2030-01-01T00:00:00Z"
+				original["rateLimitedUntil"] = "2030-01-01T00:00:00Z"
+				original["lastError"] = map[string]any{"status": 429, "model": "gpt-5.4"}
+			case "legacy spark blocked", "legacy unknown", "legacy recovered", "legacy concurrent error":
 				original["rateLimitedUntil"] = "2030-01-01T00:00:00Z"
 			}
 			if scenario == "spark account lock" {
@@ -52,7 +55,7 @@ func TestRelease061UsageObservationAfterRefresh(t *testing.T) {
 					w.WriteHeader(http.StatusUnauthorized)
 					return
 				}
-				if scenario == "concurrent error" {
+				if scenario == "concurrent error" || scenario == "legacy concurrent error" {
 					if err := repo.RecordConnectionError(r.Context(), id, 503, "fixture newer failure", 2); err != nil {
 						t.Error(err)
 					}
@@ -64,12 +67,15 @@ func TestRelease061UsageObservationAfterRefresh(t *testing.T) {
 				}
 				extra := ""
 				switch scenario {
-				case "spark blocked", "spark account lock":
+				case "spark blocked", "spark account lock", "legacy spark blocked":
 					extra = `,"additional_rate_limits":[{"limit_name":"Spark","metered_feature":"codex_spark","rate_limit":{"limit_reached":true}}]`
 				case "spark unmeasured":
 					extra = `,"additional_rate_limits":[{"limit_name":"Spark","metered_feature":"codex_spark","rate_limit":{"limit_reached":false,"primary_window":{"reset_at":1900000000}}}]`
-				case "spark recovered", "concurrent model lock":
+				case "spark recovered", "concurrent model lock", "legacy recovered", "legacy concurrent error":
 					extra = `,"additional_rate_limits":[{"limit_name":"Spark","metered_feature":"codex_spark","rate_limit":{"limit_reached":false,"primary_window":{"used_percent":15,"reset_at":1900000000}}}]`
+				}
+				if scenario == "legacy recovered" || scenario == "legacy concurrent error" {
+					extra += `,"code_review_rate_limit":{"limit_reached":false,"primary_window":{"used_percent":20,"reset_at":1900000000}}`
 				}
 				fmt.Fprint(w, `{"plan_type":"plus","rate_limit":{"limit_reached":false,"primary_window":{"used_percent":10,"reset_at":1900000000}}`+extra+"}")
 			}))
@@ -96,15 +102,16 @@ func TestRelease061UsageObservationAfterRefresh(t *testing.T) {
 				t.Fatal("refreshed credentials or observed plan were not persisted")
 			}
 			switch scenario {
-			case "concurrent error":
+			case "concurrent error", "legacy concurrent error":
 				last, _ := got["lastError"].(map[string]any)
-				if last["status"] != float64(503) || got["modelLock_gpt-5.4"] == nil {
+				if last["status"] != float64(503) || got["modelLock_gpt-5.4"] == nil ||
+					(scenario == "legacy concurrent error" && got["rateLimitedUntil"] == nil) {
 					t.Fatal("new 503 or unmatched lock was changed")
 				}
 			default:
 				wantSpark := scenario == "spark blocked" || scenario == "spark unmeasured" || scenario == "spark account lock" || scenario == "concurrent model lock"
 				if got["modelLock_gpt-5.4"] != nil || (got["modelLock_gpt-5.3-codex-spark"] != nil) != wantSpark ||
-					(got["rateLimitedUntil"] != nil) != (scenario == "spark account lock") {
+					(got["rateLimitedUntil"] != nil) != (scenario == "spark account lock" || scenario == "legacy spark blocked" || scenario == "legacy unknown") {
 					t.Fatal("incorrect model or account lock scope")
 				}
 			}

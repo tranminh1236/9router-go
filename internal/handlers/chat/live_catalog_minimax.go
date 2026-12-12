@@ -38,13 +38,46 @@ func miniMaxBaseURL(data *ConnectionData) string {
 	return strings.TrimSpace(base)
 }
 
+// MiniMaxDiscoveryChanged reports whether a connection edit changes the
+// credential or effective URL used to fetch either catalog source.
+func MiniMaxDiscoveryChanged(before, after string) bool {
+	oldData, oldOK := parseConnectionData(before)
+	newData, newOK := parseConnectionData(after)
+	return oldOK != newOK || oldData.APIKey != newData.APIKey || miniMaxBaseURL(&oldData) != miniMaxBaseURL(&newData)
+}
+
+func miniMaxAccountKey(cacheKey string) string {
+	return cacheKey[:strings.LastIndexByte(cacheKey, '|')]
+}
+
+// InvalidateMiniMaxConnection fences both cold and stale refreshes for one
+// account while retaining the independent snapshots of sibling accounts.
+func InvalidateMiniMaxConnection(connectionID string) {
+	account := "minimax|" + connectionID
+	liveCatalogStore.mu.Lock()
+	defer liveCatalogStore.mu.Unlock()
+	liveCatalogStore.miniMaxVersions[account]++
+	for key := range liveCatalogStore.entries {
+		if strings.HasPrefix(key, "minimax|") && miniMaxAccountKey(key) == account {
+			delete(liveCatalogStore.entries, key)
+		}
+	}
+	for key := range liveCatalogStore.refreshing {
+		if strings.HasPrefix(key, "minimax|") && miniMaxAccountKey(key) == account {
+			delete(liveCatalogStore.refreshing, key)
+		}
+	}
+}
+
 func (h *ChatHandler) resolveMiniMaxCatalog(ctx context.Context, key string, data *ConnectionData) []LiveModel {
 	if data.APIKey == "" {
 		return nil
 	}
 	liveCatalogStore.mu.Lock()
+	account := miniMaxAccountKey(key)
 	previous, present := liveCatalogStore.entries[key]
 	generation := liveCatalogStore.miniMaxGeneration
+	version := liveCatalogStore.miniMaxVersions[account]
 	if (present && time.Now().Before(previous.expiresAt)) || liveCatalogStore.refreshing[key] {
 		liveCatalogStore.mu.Unlock()
 		return previous.models
@@ -55,19 +88,29 @@ func (h *ChatHandler) resolveMiniMaxCatalog(ctx context.Context, key string, dat
 	}
 	liveCatalogStore.mu.Unlock()
 	base, keyValue := miniMaxBaseURL(data), data.APIKey
-	flightKey := fmt.Sprintf("%s|%d", key, generation)
+	flightKey := fmt.Sprintf("%s|%d|%d", key, generation, version)
+	current := func() bool {
+		return generation == liveCatalogStore.miniMaxGeneration && version == liveCatalogStore.miniMaxVersions[account]
+	}
 	result := liveCatalogFlight.DoChan(flightKey, func() (any, error) {
 		if stale {
 			defer func() {
 				liveCatalogStore.mu.Lock()
 				defer liveCatalogStore.mu.Unlock()
-				if generation == liveCatalogStore.miniMaxGeneration {
+				if current() {
 					delete(liveCatalogStore.refreshing, key)
 				}
 			}()
 		}
-		if cached, ok := liveCatalogCached(key); ok {
-			return cached, nil
+		liveCatalogStore.mu.RLock()
+		cached := liveCatalogStore.entries[key]
+		valid := current()
+		liveCatalogStore.mu.RUnlock()
+		if !valid {
+			return []LiveModel(nil), nil
+		}
+		if time.Now().Before(cached.expiresAt) {
+			return cached.models, nil
 		}
 		sources := h.fetchMiniMaxLiveCatalog(context.WithoutCancel(ctx), base, keyValue)
 		ttl := 10 * time.Minute
@@ -83,7 +126,7 @@ func (h *ChatHandler) resolveMiniMaxCatalog(ctx context.Context, key string, dat
 		models := mergeMiniMaxModels(sources)
 		liveCatalogStore.mu.Lock()
 		defer liveCatalogStore.mu.Unlock()
-		if generation != liveCatalogStore.miniMaxGeneration {
+		if !current() {
 			return []LiveModel(nil), nil
 		}
 		if _, exists := liveCatalogStore.entries[key]; !exists && !makeRoomForMiniMaxCatalog() {

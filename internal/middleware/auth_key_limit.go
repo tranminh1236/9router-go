@@ -17,7 +17,7 @@ func nodeKeyQuotaExceeded(w http.ResponseWriter, r *http.Request, repo *db.Repo,
 	if limit == nil || limit.Value <= 0 {
 		return false
 	}
-	used, resetsAt, err := repo.MeasureNodeKeyLimit(r.Context(), rawKey, *limit, now)
+	used, resetsAt, err := repo.MeasureNodeKeyLimitForKey(r.Context(), key.ID, rawKey, *limit, now)
 	if err != nil {
 		log.Error("auth", "measure per-key quota failed", "keyId", key.ID, "error", err)
 		handlerutil.WriteJSONError(w, http.StatusServiceUnavailable, "Unable to verify API key quota.")

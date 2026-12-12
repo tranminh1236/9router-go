@@ -102,7 +102,7 @@ func (h *DashboardHandler) nodeKeyLimitStatus(ctx context.Context, k *models.API
 			status["usageUnavailable"] = true
 			return status
 		}
-		used, resetAt, err := h.Repo.MeasureNodeKeyLimit(ctx, k.Key, *k.UsageLimit, now)
+		used, resetAt, err := h.Repo.MeasureNodeKeyLimitForKey(ctx, k.ID, k.Key, *k.UsageLimit, now)
 		if err != nil {
 			log.Warn("apikeys", "measure portable limit", "id", k.ID, "error", err)
 			status["usageUnavailable"] = true

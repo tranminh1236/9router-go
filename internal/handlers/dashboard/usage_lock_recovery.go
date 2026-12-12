@@ -53,7 +53,7 @@ func (h *DashboardHandler) applyUsageObservation(ctx context.Context, conn *mode
 			plan = tier
 		}
 		if res.message == "" {
-			account, modelRecovered = res.codexRecovered.main, res.codexRecovered.model
+			account, modelRecovered = res.codexRecovered.model("__all"), res.codexRecovered.model
 		}
 	case "opencode-go", "opencode-zen":
 		if res.message == "" && measuredUsageAvailable(res.quotas) {

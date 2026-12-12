@@ -138,6 +138,7 @@ func coreSchema() []tableDef {
 				{"tokens", "TEXT"},
 				{"meta", "TEXT"},
 				{"clientKey", "TEXT DEFAULT ''"},
+				{"clientKeyId", "TEXT DEFAULT ''"},
 			},
 			indexes: []string{
 				"CREATE INDEX IF NOT EXISTS idx_uh_ts ON usageHistory(timestamp DESC)",
@@ -166,6 +167,7 @@ func coreSchema() []tableDef {
 				// and the read's allocations fell 5x, because the whole sum is
 				// answered from the index alone.
 				"CREATE INDEX IF NOT EXISTS idx_uh_apikey_tok ON usageHistory(apiKey, id, promptTokens, completionTokens)",
+				"CREATE INDEX IF NOT EXISTS idx_uh_clientkeyid ON usageHistory(clientKeyId)",
 				"CREATE INDEX IF NOT EXISTS idx_uh_clientkey_tok ON usageHistory(clientKey, id, promptTokens, completionTokens)",
 				// A custom provider node's lifetime token quota is the sum of
 				// prompt+completion over the rows whose provider is that node,
@@ -401,6 +403,7 @@ var goOnlyColumns = [][3]string{
 	// so rows the upstream dashboard wrote (client key in apiKey) keep counting
 	// through the fallback term.
 	{"usageHistory", "clientKey", "TEXT DEFAULT ''"},
+	{"usageHistory", "clientKeyId", "TEXT DEFAULT ''"},
 	// F-3 Plans: reusable policy template
 	{"apiKeys", "planId", "TEXT DEFAULT ''"},
 	// Node-compatible per-key model access. Upstream's dashboard writes these

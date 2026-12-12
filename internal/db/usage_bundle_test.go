@@ -110,7 +110,7 @@ func newUsageBundleRepo(t *testing.T) *Repo {
 	for _, stmt := range []string{
 		`CREATE TABLE IF NOT EXISTS usageHistory (
 			timestamp TEXT, provider TEXT, model TEXT, connectionId TEXT, apiKey TEXT,
-			clientKey TEXT, endpoint TEXT, promptTokens INTEGER, completionTokens INTEGER,
+			clientKey TEXT, clientKeyId TEXT, endpoint TEXT, promptTokens INTEGER, completionTokens INTEGER,
 			cost REAL, status TEXT, tokens TEXT, meta TEXT
 		);`,
 		`CREATE TABLE IF NOT EXISTS requestDetails (

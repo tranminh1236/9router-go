@@ -14,6 +14,7 @@ import (
 	"9router/proxy/internal/handlers/chat"
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/log"
+	"9router/proxy/internal/middleware"
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/usagetracker"
@@ -320,7 +321,7 @@ func (h *MediaHandler) finishCodexImageConn(conn *models.ProviderConnection, cle
 // recordCodexImageUsage writes the token row the upstream reported. An image
 // turn with no usage is recorded as nothing at all rather than as zeros: a zero
 // row is indistinguishable from a turn that was never billed.
-func (h *MediaHandler) recordCodexImageUsage(usage *codexImageUsage, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) {
+func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageUsage, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) {
 	if usage == nil || h.Repo == nil {
 		return
 	}
@@ -343,8 +344,12 @@ func (h *MediaHandler) recordCodexImageUsage(usage *codexImageUsage, cleanModel 
 	meta := fmt.Sprintf(`{"provider":"codex","model":"%s","connectionId":"%s"}`, cleanModel, connID)
 	tokens := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d,"cached_tokens":%d,"reasoning_tokens":%d}`,
 		usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens, cached, reasoning)
+	clientKey, clientKeyID := "", ""
+	if key := middleware.GetAuthenticatedApiKey(r); key != nil {
+		clientKey, clientKeyID = handlerutil.MaskAPIKey(key.Key), key.ID
+	}
 	if err := h.Repo.InsertUsageHistory("codex", cleanModel, connID, maskMediaAPIKey(connKey), "/v1/images/generations",
-		usage.PromptTokens, usage.CompletionTokens, 0, "success", usage.TotalTokens, meta, tokens); err != nil {
+		usage.PromptTokens, usage.CompletionTokens, 0, "success", usage.TotalTokens, meta, tokens, clientKey, clientKeyID); err != nil {
 		log.Error("media", "codex image usage insert failed", "error", err)
 	}
 }
@@ -363,7 +368,7 @@ func (h *MediaHandler) finishCodexImageResponse(w http.ResponseWriter, r *http.R
 		return err
 	}
 	return writeCodexImageResult(w, r, req.OutputFormat, image, created, usage, func() {
-		h.recordCodexImageUsage(usage, model, conn, connData)
+		h.recordCodexImageUsage(r, usage, model, conn, connData)
 		h.finishCodexImageConn(conn, model)
 	})
 }

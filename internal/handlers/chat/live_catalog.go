@@ -106,7 +106,8 @@ var liveCatalogStore = struct {
 	entries           map[string]liveCatalogEntry
 	refreshing        map[string]bool
 	miniMaxGeneration uint64
-}{entries: make(map[string]liveCatalogEntry), refreshing: make(map[string]bool)}
+	miniMaxVersions   map[string]uint64
+}{entries: make(map[string]liveCatalogEntry), refreshing: make(map[string]bool), miniMaxVersions: make(map[string]uint64)}
 
 // liveCatalogFlight collapses concurrent discoveries for the same credential
 // into one upstream call. Without it, N clients hitting /v1/models while the
@@ -473,6 +474,7 @@ func InvalidateLiveCatalog(providerID string) {
 	defer liveCatalogStore.mu.Unlock()
 	if providerID == "" || providerID == "minimax" {
 		liveCatalogStore.miniMaxGeneration++
+		clear(liveCatalogStore.miniMaxVersions)
 	}
 	if providerID == "" {
 		liveCatalogStore.entries = make(map[string]liveCatalogEntry)
@@ -483,6 +485,10 @@ func InvalidateLiveCatalog(providerID string) {
 	for k := range liveCatalogStore.entries {
 		if k == providerID || strings.HasPrefix(k, prefix) {
 			delete(liveCatalogStore.entries, k)
+		}
+	}
+	for k := range liveCatalogStore.refreshing {
+		if k == providerID || strings.HasPrefix(k, prefix) {
 			delete(liveCatalogStore.refreshing, k)
 		}
 	}

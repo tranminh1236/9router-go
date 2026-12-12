@@ -46,12 +46,13 @@ type LedgerPruneResult struct {
 
 // ledgerRow is one doomed usageHistory row, reduced to what the carryover needs.
 type ledgerRow struct {
-	rowid     int64
-	clientKey string
-	apiKey    string
-	provider  string
-	tokens    int64
-	usdNanos  int64
+	rowid       int64
+	clientKey   string
+	clientKeyID string
+	apiKey      string
+	provider    string
+	tokens      int64
+	usdNanos    int64
 }
 
 // ledgerWatchedKey is one apiKeys row a carryover can be attributed to.

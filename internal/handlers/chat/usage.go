@@ -157,9 +157,10 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	// token budget is measured from what THAT client spent, and
 	// usageHistory.apiKey holds the provider credential — which attributed every
 	// request to a backend account and left the budget reading zero forever.
-	clientKey := ""
+	clientKey, clientKeyID := "", ""
 	if caller := middleware.AuthenticatedApiKeyFromContext(ctx); caller != nil {
 		clientKey = maskAPIKey(caller.Key)
+		clientKeyID = caller.ID
 	}
 	// The three persistence units below leave the response goroutine: the row,
 	// the detail payload and the daily aggregate are booked by the usage
@@ -182,7 +183,7 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 		APIKey: maskAPIKey(usageAPIKey), Endpoint: usageEndpoint,
 		PromptTokens: usagePrompt, CompletionTkns: usageCompletion,
 		Cost: cost, Status: "success", TotalTokens: usageTotal,
-		Meta: metaJSON, TokensJSON: tokensJSON, ClientKey: clientKey,
+		Meta: metaJSON, TokensJSON: tokensJSON, ClientKey: clientKey, ClientKeyID: clientKeyID,
 	}
 
 	// Prometheus mirrors the row that was just inserted: a request is counted

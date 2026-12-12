@@ -52,6 +52,7 @@ var postgresAdditiveColumns = []pgAdditiveColumn{
 	{"apiKeys", "contextLimit", "INTEGER DEFAULT 0"},
 	{"apiKeys", "quotaResetId", "INTEGER DEFAULT 0"},
 	{"usageHistory", "clientKey", "TEXT DEFAULT ''"},
+	{"usageHistory", "clientKeyId", "TEXT DEFAULT ''"},
 	{"apiKeys", "planId", "TEXT DEFAULT ''"},
 	{"apiKeys", "limitMicros", "INTEGER DEFAULT 0"},
 	{"apiKeys", "limitTokens", "INTEGER DEFAULT 0"},

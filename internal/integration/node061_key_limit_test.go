@@ -84,3 +84,41 @@ func containsErrorCode(body []byte, code string) bool {
 	var reply struct{ Error struct{ Code string } }
 	return json.Unmarshal(body, &reply) == nil && reply.Error.Code == code
 }
+
+func TestRelease061LifetimeLimitThroughKeyRotation(t *testing.T) {
+	env, upstream := newProviderEnv(t)
+	type key struct{ ID, Key string }
+	create := func(name string) key {
+		t.Helper()
+		reply := env.Dashboard(t).Post(t, "/api/keys", map[string]any{
+			"name": name, "limit": map[string]any{"type": "tokens", "value": 1, "reset": "never"},
+		})
+		var row key
+		if err := json.Unmarshal(reply.Body, &row); err != nil || reply.Status != http.StatusOK || row.Key == "" {
+			t.Fatalf("create key: %d, %v", reply.Status, err)
+		}
+		return row
+	}
+	rotated, sibling := create("rotate fixture"), create("sibling fixture")
+	request := ChatBody("deepseek/deepseek-chat", false)
+	if first := env.Post(t, "/v1/chat/completions", request, WithAPIKey(rotated.Key)); first.Status != http.StatusOK {
+		t.Fatalf("first request: %d %s", first.Status, truncate(first.Body))
+	}
+	waitForKeyUsage(t, env, rotated.ID)
+	hits := upstream.Count()
+	for range 2 {
+		reply := env.Dashboard(t).Post(t, "/api/keys/"+rotated.ID+"/rotate", nil)
+		var next key
+		if err := json.Unmarshal(reply.Body, &next); err != nil || reply.Status != http.StatusOK || next.ID != rotated.ID || next.Key == "" || next.Key == rotated.Key {
+			t.Fatalf("rotate key: %d, %v", reply.Status, err)
+		}
+		if blocked := env.Post(t, "/v1/chat/completions", request, WithAPIKey(next.Key)); blocked.Status != http.StatusTooManyRequests ||
+			!containsErrorCode(blocked.Body, "quota_exceeded") || upstream.Count() != hits {
+			t.Fatalf("lifetime quota after rotation: %d %s", blocked.Status, truncate(blocked.Body))
+		}
+		rotated = next
+	}
+	if allowed := env.Post(t, "/v1/chat/completions", request, WithAPIKey(sibling.Key)); allowed.Status != http.StatusOK {
+		t.Fatalf("sibling request: %d %s", allowed.Status, truncate(allowed.Body))
+	}
+}

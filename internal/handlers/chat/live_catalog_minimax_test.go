@@ -87,8 +87,9 @@ func TestRelease061MiniMaxRefreshKeepsLaneAndInvalidates(t *testing.T) {
 	<-started
 	liveCatalogStore.mu.RLock()
 	generation := liveCatalogStore.miniMaxGeneration
+	version := liveCatalogStore.miniMaxVersions[miniMaxAccountKey(cacheKey)]
 	liveCatalogStore.mu.RUnlock()
-	oldFlight := liveCatalogFlight.DoChan(fmt.Sprintf("%s|%d", cacheKey, generation), func() (any, error) {
+	oldFlight := liveCatalogFlight.DoChan(fmt.Sprintf("%s|%d|%d", cacheKey, generation, version), func() (any, error) {
 		return nil, fmt.Errorf("expected refresh already in flight")
 	})
 	InvalidateLiveCatalog("minimax")

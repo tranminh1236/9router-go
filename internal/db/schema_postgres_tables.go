@@ -148,6 +148,7 @@ var postgresTables = []pgTableDef{
 			{"tokens", "TEXT"},
 			{"meta", "TEXT"},
 			{"clientKey", "TEXT DEFAULT ''"},
+			{"clientKeyId", "TEXT DEFAULT ''"},
 		},
 		indexes: []string{
 			"CREATE INDEX IF NOT EXISTS idx_uh_ts ON usageHistory(timestamp DESC)",
@@ -161,6 +162,7 @@ var postgresTables = []pgTableDef{
 			// this ledger is never pruned (see usage_retention.go: it is the
 			// billing record). Without this index that sum is a full scan.
 			"CREATE INDEX IF NOT EXISTS idx_uh_apikey ON usageHistory(apiKey)",
+			"CREATE INDEX IF NOT EXISTS idx_uh_clientkeyid ON usageHistory(clientKeyId)",
 		},
 	},
 	{
