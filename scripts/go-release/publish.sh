@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$1"
+validator=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../deploy/systemd" && pwd)/update.py
+cd -- "$1"
 repo=tranminh1236/9router-go
 if [[ "$GITHUB_REPOSITORY" != "$repo" || "$GITHUB_EVENT_NAME" != workflow_run ]]; then
     echo "Publishing requires a release workflow run in $repo" >&2
@@ -20,32 +21,10 @@ for file in "${files[@]}" release-notes.md; do
         exit 1
     fi
 done
-checksums=$(sha256sum "$amd64" "$arm64")
-if ! cmp -s <(LC_ALL=C sort SHA256SUMS) <(printf '%s\n' "$checksums" | LC_ALL=C sort); then
-    echo "SHA256SUMS must contain exactly the checksums of both Linux assets" >&2
-    exit 1
-fi
-tag=$(jq -ser --arg repo "$repo" --arg sha "$sha" --arg amd64 "$amd64" --arg arm64 "$arm64" \
-    --arg sums "$checksums" --argjson core "$CORE_RUN_ID" --argjson p0 "$P0_RUN_ID" '
-    def sha: type == "string" and test("\\A[0-9a-f]{40}\\z");
-    def natural: type == "number" and . == floor and . >= 0;
-    def node_tag: type == "string" and test("\\Av(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\z");
-    ($sums | split("\n") | map(split("  ") | .[0])) as $digests |
-    select(length == 1) | .[0] |
-    select(.schema == 1 and .repository == $repo and .go_sha == $sha and .dry_run == false
-        and .node_repository == "decolua/9router" and (.node_tag | node_tag) and (.node_sha | sha)
-        and (.revision | natural and . <= 999999)
-        and .release_tag == (if .revision == 0 then .node_tag else "\(.node_tag)-go.\(.revision)" end)
-        and (.go_version | type == "string" and test("\\A[0-9]+\\.[0-9]+\\.[0-9]+([-+][A-Za-z0-9.-]+)?\\z"))
-        and (.compatibility | type == "string" and test("\\S"))
-        and (.sqlite_keep_from | type == "array" and all(.[]; sha))
-        and .ci == {core: $core, p0: $p0}
-        and .assets == {($amd64): $digests[0], ($arm64): $digests[1]}) | .release_tag
-' provenance.json)
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-go\.[1-9][0-9]*)?$ ]]
+tag=$(python3 "$validator" validate-bundle . "$sha" "$CORE_RUN_ID" "$P0_RUN_ID")
 
-metadata_sums=$(sha256sum SHA256SUMS provenance.json)
-asset_digests=$(printf '%s\n' "$checksums" "$metadata_sums" |
+checksums=$(sha256sum "${files[@]}")
+asset_digests=$(printf '%s\n' "$checksums" |
     jq -Rn '[inputs | split("  ") | {(.[1]): ("sha256:" + .[0])}] | add')
 body=$(cat release-notes.md)
 # Treat an API error as fatal. This includes failures reading existing drafts.

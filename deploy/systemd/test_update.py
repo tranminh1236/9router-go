@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -173,6 +174,30 @@ class Rehearsal(unittest.TestCase):
         with self.assertRaisesRegex(update.UpdateError, "provenance checksum"):
             update.apply(update.load_config())
         self.assertEqual(self.stops, 0)
+
+    def test_live_bundle_requires_integer_json_literals(self):
+        manifest = self.fixture / "provenance.json"
+        provenance = json.loads(manifest.read_text())
+        provenance.update(dry_run=False, ci={"core": 123, "p0": 456})
+        cfg = {**self.cfg, "fixture_provenance_sha256": None}
+
+        def fetch(_cfg, dest, asset):
+            for name in (asset, "SHA256SUMS", "provenance.json"):
+                shutil.copyfile(self.fixture / name, dest / name)
+
+        with tempfile.TemporaryDirectory() as folder:
+            for changes, message in (
+                ({"revision": 0.0}, "Invalid Node baseline provenance"),
+                ({"ci": {"core": 123.0, "p0": 456}}, "Missing Core CI or P0 evidence"),
+            ):
+                with self.subTest(changes=changes):
+                    manifest.write_text(json.dumps(provenance | changes))
+                    with self.assertRaisesRegex(update.UpdateError, message):
+                        update.verify_release(cfg, Path(folder), fetch)
+            manifest.write_text(json.dumps(provenance))
+            _, candidate, _ = update.verify_release(cfg, Path(folder), fetch)
+            self.assertEqual(candidate["sha"], self.cfg["go_sha"])
+            self.assertEqual(candidate["tag"], self.cfg["tag"])
 
     def test_health_failure_restores_database_and_blocks_rerun(self):
         self.break_candidate = True

@@ -32,6 +32,7 @@ TOKEN = CONFIG.parent / "github-token"
 VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?"
 NODE_NUMBER = r"(0|[1-9][0-9]{0,5})"
 TAG_PATTERN = rf"v{NODE_NUMBER}\.{NODE_NUMBER}\.{NODE_NUMBER}(?:-go\.([1-9][0-9]{{0,5}}))?"
+LINUX_ASSETS = ("9router-go-linux-amd64", "9router-go-linux-arm64")
 HEALTH_TIMEOUT = 30
 
 
@@ -136,29 +137,28 @@ def fetch_fixture(cfg, dest, asset):
             "Fixture provenance checksum mismatch")
 
 
-def verify_release(cfg, dest, fetch):
-    arch = current_arch()
-    asset = "9router-go-linux-" + arch
-    fetch(cfg, dest, asset)
+def validate_bundle(dest, go_sha, assets, *, fixture=False, tag=None, ci_runs=None):
     release = read_json(dest / "provenance.json")
-    require(isinstance(release, dict) and release.get("schema") == 1 and release.get("repository") == REPO
-            and release.get("node_repository") == NODE_REPO and release.get("release_tag") == cfg["tag"]
-            and release.get("go_sha") == cfg["go_sha"], "Inconsistent Go provenance")
+    require(isinstance(release, dict) and type(release.get("schema")) is int and release["schema"] == 1
+            and release.get("repository") == REPO and release.get("node_repository") == NODE_REPO
+            and matches(go_sha, r"[0-9a-f]{40}") and release.get("go_sha") == go_sha
+            and (tag is None or release.get("release_tag") == tag), "Inconsistent Go provenance")
     node_tag = release.get("node_tag")
     revision = release.get("revision")
     require(matches(node_tag, TAG_PATTERN) and type(revision) is int and 0 <= revision <= 999999
             and "-go." not in node_tag
-            and cfg["tag"] == (f"{node_tag}-go.{revision}" if revision else node_tag)
+            and release.get("release_tag") == (f"{node_tag}-go.{revision}" if revision else node_tag)
             and matches(release.get("node_sha"), r"[0-9a-f]{40}")
             and isinstance(release.get("compatibility"), str) and release["compatibility"].strip(),
             "Invalid Node baseline provenance")
     require(matches(release.get("go_version"), VERSION_PATTERN), "Invalid Go application version in provenance")
-    fixture = cfg["fixture_provenance_sha256"] is not None
     require(release.get("dry_run") is fixture, "Release channel does not match provenance")
     if not fixture:
         ci = release.get("ci")
-        require(isinstance(ci, dict) and all(type(ci.get(key)) is int and ci[key] > 0 for key in ("core", "p0")),
+        require(isinstance(ci, dict) and set(ci) == {"core", "p0"}
+                and all(type(run_id) is int and run_id > 0 for run_id in ci.values()),
                 "Missing Core CI or P0 evidence")
+        require(ci_runs is None or ci == ci_runs, "Provenance does not match the gated CI runs")
     keep = release.get("sqlite_keep_from")
     require(isinstance(keep, list) and all(matches(sha, r"[0-9a-f]{40}") for sha in keep),
             "Invalid SQLite rollback compatibility")
@@ -167,16 +167,25 @@ def verify_release(cfg, dest, fetch):
         entry = re.fullmatch(r"([0-9a-f]{64})  (9router-go-linux-(?:amd64|arm64))", line)
         require(entry and entry[2] not in checksums, "Invalid or duplicate checksum entry")
         checksums[entry[2]] = entry[1]
-    require(len(checksums) == 2 and checksums == release.get("assets")
-            and digest(dest / asset) == checksums[asset], "Binary checksum mismatch")
+    require(set(checksums) == set(LINUX_ASSETS) and checksums == release.get("assets")
+            and all(digest(dest / asset) == checksums[asset] for asset in assets), "Binary checksum mismatch")
+    return release
+
+
+def verify_release(cfg, dest, fetch):
+    arch = current_arch()
+    asset = "9router-go-linux-" + arch
+    fetch(cfg, dest, asset)
+    release = validate_bundle(dest, cfg["go_sha"], (asset,), tag=cfg["tag"],
+                              fixture=cfg["fixture_provenance_sha256"] is not None)
     with (dest / asset).open("rb") as stream:
         header = stream.read(20)
     machine = {"amd64": 62, "arm64": 183}[arch]
     require(header[:6] == b"\x7fELF\x02\x01" and int.from_bytes(header[18:20], "little") == machine,
             "Artifact architecture does not match this host")
     return dest / asset, {
-        "tag": cfg["tag"], "sha": cfg["go_sha"], "version": release["go_version"], "digest": checksums[asset],
-    }, keep
+        "tag": cfg["tag"], "sha": cfg["go_sha"], "version": release["go_version"], "digest": release["assets"][asset],
+    }, release["sqlite_keep_from"]
 
 
 def sync_directory(path):
@@ -424,18 +433,28 @@ def serve(cfg):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("serve", "apply", "dry-run"))
-    parser.add_argument("--retry-failed", action="store_true")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("serve")
+    commands.add_parser("dry-run")
+    commands.add_parser("apply").add_argument("--retry-failed", action="store_true")
+    validate = commands.add_parser("validate-bundle", help="Validate a live bundle and print its release tag")
+    validate.add_argument("directory", type=Path)
+    validate.add_argument("go_sha")
+    validate.add_argument("core", type=int)
+    validate.add_argument("p0", type=int)
     args = parser.parse_args()
-    if args.retry_failed and args.command != "apply":
-        parser.error("--retry-failed requires apply")
     try:
+        if args.command == "validate-bundle":
+            release = validate_bundle(args.directory, args.go_sha, LINUX_ASSETS,
+                                      ci_runs={"core": args.core, "p0": args.p0})
+            print(release["release_tag"])
+            return 0
         cfg = load_config()
         if args.command == "serve":
             serve(cfg)
         else:
             require(os.geteuid() == 0, "The update command requires root")
-            apply(cfg, dry_run=args.command == "dry-run", retry_failed=args.retry_failed)
+            apply(cfg, dry_run=args.command == "dry-run", retry_failed=getattr(args, "retry_failed", False))
     except (UpdateError, OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as error:
         print(f"9Router Go update: {error}", file=sys.stderr)
         return 1

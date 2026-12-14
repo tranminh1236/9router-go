@@ -189,6 +189,17 @@ class Publisher(unittest.TestCase):
     def test_manual_event_cannot_publish_valid_bundle(self):
         self.assertEqual(self.publish(succeeds=False, event="workflow_dispatch")["calls"], [])
 
+    def test_live_bundle_requires_integer_json_literals(self):
+        for changes in (
+            {"revision": 0.0},
+            {"ci": {"core": 123.0, "p0": 456}},
+        ):
+            with self.subTest(changes=changes):
+                self.manifest.write_text(json.dumps(self.provenance | changes))
+                self.assertEqual(self.publish(succeeds=False)["calls"], [])
+        self.manifest.write_text(json.dumps(self.provenance))
+        self.assertTrue(self.publish()["release"]["immutable"])
+
 
 if __name__ == "mock":
     mock_github(sys.argv[1:])
