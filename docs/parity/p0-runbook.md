@@ -34,6 +34,10 @@ Dùng thư mục scratch mới mỗi lần. Có thể đổi `NODE_PORT`, `GO_PO
 
 Xác nhận tag và full SHA trên repo chính thức. Đổi `NODE_TAG` và `NODE_SHA` trong một nhánh riêng, rồi xác minh runtime/npm mới. Nếu tag đã có lockfile ở một thư mục, giữ lock của tag đó. Nếu thiếu, tạo lock bằng `npm install --package-lock-only` trên checkout đúng tag và đúng npm, kiểm tra nguồn tải/integrity, rồi lưu lock thay thế ở đường dẫn tương ứng trong harness. Tạo checkout và scratch mới, chạy lại toàn bộ suite, kiểm tra schema lấy trực tiếp từ source và giải thích từng thay đổi hợp đồng theo source tag. Giữ evidence tag trước và cập nhật ledger với cặp SHA và harness tree mới. Thực hiện policy/canary theo [runbook rollout](rollout-runbook.md).
 
+## Node v0.6.1
+
+Dùng `PARITY_NODE_VERSIONS=versions-v0.6.1.env` cho prepare và cả lượt P0. Dùng checkout sạch của tag và riêng một thư mục scratch cho mỗi cặp SHA. Root lock được ghim riêng, test lock dùng chung. [Hồ sơ v0.6.1](releases/v0.6.1.md)
+
 ## Node v0.5.131
 
 Để kiểm tra cặp release, chạy `export PARITY_NODE_VERSIONS=versions-v0.5.131.env` và `source "docs/parity/harness/$PARITY_NODE_VERSIONS"` thay cho dòng source pin mặc định trong lệnh trên. Biến này cần có khi chuẩn bị checkout và khi chạy suite. Kho lock giữ riêng root lock v0.5.131 và dùng chung test lock. Bỏ biến khi chạy lại v0.5.128 bằng cùng harness. [Kết quả và SHA](releases/v0.5.131.md)

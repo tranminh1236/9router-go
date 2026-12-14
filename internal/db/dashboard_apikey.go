@@ -4,6 +4,8 @@ import (
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/models"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -46,6 +48,9 @@ type CreateApiKeyParams struct {
 	KeyDisplay   string
 	TokenQuota   int
 	ContextLimit int
+	ExpiresAt    *string
+	Note         *string
+	UsageLimit   *models.APIKeyUsageLimit
 }
 
 // CreateApiKeyWithLimits inserts a new client API key and writes its initial
@@ -107,6 +112,13 @@ func (r *Repo) CreateApiKeyWithLimits(ctx context.Context, p CreateApiKeyParams)
 		}
 	}
 
+	if p.ExpiresAt != nil || p.Note != nil || p.UsageLimit != nil {
+		patch := NodeKeyPatch{ExpiresAt: p.ExpiresAt, Note: p.Note, SetUsageLimit: p.UsageLimit != nil, UsageLimit: p.UsageLimit}
+		if err := writeNodeKeyPatch(ctx, tx, p.ID, patch); err != nil {
+			return err
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit create api key %s: %w", p.ID, err)
 	}
@@ -127,11 +139,30 @@ func (r *Repo) CreateApiKey(id, key, name, machineID string) error {
 func (r *Repo) DeleteApiKey(id string) error {
 	// Land any pending request count before the row disappears.
 	r.FlushApiKeyUsage(id)
-	_, err := r.db.ExecContext(context.Background(), `DELETE FROM apiKeys WHERE id = ?`, id)
+	ctx := context.Background()
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
+		return fmt.Errorf("begin api key deletion: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after commit
+
+	if err := r.lockPortableKeyLifecycle(ctx, tx); err != nil {
+		return err
+	}
+	key, err := readPortableKey(ctx, tx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read deleted api key %s: %w", id, err)
+	}
+	if err := key.retire(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM apiKeys WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("delete api key %s: %w", id, err)
 	}
-	return nil
+	return tx.Commit()
 }
 
 // SetApiKeyStatus updates the isActive status of a client API key.

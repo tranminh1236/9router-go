@@ -5,6 +5,7 @@
 | [Tính năng](features.md) | Hợp đồng routing, quyền truy cập, streaming và dữ liệu |
 | [Lỗi và backlog](bugs.md) | Bốn assertion đã sửa và các khác biệt đo được |
 | [Ma trận ca kiểm tra](cases.md) | Fixture, phạm vi từng ca và checklist smoke |
+| [Node v0.6.1](releases/v0.6.1.md) | Port backend, kết quả kiểm chứng và kế hoạch UI item 16 |
 | [Runbook P0](p0-runbook.md) | Build hai phiên bản, chạy loopback, backup, restore và rollback |
 | [Delivery ledger](delivery-ledger.md) | Tích hợp, SHA đã đo, kết quả CI mô phỏng và các gate còn mở |
 | [Kết quả trước HOLD](p0-candidate.md) | Bằng chứng tại ứng viên 1ee6873e |

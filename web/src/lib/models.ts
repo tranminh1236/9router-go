@@ -3987,6 +3987,11 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "minimax-cn": [
     {
+      "id": "MiniMax-M4",
+      "name": "MiniMax M4",
+      "targetFormat": "claude"
+    },
+    {
       "id": "MiniMax-M3",
       "name": "MiniMax M3",
       "targetFormat": "claude"
@@ -4045,6 +4050,15 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     }
   ],
   "minimax": [
+    {
+      "id": "MiniMax-M3.1-Flash",
+      "name": "MiniMax M3.1 Flash"
+    },
+    {
+      "id": "MiniMax-M4",
+      "name": "MiniMax M4",
+      "targetFormat": "claude"
+    },
     {
       "id": "MiniMax-M3",
       "name": "MiniMax M3",
@@ -5475,6 +5489,16 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     }
   ],
   "openrouter": [
+    {
+      "id": "elevenlabs/eleven-v4-turbo",
+      "name": "Eleven v4 Turbo",
+      "kind": "tts"
+    },
+    {
+      "id": "fish-audio/drama-3",
+      "name": "Fish Audio Drama 3",
+      "kind": "tts"
+    },
     {
       "id": "openai/text-embedding-3-large",
       "name": "OpenAI Text Embedding 3 Large",
@@ -7760,6 +7784,16 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     }
   ],
   "openrouter-tts-models": [
+    {
+      "id": "elevenlabs/eleven-v4-turbo",
+      "name": "Eleven v4 Turbo",
+      "type": "tts"
+    },
+    {
+      "id": "fish-audio/drama-3",
+      "name": "Fish Audio Drama 3",
+      "type": "tts"
+    },
     {
       "id": "openai/gpt-4o-mini-tts",
       "name": "GPT-4o Mini TTS",

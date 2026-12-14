@@ -390,7 +390,7 @@ func (h *MediaHandler) recordSystemoneUsage(r *http.Request, response []byte, mo
 	tokens := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}`, input, output, total)
 	const endpoint = "/v1/systemone"
 	if err := h.Repo.InsertUsageHistory(model.Provider, model.Model, connectionID, handlerutil.MaskAPIKey(upstreamKey),
-		endpoint, input, output, 0, "success", total, string(meta), tokens, maskedClientKey); err != nil {
+		endpoint, input, output, 0, "success", total, string(meta), tokens, maskedClientKey, clientKeyID); err != nil {
 		log.Warn("media", "systemone usage insert failed", "error", err)
 	} else {
 		h.ChatH.AccumulateReportedUsage(model.Provider, model.Model, endpoint, connectionID, clientKey, input, output)

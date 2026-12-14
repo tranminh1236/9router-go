@@ -211,6 +211,32 @@ func StripCodexUnsupportedPatterns(schema map[string]any) map[string]any {
 	return schema
 }
 
+// Only an unescaped group opener outside a character class starts a lookaround.
+func hasCodexLookaround(pattern string) bool {
+	inClass := false
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '\\':
+			i++
+		case '[':
+			inClass = true
+		case ']':
+			inClass = false
+		case '(':
+			if inClass {
+				continue
+			}
+			if suffix, ok := strings.CutPrefix(pattern[i:], "(?"); ok {
+				suffix = strings.TrimPrefix(suffix, "<")
+				if len(suffix) > 0 && (suffix[0] == '=' || suffix[0] == '!') {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func stripCodexNode(node any, stripUniqueItems bool) any {
 	schema, ok := node.(map[string]any)
 	if !ok {
@@ -220,7 +246,7 @@ func stripCodexNode(node any, stripUniqueItems bool) any {
 	for key, value := range schema {
 		switch key {
 		case "pattern":
-			if pattern, ok := value.(string); ok && HasUnicodePropertyEscape(pattern) {
+			if pattern, ok := value.(string); ok && (HasUnicodePropertyEscape(pattern) || (stripUniqueItems && hasCodexLookaround(pattern))) {
 				continue
 			}
 		case "uniqueItems":

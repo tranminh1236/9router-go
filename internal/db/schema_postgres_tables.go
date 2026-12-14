@@ -148,6 +148,7 @@ var postgresTables = []pgTableDef{
 			{"tokens", "TEXT"},
 			{"meta", "TEXT"},
 			{"clientKey", "TEXT DEFAULT ''"},
+			{"clientKeyId", "TEXT DEFAULT ''"},
 		},
 		indexes: []string{
 			"CREATE INDEX IF NOT EXISTS idx_uh_ts ON usageHistory(timestamp DESC)",
@@ -161,6 +162,7 @@ var postgresTables = []pgTableDef{
 			// this ledger is never pruned (see usage_retention.go: it is the
 			// billing record). Without this index that sum is a full scan.
 			"CREATE INDEX IF NOT EXISTS idx_uh_apikey ON usageHistory(apiKey)",
+			"CREATE INDEX IF NOT EXISTS idx_uh_clientkeyid ON usageHistory(clientKeyId)",
 		},
 	},
 	{
@@ -382,6 +384,17 @@ var postgresTables = []pgTableDef{
 			"CREATE INDEX IF NOT EXISTS idx_audit_log_ts ON audit_log(created_at DESC)",
 			"CREATE INDEX IF NOT EXISTS idx_audit_log_tenant ON audit_log(tenant_id)",
 		},
+	},
+	{
+		name: "portableKeySpendCarryover",
+		columns: []pgColumn{
+			{"clientKeyDigest", "TEXT NOT NULL"},
+			{"apiKeyDigest", "TEXT NOT NULL"},
+			{"tokens", "BIGINT NOT NULL"},
+			{"usdNanos", "BIGINT NOT NULL"},
+		},
+		primaryKey: "PRIMARY KEY (clientKeyDigest, apiKeyDigest)",
+		indexes:    []string{"CREATE INDEX IF NOT EXISTS idx_portable_key_spend_apikey ON portableKeySpendCarryover(apiKeyDigest)"},
 	},
 	{
 		name: "usageLedgerCarryover",

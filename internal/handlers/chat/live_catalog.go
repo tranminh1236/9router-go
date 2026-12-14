@@ -2,6 +2,8 @@ package chat
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -96,13 +98,16 @@ type LiveModel struct {
 type liveCatalogEntry struct {
 	expiresAt time.Time
 	models    []LiveModel
+	miniMax   miniMaxSources
 }
 
 var liveCatalogStore = struct {
-	mu         sync.RWMutex
-	entries    map[string]liveCatalogEntry
-	refreshing map[string]bool
-}{entries: make(map[string]liveCatalogEntry), refreshing: make(map[string]bool)}
+	mu                sync.RWMutex
+	entries           map[string]liveCatalogEntry
+	refreshing        map[string]bool
+	miniMaxGeneration uint64
+	miniMaxVersions   map[string]uint64
+}{entries: make(map[string]liveCatalogEntry), refreshing: make(map[string]bool), miniMaxVersions: make(map[string]uint64)}
 
 // liveCatalogFlight collapses concurrent discoveries for the same credential
 // into one upstream call. Without it, N clients hitting /v1/models while the
@@ -207,6 +212,8 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 		fetch = func(ctx context.Context, _ string) []LiveModel {
 			return h.fetchOpenCodeLiveCatalog(ctx, conn, connData)
 		}
+	case providerID == "minimax":
+		return h.resolveMiniMaxCatalog(ctx, liveCatalogKey(providerID, conn, connData), connData)
 	case providerID == "anthropic":
 		fetch = func(ctx context.Context, token string) []LiveModel {
 			return h.fetchAnthropicLiveCatalog(ctx, conn, connData, token)
@@ -298,6 +305,9 @@ func (h *ChatHandler) resolveLiveCatalog(ctx context.Context, conn *models.Provi
 
 func liveCatalogKey(providerID string, conn *models.ProviderConnection, connData *shared.ConnectionData) string {
 	seed := providerID
+	if providerID == "minimax" {
+		return fmt.Sprintf("minimax|%s|%x", conn.ID, sha256.Sum256([]byte(connData.APIKey+"\x00"+miniMaxBaseURL(connData))))
+	}
 	if psd := connData.ProviderSpecificData; psd != nil {
 		if s, _ := psd["profileArn"].(string); s != "" {
 			seed += "|" + s
@@ -462,6 +472,10 @@ func laneFormat(name string) (string, bool) {
 func InvalidateLiveCatalog(providerID string) {
 	liveCatalogStore.mu.Lock()
 	defer liveCatalogStore.mu.Unlock()
+	if providerID == "" || providerID == "minimax" {
+		liveCatalogStore.miniMaxGeneration++
+		clear(liveCatalogStore.miniMaxVersions)
+	}
 	if providerID == "" {
 		liveCatalogStore.entries = make(map[string]liveCatalogEntry)
 		liveCatalogStore.refreshing = make(map[string]bool)
@@ -471,6 +485,10 @@ func InvalidateLiveCatalog(providerID string) {
 	for k := range liveCatalogStore.entries {
 		if k == providerID || strings.HasPrefix(k, prefix) {
 			delete(liveCatalogStore.entries, k)
+		}
+	}
+	for k := range liveCatalogStore.refreshing {
+		if k == providerID || strings.HasPrefix(k, prefix) {
 			delete(liveCatalogStore.refreshing, k)
 		}
 	}

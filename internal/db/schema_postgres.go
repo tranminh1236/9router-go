@@ -38,6 +38,10 @@ var postgresAdditiveColumns = []pgAdditiveColumn{
 	{"apiKeys", "keyDisplay", "TEXT DEFAULT ''"},
 	// F-14 Time-limit keys + resale metadata
 	{"apiKeys", "expiresAt", "TEXT DEFAULT ''"},
+	{"apiKeys", "note", "TEXT"},
+	{"apiKeys", "limitType", "TEXT"},
+	{"apiKeys", "limitValue", "DOUBLE PRECISION"},
+	{"apiKeys", "limitReset", "TEXT"},
 	{"apiKeys", "lastUsedAt", "TEXT DEFAULT ''"},
 	{"apiKeys", "usedCount", "INTEGER DEFAULT 0"},
 	{"apiKeys", "metadata", "TEXT DEFAULT ''"},
@@ -48,6 +52,7 @@ var postgresAdditiveColumns = []pgAdditiveColumn{
 	{"apiKeys", "contextLimit", "INTEGER DEFAULT 0"},
 	{"apiKeys", "quotaResetId", "INTEGER DEFAULT 0"},
 	{"usageHistory", "clientKey", "TEXT DEFAULT ''"},
+	{"usageHistory", "clientKeyId", "TEXT DEFAULT ''"},
 	{"apiKeys", "planId", "TEXT DEFAULT ''"},
 	{"apiKeys", "limitMicros", "INTEGER DEFAULT 0"},
 	{"apiKeys", "limitTokens", "INTEGER DEFAULT 0"},

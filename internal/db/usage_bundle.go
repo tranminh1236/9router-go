@@ -28,6 +28,7 @@ type UsageBundleWrite struct {
 	Meta           string
 	TokensJSON     string
 	ClientKey      string
+	ClientKeyID    string
 	DetailID       string
 	// DetailData is the marshaled row as bytes, not a string: the caller's
 	// json.Marshal returns a buffer nobody else touches, and converting it to a
@@ -58,9 +59,9 @@ func (r *Repo) WriteUsageBundle(b UsageBundleWrite) error {
 
 	timestamp := time.Now().UTC().Format(time.RFC3339)
 	if _, err := tx.Exec(
-		`INSERT INTO usageHistory (timestamp, provider, model, connectionId, apiKey, clientKey, endpoint, promptTokens, completionTokens, cost, status, tokens, meta)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		timestamp, b.Provider, b.Model, b.ConnectionID, b.APIKey, b.ClientKey, b.Endpoint,
+		`INSERT INTO usageHistory (timestamp, provider, model, connectionId, apiKey, clientKey, clientKeyId, endpoint, promptTokens, completionTokens, cost, status, tokens, meta)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		timestamp, b.Provider, b.Model, b.ConnectionID, b.APIKey, b.ClientKey, b.ClientKeyID, b.Endpoint,
 		b.PromptTokens, b.CompletionTkns, b.Cost, b.Status, b.TokensJSON, b.Meta,
 	); err != nil {
 		return fmt.Errorf("insert usage history: %w", err)

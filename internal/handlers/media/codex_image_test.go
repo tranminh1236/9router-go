@@ -80,6 +80,7 @@ const codexUsageHistorySchema = `CREATE TABLE usageHistory (
 	connectionId TEXT,
 	apiKey TEXT,
 	clientKey TEXT,
+	clientKeyId TEXT,
 	endpoint TEXT,
 	promptTokens INTEGER DEFAULT 0,
 	completionTokens INTEGER DEFAULT 0,

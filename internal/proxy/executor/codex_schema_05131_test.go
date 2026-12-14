@@ -11,7 +11,7 @@ import (
 )
 
 func TestForwardCodex_Release05131ToolSchema(t *testing.T) {
-	const schema = `{"type":"object","properties":{"uniqueItems":{"type":"array","uniqueItems":true,"items":{"type":"string","pattern":"^ok"}}},"$defs":{"uniqueItems":{"type":"array","uniqueItems":false}},"definitions":{"uniqueItems":{"type":"array","uniqueItems":true}},"default":{"uniqueItems":true,"pattern":"\\p{L}"},"enum":[{"uniqueItems":true}]}`
+	const schema = `{"type":"object","properties":{"uniqueItems":{"type":"array","uniqueItems":true,"items":{"type":"string","pattern":"^ok"}}},"$defs":{"uniqueItems":{"type":"array","uniqueItems":false}},"definitions":{"uniqueItems":{"type":"array","uniqueItems":true},"ahead":{"pattern":"x(?=y)"},"behind":{"pattern":"(?<!a)b"},"escaped":{"pattern":"\\(?=x"},"class":{"pattern":"[(?=]"} },"default":{"uniqueItems":true,"pattern":"\\p{L}"},"enum":[{"uniqueItems":true}]}`
 	for _, tc := range []struct {
 		name, provider, body string
 		strip                bool
@@ -47,12 +47,21 @@ func TestForwardCodex_Release05131ToolSchema(t *testing.T) {
 						t.Errorf("%s: uniqueItems constraint present = %v, map entry present = %v", key, present, ok)
 					}
 				}
+				definitions := params["definitions"].(map[string]any)
+				for _, name := range []string{"ahead", "behind", "escaped", "class"} {
+					_, present := definitions[name].(map[string]any)["pattern"]
+					want := !tc.strip || name == "escaped" || name == "class"
+					if present != want {
+						t.Errorf("%s pattern present = %v, want %v", name, present, want)
+					}
+				}
 				literal, _ := params["default"].(map[string]any)
 				enum, _ := json.Marshal(params["enum"])
 				if literal["uniqueItems"] != true || literal["pattern"] != `\p{L}` || !strings.Contains(string(enum), `"uniqueItems":true`) {
 					t.Errorf("literal data changed: %v %s", literal, enum)
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte("data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n"))
 			}))
 			defer server.Close()
 			err := ForwardCodex(httptest.NewRecorder(), &Request{Ctx: t.Context(), Provider: tc.provider,

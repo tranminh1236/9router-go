@@ -3,7 +3,9 @@ package executor
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -354,8 +356,42 @@ func passthroughResponses(w http.ResponseWriter, req *Request, upstream io.Reade
 		})
 	}
 	body, err := io.ReadAll(io.LimitReader(upstream, constants.MaxUpstreamBodyBytes))
+	if errors.Is(err, proxy.ErrStreamStall) {
+		return proxy.UpstreamFailure(http.StatusGatewayTimeout, responsesJSONIdleMessage)
+	}
 	if err != nil {
 		return fmt.Errorf("read responses body: %w", err)
+	}
+	if proxy.LooksLikeSSE(body) {
+		var terminal jsontext.Value
+		var failure error
+		err := proxy.ScanStreamEvents(bytes.NewReader(body), func(event proxy.SSEEvent) bool {
+			var frame struct {
+				Type     string         `json:"type"`
+				Response jsontext.Value `json:"response"`
+			}
+			if json.Unmarshal(event.Data, &frame) != nil {
+				return true
+			}
+			switch frame.Type {
+			case "response.completed", "response.incomplete":
+				terminal = frame.Response
+				return false
+			case "error", "response.failed":
+				state := &CodexStreamState{}
+				ProcessCodexEvent(string(event.Data), state, "", 0)
+				failure = codexUpstreamError(state.UpstreamErr)
+				return false
+			}
+			return true
+		})
+		if failure != nil {
+			return failure
+		}
+		if err != nil || terminal.Kind() != jsontext.KindBeginObject {
+			return proxy.UpstreamFailure(http.StatusBadGateway, proxy.NoCompletionInStream)
+		}
+		body = terminal
 	}
 	if armed, canFallback := proxy.ZeroContentProbe(req.Ctx); armed && proxy.IsZeroContentResponse(body) {
 		if canFallback {

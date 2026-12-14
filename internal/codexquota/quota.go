@@ -18,6 +18,7 @@ import (
 type Window struct {
 	UsedPercent float64
 	ResetAt     *time.Time
+	Measured    bool
 }
 
 // Remaining is the percentage of the window still available.
@@ -39,6 +40,8 @@ type Usage struct {
 	LimitReached       *bool
 	ReviewLimitReached bool
 	SparkLimitReached  bool
+	ReviewLimitKnown   bool
+	SparkLimitKnown    bool
 	Session            *Window
 	Weekly             *Window
 	ReviewSession      *Window
@@ -82,9 +85,11 @@ func ParseUsage(body []byte) (*Usage, error) {
 		usage.LimitReached = b.LimitReached
 	}
 	if b := review.body(); b != nil {
+		usage.ReviewLimitKnown = b.LimitReached != nil
 		usage.ReviewLimitReached = b.LimitReached != nil && *b.LimitReached
 	}
 	if b := spark.body(); b != nil {
+		usage.SparkLimitKnown = b.LimitReached != nil
 		usage.SparkLimitReached = b.LimitReached != nil && *b.LimitReached
 	}
 	if wire.ResetCredits != nil {
@@ -108,7 +113,10 @@ func toWindow(w *wireWindow) *Window {
 	if math.IsNaN(used) || math.IsInf(used, 0) {
 		used = 0
 	}
-	out := &Window{UsedPercent: math.Max(0, math.Min(100, used))}
+	out := &Window{
+		UsedPercent: math.Max(0, math.Min(100, used)),
+		Measured:    (w.UsedPercent != nil || w.PercentUsed != nil) && used >= 0 && used <= 100,
+	}
 	for _, v := range []any{w.ResetAt, w.ResetsAt, w.ResetAtAlt} {
 		if t := parseResetTime(v); t != nil {
 			out.ResetAt = t

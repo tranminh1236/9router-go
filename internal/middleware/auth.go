@@ -62,7 +62,11 @@ func RequireApiKey(repo *db.Repo) func(http.Handler) http.Handler {
 
 			// F-14: Check key expiry
 			if isApiKeyExpired(apiKeyObj, time.Now()) {
-				handlerutil.WriteJSONError(w, http.StatusUnauthorized, "API key expired.")
+				writeKeyLimitRefusal(w, http.StatusUnauthorized, "authentication_error", "key_expired", "API key expired.")
+				return
+			}
+
+			if nodeKeyQuotaExceeded(w, r, repo, apiKeyObj, apiKeyString, time.Now()) {
 				return
 			}
 
@@ -121,7 +125,7 @@ func isApiKeyExpired(apiKey *models.APIKey, now time.Time) bool {
 		return false
 	}
 	expires, err := time.Parse(time.RFC3339, *apiKey.ExpiresAt)
-	return err == nil && now.After(expires)
+	return err == nil && !now.Before(expires)
 }
 
 // GetAuthenticatedApiKey retrieves the authenticated APIKey object from the request context.

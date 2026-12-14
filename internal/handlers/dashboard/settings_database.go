@@ -15,6 +15,7 @@ import (
 
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/keikey"
 )
 
 // HandleExportDatabase handles GET /api/settings/database (backup download).
@@ -215,9 +216,13 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 
 	keyColumns := `id, key, name, machineId, isActive, createdAt,
 		rateLimitRPM, rateLimitTPM, rateLimitConcurrency, tokenQuota, queueTimeoutMs,
-		limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff`
+		limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff, note, limitType, limitValue, limitReset, expiresAt`
 	if h.Repo.Engine() != db.EnginePostgres {
 		keyColumns += ", accessRestricted, accessAllow"
+	} else {
+		// PostgreSQL folds unquoted labels. Keep the portable backup keys
+		// identical to SQLite and to the Node export.
+		keyColumns += `, limitType AS "limitType", limitValue AS "limitValue", limitReset AS "limitReset", expiresAt AS "expiresAt"`
 	}
 	if out.APIKeys, err = selectRows(tx, "SELECT "+keyColumns+" FROM apiKeys"); err != nil {
 		return nil, err
@@ -320,6 +325,18 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	keys, _ := payload["apiKeys"].([]any)
+	replacements := make(map[string]string, len(keys))
+	for _, item := range keys {
+		key, _ := item.(map[string]any)
+		if id, _ := key["id"].(string); id != "" {
+			replacements[id], _ = key["key"].(string)
+		}
+	}
+	previousKeyIDs, err := h.Repo.PrepareApiKeyReplacement(ctx, tx, replacements)
+	if err != nil {
+		return nil, err
+	}
 	// Secrets are stripped from the backup, so a restore must not let their
 	// absence delete the live credentials: wiping the settings row without
 	// them would silently reset the dashboard to the default password and
@@ -448,7 +465,6 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		}
 	}
 
-	keys, _ := payload["apiKeys"].([]any)
 	for _, item := range keys {
 		k, ok := item.(map[string]any)
 		if !ok {
@@ -461,15 +477,17 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO apiKeys(id, key, name, machineId, isActive, createdAt,
 			        rateLimitRPM, rateLimitTPM, rateLimitConcurrency, tokenQuota, queueTimeoutMs,
-			        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff)
-			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff, note, limitType, limitValue, limitReset, expiresAt)
+			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(id) DO UPDATE SET
 			 key=excluded.key, name=excluded.name, machineId=excluded.machineId, isActive=excluded.isActive,
 			 createdAt=excluded.createdAt, rateLimitRPM=excluded.rateLimitRPM, rateLimitTPM=excluded.rateLimitTPM,
 			 rateLimitConcurrency=excluded.rateLimitConcurrency, tokenQuota=excluded.tokenQuota,
 			 queueTimeoutMs=excluded.queueTimeoutMs, limitMicros=excluded.limitMicros,
 			 limitTokens=excluded.limitTokens, budgetPeriod=excluded.budgetPeriod,
-			 alertPct=excluded.alertPct, hardCutoff=excluded.hardCutoff`,
+			 alertPct=excluded.alertPct, hardCutoff=excluded.hardCutoff, note=excluded.note,
+			 limitType=excluded.limitType, limitValue=excluded.limitValue, limitReset=excluded.limitReset,
+			 expiresAt=excluded.expiresAt`,
 			k["id"], k["key"], stringDefault(k["name"], nil), stringDefault(k["machineId"], nil),
 			boolValue(k["isActive"]), stringDefault(k["createdAt"], nowISO()),
 			// A restored key must come back with the limits it had: a backup
@@ -485,7 +503,7 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 			// dashboard still shows as set.
 			intDefault(k["limitMicros"], 0), intDefault(k["limitTokens"], 0),
 			stringDefault(k["budgetPeriod"], ""), intDefault(k["alertPct"], 0),
-			boolToInt(k["hardCutoff"]),
+			boolToInt(k["hardCutoff"]), k["note"], k["limitType"], k["limitValue"], k["limitReset"], k["expiresAt"],
 		); err != nil {
 			return nil, err
 		}
@@ -568,6 +586,9 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
+	}
+	for _, id := range previousKeyIDs {
+		keikey.DefaultAuthCache().InvalidateByID(id)
 	}
 	h.Repo.InvalidateCustomModelExtraBody()
 	return report, nil

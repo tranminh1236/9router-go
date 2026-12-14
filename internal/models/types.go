@@ -179,6 +179,13 @@ type ProxyPool struct {
 	UpdatedAt  string  `json:"updatedAt"`
 }
 
+// APIKeyUsageLimit describes the portable, hard Node limit for one axis.
+type APIKeyUsageLimit struct {
+	Type  string  `json:"type"`
+	Value float64 `json:"value"`
+	Reset string  `json:"reset"`
+}
+
 // APIKey represents a client-facing authorization key.
 type APIKey struct {
 	ID        string  `json:"id"`
@@ -209,9 +216,11 @@ type APIKey struct {
 	// request, where TokenQuota bounds what the key may spend over its life.
 	ContextLimit *int `json:"contextLimit,omitempty"`
 	// F-6 Argon2id hashing
-	KeyHash    *string `json:"keyHash,omitempty"`
-	LookupHash *string `json:"lookupHash,omitempty"`
-	KeyDisplay *string `json:"keyDisplay,omitempty"`
+	KeyHash    *string           `json:"keyHash,omitempty"`
+	LookupHash *string           `json:"lookupHash,omitempty"`
+	KeyDisplay *string           `json:"keyDisplay,omitempty"`
+	Note       *string           `json:"note,omitempty"`
+	UsageLimit *APIKeyUsageLimit `json:"limit,omitempty"`
 	// F-14 Time-limit + resale metadata
 	ExpiresAt  *string `json:"expiresAt,omitempty"`
 	LastUsedAt *string `json:"lastUsedAt,omitempty"`

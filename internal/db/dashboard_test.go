@@ -260,6 +260,10 @@ func TestApiKeysCRUD(t *testing.T) {
 		t.Errorf("expected isActive=0, got %d (err: %v)", isActive, err)
 	}
 
+	if err := EnsureCoreSchema(repo.db); err != nil {
+		t.Fatal(err)
+	}
+
 	// Test DeleteApiKey
 	err = repo.DeleteApiKey("key-1")
 	if err != nil {

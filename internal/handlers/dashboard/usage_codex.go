@@ -98,6 +98,11 @@ func fetchCodexUsageFor(ctx context.Context, accessToken, accountID string) usag
 		plan:   usage.Plan,
 		quotas: quotas,
 		extra:  resetCreditsExtra,
+		codexRecovered: codexRecovery{
+			main:   usage.LimitReached != nil && !*usage.LimitReached && availableCodexWindows(usage.Session, usage.Weekly),
+			review: usage.ReviewLimitKnown && !usage.ReviewLimitReached && availableCodexWindows(usage.ReviewSession, usage.ReviewWeekly),
+			spark:  usage.SparkLimitKnown && !usage.SparkLimitReached && availableCodexWindows(usage.SparkSession, usage.SparkWeekly),
+		},
 	}
 }
 

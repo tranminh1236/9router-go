@@ -19,10 +19,11 @@ const usageHTTPTimeout = 15 * time.Second
 
 // usageResult is a normalized provider usage response.
 type usageResult struct {
-	plan    string
-	quotas  map[string]any
-	message string
-	extra   map[string]any
+	codexRecovered codexRecovery
+	plan           string
+	quotas         map[string]any
+	message        string
+	extra          map[string]any
 	// bare mirrors upstream handlers (e.g. qoder) that return {message}
 	// with NO quotas key on error. Most handlers include quotas:{}.
 	bare bool

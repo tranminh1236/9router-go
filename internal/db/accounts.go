@@ -25,8 +25,9 @@ func modelLockDataKey(model string) string {
 // Also stores backoffLevel. Matches Next.js markAccountUnavailable.
 // The stored data is readable by the shared Next.js dashboard.
 func (r *Repo) LockConnectionModel(ctx context.Context, connID, model string, durationSec int, backoffLevel int) error {
-	lockedUntil := time.Now().UTC().Add(time.Duration(durationSec) * time.Second).Format(time.RFC3339)
-	now := time.Now().UTC().Format(time.RFC3339)
+	stamp := time.Now().UTC()
+	lockedUntil := stamp.Add(time.Duration(durationSec) * time.Second).Format(time.RFC3339Nano)
+	now := stamp.Format(time.RFC3339Nano)
 	_, err := r.db.ExecContext(ctx,
 		`UPDATE providerConnections SET data = json_set(data, ?, ?, '$.backoffLevel', ?), updatedAt = ? WHERE id = ?`,
 		modelLockDataKey(model), lockedUntil, backoffLevel, now, connID,
@@ -104,12 +105,15 @@ func (r *Repo) RecordConnectionScopedError(ctx context.Context, connID, model, s
 // rateLimitedUntil to render "reset at", but nothing in the Go port ever
 // wrote it, so that field was always empty and the selector had no
 // account-scoped signal to skip on.
-func (r *Repo) LockConnectionRateLimit(ctx context.Context, connID string, until time.Time, backoffLevel, status int, errText string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
+func (r *Repo) LockConnectionRateLimit(ctx context.Context, connID string, until time.Time, backoffLevel, status int, errText string, models ...string) error {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
 	lastError := map[string]any{
 		"status":    status,
 		"message":   errText,
 		"timestamp": now,
+	}
+	if len(models) != 0 && models[0] != "" {
+		lastError["model"] = models[0]
 	}
 	payload, err := json.Marshal(lastError)
 	if err != nil {

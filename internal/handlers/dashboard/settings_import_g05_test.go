@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"9router/proxy/internal/auth"
+	"9router/proxy/internal/db"
 )
 
 // A Node backup carries a key's restriction as access{restricted,allow}. The
@@ -104,6 +105,9 @@ func TestG05ImportDryRunWritesNothing(t *testing.T) {
 	authTestEnv(t)
 	repo, cleanup := setupSettingsTestDB(t)
 	defer cleanup()
+	if err := db.EnsureCoreSchema(repo.RawDB()); err != nil {
+		t.Fatalf("EnsureCoreSchema: %v", err)
+	}
 	router := setupTestRouter(repo)
 	if _, err := repo.RawDB().Exec(`INSERT INTO apiKeys (id, key, name, machineId, isActive, createdAt)
 		VALUES ('live-1','sk-live','live','m1',1,'2026-01-01T00:00:00Z')`); err != nil {

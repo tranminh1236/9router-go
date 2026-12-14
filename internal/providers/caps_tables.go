@@ -258,7 +258,16 @@ var qoderCapabilities = map[string]Capabilities{
 	"cmodel": {Vision: true, Reasoning: true, ContextWindow: 180000, MaxOutput: 65536},
 }
 
+var miniMaxAPIM4 = Capabilities{Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "claude-adaptive", ThinkingCanDisable: new(false), ContextWindow: 1000000, MaxOutput: 262144}
+
 var providerCapabilities = map[string]map[string]Capabilities{
+	"minimax": {
+		"MiniMax-M4":         miniMaxAPIM4,
+		"MiniMax-M3.1-Flash": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "minimax", ContextWindow: 1000000, MaxOutput: 131072},
+	},
+	"minimax-cn": {
+		"MiniMax-M4": miniMaxAPIM4,
+	},
 	"qoder": qoderCapabilities,
 	// Qoder CN serves the identical model catalog from the CN gateway, so it
 	// shares the intl Qoder capability table verbatim.
