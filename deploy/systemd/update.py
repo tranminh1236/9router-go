@@ -270,10 +270,27 @@ def archive(transaction):
     print(f"Backup retained at {destination}", flush=True)
 
 
+def verify_rollback_files(transaction, journal):
+    previous = transaction / "previous-binary"
+    regular_file(previous, 0)
+    require(digest(previous) == journal["old"]["digest"], "Rollback binary backup checksum mismatch")
+    if journal["snapshot_ready"]:
+        snapshot = transaction / "previous.sqlite"
+        regular_file(snapshot, 0)
+        require(digest(snapshot) == journal.get("snapshot_sha256"), "Rollback SQLite snapshot checksum missing or mismatched")
+        # Validate the exact standalone file that would be restored, without
+        # opening or creating WAL/SHM files next to the snapshot.
+        with contextlib.closing(sqlite3.connect(snapshot.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+            connection.execute("PRAGMA trusted_schema=OFF")
+            require(connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)],
+                    "Rollback SQLite snapshot integrity_check failed")
+
+
 def rollback(transaction, journal, binary, db):
     # After an interrupted rollback, snapshot_ready is cleared before the old
     # service starts, so another recovery preserves its later SQLite writes.
     old = journal["old"]
+    verify_rollback_files(transaction, journal)
     systemctl("stop")
     if journal["snapshot_ready"]:
         keep = journal["keep"]
@@ -298,6 +315,19 @@ def rollback(transaction, journal, binary, db):
     archive(transaction)
 
 
+@contextlib.contextmanager
+def update_lock(dry_run):
+    # Lock the state directory inode so dry-run and apply synchronize without
+    # creating a lock file or opening the directory for writing.
+    fd = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        mode = fcntl.LOCK_SH if dry_run else fcntl.LOCK_EX
+        fcntl.flock(fd, mode | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
 def apply(cfg, dry_run=False, retry_failed=False):
     private_directory(STATE, 0)
     binary = INSTALL / "9router-go"
@@ -307,8 +337,7 @@ def apply(cfg, dry_run=False, retry_failed=False):
     private_directory(DATA, data_owner)
     installed = STATE / "installed.json"
     transaction = STATE / "transaction"
-    with (STATE / "update.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with update_lock(dry_run):
         active = read_json(installed) if installed.exists() else {
             "tag": None, "sha": None, "version": cfg["bootstrap_version"], "digest": cfg["bootstrap_sha256"],
         }
@@ -339,7 +368,7 @@ def apply(cfg, dry_run=False, retry_failed=False):
                 "Approved release previously failed health checks; review before retrying")
 
         fetch = fetch_fixture if cfg["fixture_provenance_sha256"] is not None else fetch_github
-        with tempfile.TemporaryDirectory(prefix="download-", dir=STATE) as folder:
+        with tempfile.TemporaryDirectory(prefix="9router-go-download-", dir=None if dry_run else STATE) as folder:
             asset, candidate, keep = verify_release(cfg, Path(folder), fetch)
             wait_healthy(cfg["port"], binary, active)
             if dry_run:
@@ -359,8 +388,10 @@ def apply(cfg, dry_run=False, retry_failed=False):
             try:
                 systemctl("stop")
                 info = regular_file(db, data_owner)
-                backup_sqlite(db, transaction / "previous.sqlite")
+                snapshot = transaction / "previous.sqlite"
+                backup_sqlite(db, snapshot)
                 journal["db_owner"] = [info.st_uid, info.st_gid]
+                journal["snapshot_sha256"] = digest(snapshot)
                 journal["snapshot_ready"] = True
                 write_json(transaction / "journal.json", journal)
                 atomic_copy(asset, binary, 0o755)

@@ -114,4 +114,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GO_RELEASE_SHA: ${{ needs.gate.outputs.sha }}
+          CORE_RUN_ID: ${{ needs.gate.outputs.core }}
+          P0_RUN_ID: ${{ needs.gate.outputs.p0 }}
         run: scripts/go-release/publish.sh "$RUNNER_TEMP/go-release"

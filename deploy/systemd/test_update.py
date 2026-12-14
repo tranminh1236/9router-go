@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Loopback and SQLite rehearsal in a disposable Linux container."""
 
+import contextlib
 import fcntl
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -137,8 +138,15 @@ class Rehearsal(unittest.TestCase):
             return [row[0] for row in conn.execute("SELECT val FROM logs ORDER BY rowid")]
 
     def test_dry_run_success_and_rerun(self):
+        entries = set(self.state.iterdir())
+        binary, db = self.binary.read_bytes(), self.db.read_bytes()
+        pid = self.process.pid
         update.apply(update.load_config(), dry_run=True)
         self.assertEqual(self.stops, 0)
+        self.assertEqual(set(self.state.iterdir()), entries)
+        self.assertEqual(self.binary.read_bytes(), binary)
+        self.assertEqual(self.db.read_bytes(), db)
+        self.assertEqual(self.process.pid, pid)
         update.apply(update.load_config())
         self.assertEqual(self.stops, 1)
         self.assertEqual(self.values(), ["original"])
@@ -193,13 +201,19 @@ class Rehearsal(unittest.TestCase):
             update.load_config()
 
     def test_concurrent_apply_cannot_stop_gateway(self):
-        with (self.state / "update.lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        fd = os.open(self.state, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for locked in (fcntl.LOCK_SH, fcntl.LOCK_EX):
+                fcntl.flock(fd, locked)
+                with self.assertRaises(BlockingIOError):
+                    update.apply(update.load_config())
             with self.assertRaises(BlockingIOError):
-                update.apply(update.load_config())
+                update.apply(update.load_config(), dry_run=True)
+        finally:
+            os.close(fd)
         self.assertEqual(self.stops, 0)
 
-    def test_interrupted_update_recovers_before_another_apply(self):
+    def interrupt_update(self):
         wait_healthy = update.wait_healthy
 
         def interrupt_candidate(port, binary, expected):
@@ -211,12 +225,61 @@ class Rehearsal(unittest.TestCase):
         with patch("update.wait_healthy", side_effect=interrupt_candidate):
             with self.assertRaises(SystemExit):
                 update.apply(update.load_config())
-        self.assertTrue((self.state / "transaction").exists())
+        return self.state / "transaction"
+
+    def test_interrupted_update_recovers_before_another_apply(self):
+        self.assertTrue(self.interrupt_update().exists())
         self.assertEqual(self.values(), ["original", "candidate"])
         with self.assertRaisesRegex(update.UpdateError, "Interrupted update recovered"):
             update.apply(update.load_config())
         self.assertEqual(self.values(), ["original"])
         self.assertEqual(self.binary.read_bytes(), self.baseline)
+
+    def test_corrupt_rollback_backups_preserve_running_gateway_and_files(self):
+        transaction = self.interrupt_update()
+        journal_path = transaction / "journal.json"
+        snapshot_path = transaction / "previous.sqlite"
+        backup_path = transaction / "previous-binary"
+        original_snapshot = snapshot_path.read_bytes()
+        original_journal = journal_path.read_bytes()
+        pid, stops = self.process.pid, self.stops
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA wal_autocheckpoint=0")
+            conn.execute("INSERT INTO logs VALUES ('wal')")
+            conn.commit()
+            sidecars = [self.db.with_name(self.db.name + suffix) for suffix in ("-wal", "-shm")]
+            current = {path: path.read_bytes() for path in [self.binary, self.db, *sidecars]}
+            for damage in ("snapshot", "snapshot-with-matching-hash", "binary", "legacy-journal"):
+                with self.subTest(damage=damage):
+                    snapshot_path.write_bytes(original_snapshot)
+                    backup_path.write_bytes(self.baseline)
+                    journal_path.write_bytes(original_journal)
+                    if damage == "snapshot":
+                        snapshot_path.write_bytes(b"corrupt SQLite snapshot")
+                        expected = update.UpdateError
+                    elif damage == "snapshot-with-matching-hash":
+                        snapshot_path.write_bytes(b"corrupt SQLite snapshot")
+                        journal = json.loads(original_journal)
+                        journal["snapshot_sha256"] = sha(snapshot_path)
+                        journal_path.write_text(json.dumps(journal))
+                        expected = sqlite3.DatabaseError
+                    elif damage == "binary":
+                        backup_path.write_bytes(b"corrupt executable backup")
+                        expected = update.UpdateError
+                    else:
+                        journal = json.loads(original_journal)
+                        del journal["snapshot_sha256"]
+                        journal_path.write_text(json.dumps(journal))
+                        expected = update.UpdateError
+                    current_journal = journal_path.read_bytes()
+                    with self.assertRaises(expected):
+                        update.apply(update.load_config())
+                    self.assertEqual(self.stops, stops)
+                    self.assertEqual(self.process.pid, pid)
+                    self.assertEqual(journal_path.read_bytes(), current_journal)
+                    self.assertEqual({path: path.read_bytes() for path in current}, current)
+                    self.assertFalse((self.state / "failed.json").exists())
 
 
 if __name__ == "__main__":
