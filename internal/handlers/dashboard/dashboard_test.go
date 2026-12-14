@@ -401,6 +401,9 @@ func TestCombosEndpoints(t *testing.T) {
 func TestApiKeysEndpoints(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
+	if err := db.EnsureCoreSchema(repo.RawDB()); err != nil {
+		t.Fatalf("EnsureCoreSchema: %v", err)
+	}
 	router := setupTestRouter(repo)
 
 	// 1. GET /api/keys (empty)
