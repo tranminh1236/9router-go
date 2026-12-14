@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"runtime/debug"
 	"time"
 )
 
@@ -24,7 +25,29 @@ func (h *ChatHandler) HandleVersion(w http.ResponseWriter, r *http.Request) {
 		*updater.UpdateInfo
 		BuildSHA   string `json:"buildSha,omitempty"`
 		ReleaseTag string `json:"releaseTag,omitempty"`
-	}{updater.GetCachedInfo(), updater.BuildSHA, updater.ReleaseTag})
+	}{updater.GetCachedInfo(), versionBuildSHA(), updater.ReleaseTag})
+}
+
+// Release builds carry an explicit SHA. Local builds use Go's VCS stamp
+// only when it describes a clean checkout.
+func versionBuildSHA() string {
+	if updater.BuildSHA != "" {
+		return updater.BuildSHA
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var revision string
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.modified" && setting.Value == "true" {
+			return ""
+		}
+		if setting.Key == "vcs.revision" {
+			revision = setting.Value
+		}
+	}
+	return revision
 }
 
 // HandleVersionStatus responds with the full updater engine status and auto-update configuration.
