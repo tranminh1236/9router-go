@@ -13,6 +13,10 @@ This candidate started from Go `main` at `32e80230ca41613c8e18d0f94b203a93dbdbad
 
 `sqlite_keep_from` lists exact immediately previous **Go** SHAs for which QA verified the previous binary can read and write the candidate database after candidate migrations. Keep that array empty unless compatibility is proven. On failed candidate health, the updater restores the previous binary and the DB snapshot by default. It keeps candidate writes only for an allowlisted previous SHA and a DB that passes SQLite quick check. The snapshot is retained in both cases.
 
+GitHub may show an `untagged-…` name for a draft before publication. The publisher adopts such a draft only when its title, notes and source SHA identify the intended release uniquely. It uses the release ID for uploads and explicitly sets the intended tag when publishing. The Git ref is verified separately at the expected Go commit. Investigate ambiguous drafts before retrying.
+
+GitHub signs the **release attestation** when an immutable release is published. The updater verifies it and checks each downloaded asset. `provenance.json` is release metadata bound by the asset digest. A separate **SLSA build attestation** would bind each binary to its build workflow. The current Go workflow does not generate that attestation. If required for rollout, add generation and verification together and prove the build event's source SHA matches the packaged Go SHA. Pin the full signer workflow with `--signer-workflow`, the expected source ref and SHA, and GitHub-hosted execution. GitHub CLI treats `--signer-repo` and `--signer-workflow` as mutually exclusive. [GitHub CLI attestation verification](https://cli.github.com/manual/gh_attestation_verify)
+
 ## Isolated Linux verification
 
 Requirements are Linux with Bash, Git, jq, GNU coreutils, Python 3.11+, and the Go, Node and Bun versions in `docs/parity/harness/versions.env`. For the fixture test, run from the checkout root on a disposable Linux container or VM.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-validator=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../deploy/systemd" && pwd)/update.py
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+validator="$script_dir/../../deploy/systemd/update.py"
 cd -- "$1"
 repo=tranminh1236/9router-go
 if [[ "$GITHUB_REPOSITORY" != "$repo" || "$GITHUB_EVENT_NAME" != workflow_run ]]; then
@@ -27,10 +28,13 @@ checksums=$(sha256sum "${files[@]}")
 asset_digests=$(printf '%s\n' "$checksums" |
     jq -Rn '[inputs | split("  ") | {(.[1]): ("sha256:" + .[0])}] | add')
 body=$(cat release-notes.md)
+name="9Router Go $tag"
+identity_args=(--arg tag "$tag" --arg sha "$sha" --arg name "$name" --arg body "$body")
 # Treat an API error as fatal. This includes failures reading existing drafts.
 lookup_release() {
     gh api --paginate --slurp "repos/$repo/releases?per_page=100" |
-        jq -ce --arg tag "$tag" 'add | map(select(.tag_name == $tag)) | select(length <= 1) | .[0] // {}'
+        jq -ce -L "$script_dir" "${identity_args[@]}" '
+          include "release-identity"; add | find_release($tag; $sha; $name; $body)'
 }
 lookup_ref() {
     gh api --paginate --slurp "repos/$repo/git/matching-refs/tags/$tag" |
@@ -40,9 +44,9 @@ verify_ref() {
     jq -e --arg sha "$sha" '.object | .type == "commit" and .sha == $sha' <<< "$1" >/dev/null
 }
 release_id() {
-    jq -er --arg sha "$sha" --arg tag "$tag" --arg body "$body" --arg name "9Router Go $tag" '
-        select(.tag_name == $tag and .target_commitish == $sha and .body == $body
-           and .name == $name and .prerelease == false)
+    jq -er -L "$script_dir" "${identity_args[@]}" '
+        include "release-identity";
+        select(expected_release($tag; $sha; $name; $body))
         | .id | select(type == "number" and . > 0 and . == floor)
     ' <<< "$1"
 }
@@ -101,7 +105,7 @@ release=$(lookup_release)
 if [[ "$release" == '{}' ]]; then
     [[ "$ref" == '{}' ]] || { echo "Existing tag without a matching release draft: $tag" >&2; exit 1; }
     release=$(gh api --method POST "repos/$repo/releases" \
-        -f tag_name="$tag" -f target_commitish="$sha" -f name="9Router Go $tag" -f body="$body" \
+        -f tag_name="$tag" -f target_commitish="$sha" -f name="$name" -f body="$body" \
         -F draft=true -F prerelease=false -f make_latest=false)
 fi
 id=$(release_id "$release")
@@ -113,6 +117,7 @@ if jq -e '.draft == false' <<< "$release" >/dev/null; then
     exit
 fi
 verify_draft "$release"
+echo "Preparing Go release draft $id for $tag" >&2
 verify_assets "$release" true
 for asset in "${files[@]}"; do
     ensure_asset "$asset"
@@ -126,7 +131,9 @@ if [[ "$ref" == '{}' ]]; then
     ref=$(lookup_ref)
 fi
 verify_ref "$ref"
-release=$(gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=false)
+gh api --method PATCH "repos/$repo/releases/$id" -f tag_name="$tag" -F draft=false -f make_latest=false >/dev/null
+release=$(gh api "repos/$repo/releases/$id")
+[[ $(release_id "$release") == "$id" ]]
 jq -e '.draft == false and .immutable == true' <<< "$release" >/dev/null
 verify_ref "$(lookup_ref)"
 verify_assets "$release" false
