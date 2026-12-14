@@ -1303,9 +1303,9 @@
             aria-label={t('Accounts per page')}
           >
             {#each ACCOUNT_PAGE_SIZE_OPTIONS as option (option)}
-              <option value={String(option)}>{option} / page</option>
+              <option value={String(option)}>{t('{count} / page', { count: option })}</option>
             {/each}
-            <option value="custom">Custom</option>
+            <option value="custom">{t('Custom')}</option>
           </select>
           <input
             type="number"
@@ -1316,49 +1316,49 @@
             onblur={commitCustomPageSize}
             onkeydown={handleCustomPageSizeKeydown}
             class="h-8 w-20 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
-            aria-label="Custom accounts per page"
+            aria-label={t('Custom accounts per page')}
             placeholder={t('Custom')}
           />
           <span class="text-xs text-text-muted">
-            Page {pagination.page} / {pagination.totalPages}
+            {t('Page {page} / {total}', { page: pagination.page, total: pagination.totalPages })}
           </span>
         </div>
         <div class="flex items-center gap-1.5">
           {#if pagination.totalPages > 1}
-          <button
-            type="button"
-            onclick={() => (page = 1)}
-            disabled={pagination.page <= 1 || connectionsLoading || refreshingAll}
-            class="flex h-11 sm:h-8 items-center rounded-lg border border-border-subtle px-3 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {t('First Page')}
-          </button>
-          <button
-            type="button"
-            onclick={() => (page = Math.max(1, page - 1))}
-            disabled={pagination.page <= 1 || connectionsLoading || refreshingAll}
-            aria-label={t('Previous accounts page')}
-            class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <span class="material-symbols-outlined text-[16px]">chevron_left</span>
-          </button>
-          <button
-            type="button"
-            onclick={() => (page = Math.min(pagination.totalPages, page + 1))}
-            disabled={pagination.page >= pagination.totalPages || connectionsLoading || refreshingAll}
-            aria-label={t('Next accounts page')}
-            class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <span class="material-symbols-outlined text-[16px]">chevron_right</span>
-          </button>
-          <button
-            type="button"
-            onclick={() => (page = pagination.totalPages)}
-            disabled={pagination.page >= pagination.totalPages || connectionsLoading || refreshingAll}
-            class="flex h-11 sm:h-8 items-center rounded-lg border border-border-subtle px-3 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {t('Last Page')}
-          </button>
+            <button
+              type="button"
+              onclick={() => (page = 1)}
+              disabled={pagination.page <= 1 || connectionsLoading || refreshingAll}
+              class="flex h-11 sm:h-8 items-center rounded-lg border border-border-subtle px-3 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t('First Page')}
+            </button>
+            <button
+              type="button"
+              onclick={() => (page = Math.max(1, page - 1))}
+              disabled={pagination.page <= 1 || connectionsLoading || refreshingAll}
+              aria-label={t('Previous accounts page')}
+              class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span class="material-symbols-outlined text-[16px]">chevron_left</span>
+            </button>
+            <button
+              type="button"
+              onclick={() => (page = Math.min(pagination.totalPages, page + 1))}
+              disabled={pagination.page >= pagination.totalPages || connectionsLoading || refreshingAll}
+              aria-label={t('Next accounts page')}
+              class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+            </button>
+            <button
+              type="button"
+              onclick={() => (page = pagination.totalPages)}
+              disabled={pagination.page >= pagination.totalPages || connectionsLoading || refreshingAll}
+              class="flex h-11 sm:h-8 items-center rounded-lg border border-border-subtle px-3 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {t('Last Page')}
+            </button>
           {/if}
         </div>
       </div>
