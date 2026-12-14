@@ -38,6 +38,10 @@ Xác nhận tag và full SHA trên repo chính thức. Đổi `NODE_TAG` và `NO
 
 Dùng `PARITY_NODE_VERSIONS=versions-v0.6.1.env` cho prepare và cả lượt P0. Dùng checkout sạch của tag và riêng một thư mục scratch cho mỗi cặp SHA. Root lock được ghim riêng, test lock dùng chung. [Hồ sơ v0.6.1](releases/v0.6.1.md)
 
+## Node v0.6.2 và nghiệm thu UI
+
+Trên checkout tích hợp có pin từ PR backend #17, dùng `PARITY_NODE_VERSIONS=versions-v0.6.2.env` cho prepare và suite. So kết quả P0 với ma trận trang, ảnh và kiểm thử browser ở [hồ sơ UI v0.6.2](releases/v0.6.2-ui-vi.md). Item 8 dùng cùng khóa repo + SHA và ghi mốc review, nghiệm thu riêng cho backend và UI theo quy trình ở hồ sơ này.
+
 ## Node v0.5.131
 
 Để kiểm tra cặp release, chạy `export PARITY_NODE_VERSIONS=versions-v0.5.131.env` và `source "docs/parity/harness/$PARITY_NODE_VERSIONS"` thay cho dòng source pin mặc định trong lệnh trên. Biến này cần có khi chuẩn bị checkout và khi chạy suite. Kho lock giữ riêng root lock v0.5.131 và dùng chung test lock. Bỏ biến khi chạy lại v0.5.128 bằng cùng harness. [Kết quả và SHA](releases/v0.5.131.md)
