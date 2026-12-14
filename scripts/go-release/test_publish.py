@@ -1,4 +1,4 @@
-"""Exercise the publisher with a local GitHub API mock. Requires Bash, jq and GNU coreutils."""
+"""Exercise the publisher with a local GitHub API mock on Linux with Bash 5, jq and GNU coreutils."""
 
 import hashlib
 import json
@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 REPO = "tranminh1236/9router-go"
@@ -18,6 +19,8 @@ ARM64 = "9router-go-linux-arm64"
 FILES = (AMD64, ARM64, "SHA256SUMS", "provenance.json")
 RELEASE = f"repos/{REPO}/releases"
 UPLOAD = f"https://uploads.github.com/{RELEASE}/42/assets"
+RELEASE_BY_ID = RELEASE + "/42"
+TEMPORARY_TAG = "untagged-ca9c99c05503f5b82b92"
 
 
 def digest(path):
@@ -41,6 +44,8 @@ def mock_github(args):
         params = dict(args[i + 1].split("=", 1) for i, arg in enumerate(args) if arg == "-f")
         release = {**params, "draft": True, "immutable": False, "prerelease": False, "id": 42,
                    "assets": [], "upload_url": UPLOAD + "{?name,label}"}
+        if state.get("temporary_tag"):
+            release["tag_name"] = TEMPORARY_TAG
         state["release"] = result = release
     elif endpoint.startswith(UPLOAD + "?"):
         name = endpoint.split("name=")[1]
@@ -68,11 +73,20 @@ def mock_github(args):
         assert {asset["name"] for asset in release["assets"] if asset["state"] == "uploaded"} == set(FILES)
         assert f"sha={SHA}" in args and f"ref=refs/tags/{TAG}" in args
         state["ref"] = result = {"ref": f"refs/tags/{TAG}", "object": {"type": "commit", "sha": SHA}}
-    elif endpoint == RELEASE + "/42":
+    elif endpoint == RELEASE_BY_ID:
         if method == "PATCH":
             assert state["ref"] and release["draft"]
-            release.update(draft=False, immutable=True)
-        result = release
+            tags = [args[i + 1] for i, arg in enumerate(args) if arg in ("-f", "-F")
+                    and args[i + 1].startswith("tag_name=")]
+            if tags != [f"tag_name={TAG}"]:
+                raise ValueError("PATCH must explicitly set the expected tag_name")
+            # Model a stale PATCH response to require a fresh GET of this ID.
+            result = release.copy()
+            release.update(tag_name=TAG, draft=False, immutable=True)
+        elif method == "GET":
+            result = release if release["draft"] else release | state.get("published_get_override", {})
+        else:
+            raise AssertionError(args)
     else:
         raise AssertionError(args)
     state_path.write_text(json.dumps(state))
@@ -117,14 +131,44 @@ class Publisher(unittest.TestCase):
     def configure(self, **values):
         self.state_path.write_text(json.dumps(self.state() | values))
 
-    def publish(self, succeeds=True, event="workflow_run"):
+    def publish(self, succeeds=True, event="workflow_run", error=None):
         env = {"PATH": f"{self.root}:{os.environ['PATH']}", "MOCK_STATE": str(self.state_path),
                "GITHUB_REPOSITORY": REPO, "GITHUB_EVENT_NAME": event, "GO_RELEASE_SHA": SHA,
                "CORE_RUN_ID": "123", "P0_RUN_ID": "456"}
         result = subprocess.run(["bash", str(Path(__file__).with_name("publish.sh")), str(self.bundle)],
                                 env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
+        if error is not None:
+            self.assertIn(error, result.stderr)
+            self.assertNotIn("Published immutable", result.stdout)
         return self.state()
+
+    def test_patch_requires_explicit_expected_tag(self):
+        draft = {"id": 42, "tag_name": TAG, "draft": True, "immutable": False}
+        self.configure(release=draft, ref={"object": {"type": "commit", "sha": SHA}})
+        for fields in ([], ["-f", "tag_name=v9.9.9"]):
+            with self.subTest(fields=fields), patch.dict(os.environ, {"MOCK_STATE": str(self.state_path)}):
+                with self.assertRaisesRegex(ValueError, "expected tag_name"):
+                    mock_github(["api", "--method", "PATCH", RELEASE_BY_ID, "-F", "draft=false", *fields])
+                self.assertEqual(self.state()["release"], draft)
+
+    def test_reads_same_release_id_after_patch_with_explicit_tag(self):
+        self.configure(temporary_tag=True)
+        complete = self.publish()
+        patch_index = complete["calls"].index(["PATCH", RELEASE_BY_ID])
+        self.assertEqual(complete["calls"][patch_index + 1], ["GET", RELEASE_BY_ID])
+        self.assertEqual(complete["release"]["id"], 42)
+        self.assertEqual(complete["release"]["tag_name"], TAG)
+        self.assertTrue(complete["release"]["immutable"])
+
+    def test_refuses_mismatched_identity_from_post_patch_get(self):
+        original = self.state()
+        for override in ({"id": 43}, {"tag_name": TEMPORARY_TAG}, {"target_commitish": "b" * 40}):
+            with self.subTest(override=override):
+                self.configure(**original, published_get_override=override)
+                state = self.publish(succeeds=False, error="Published release identity mismatch")
+                patch_index = state["calls"].index(["PATCH", RELEASE_BY_ID])
+                self.assertEqual(state["calls"][patch_index + 1:], [["GET", RELEASE_BY_ID]])
 
     def test_recovers_starter_after_retry_limit_and_preserves_uploaded_asset(self):
         self.configure(failures=["starter", "starter"])
