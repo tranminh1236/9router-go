@@ -1,0 +1,17 @@
+[Unit]
+Description=Verify and update the isolated 9Router Go rehearsal gateway
+Wants=network-online.target
+After=network-online.target 9router-go-rehearsal.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/9router-go-rehearsal/update.py apply
+StateDirectory=9router-go-rehearsal-updater
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=20min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/9router-go-rehearsal /var/lib/9router-go-rehearsal

@@ -19,6 +19,14 @@ import (
 // Default fallback is read from version.json at init if not overridden.
 var CurrentVersion = "1.9.19-exp.1"
 
+// BuildSHA and ReleaseTag identify the externally managed Linux release build.
+var BuildSHA, ReleaseTag string
+
+// ExternallyManaged reports whether systemd owns the binary lifecycle.
+func ExternallyManaged() bool {
+	return os.Getenv("ROUTER_GO_MANAGED_UPDATE") == "1"
+}
+
 // DefaultUpdateURL is the primary remote version manifest URL.
 var DefaultUpdateURL string
 
@@ -149,6 +157,9 @@ var githubReleasesAPI = lo.CoalesceOrEmpty(os.Getenv("UPSTREAM_API_BASE"), "http
 // update` outright. A manifest without a digest therefore falls through to the
 // GitHub Releases API, and its version metadata is used only if that fails too.
 func CheckUpdate(ctx context.Context) (*UpdateInfo, error) {
+	if ExternallyManaged() {
+		return nil, fmt.Errorf("updates are managed by systemd")
+	}
 	updateURL := lo.CoalesceOrEmpty(os.Getenv("UPDATE_URL"), DefaultUpdateURL)
 	repo := lo.CoalesceOrEmpty(os.Getenv("UPDATE_REPO"), DefaultGitHubRepo)
 	// An unconfigured channel is a fork that links both defaults empty, not a
@@ -216,7 +227,7 @@ func cacheUpdateInfo(info *UpdateInfo) {
 
 // StartBackgroundCheck initiates recurring background update check and executes auto-update when enabled.
 func StartBackgroundCheck(ctx context.Context, initialAutoUpdate bool) {
-	if os.Getenv("UPDATE_URL") == "" && os.Getenv("UPDATE_REPO") == "" && DefaultUpdateURL == "" && DefaultGitHubRepo == "" {
+	if ExternallyManaged() || (os.Getenv("UPDATE_URL") == "" && os.Getenv("UPDATE_REPO") == "" && DefaultUpdateURL == "" && DefaultGitHubRepo == "") {
 		SetAutoUpdate(false)
 		return
 	}

@@ -1,0 +1,11 @@
+[Unit]
+Description=Pull the approved 9Router Go rehearsal release
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+Unit=9router-go-rehearsal-update.service
+
+[Install]
+WantedBy=timers.target
