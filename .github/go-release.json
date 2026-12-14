@@ -1,0 +1,8 @@
+{
+  "node_tag": "v0.6.1",
+  "node_sha": "2fb8f56fc8c3ea1a6c583e13a6dd46f8788563ce",
+  "revision": 0,
+  "compatibility": "Backend compatibility for the reviewed Node v0.6.1 scope in Go PR #13. Browser and UI parity, live provider validation, and a full regression suite were outside that acceptance. PostgreSQL 17 rollout is held on a known bootstrap failure. The SQLite rollback policy restores the pre-upgrade snapshot.",
+  "notes": "Includes reviewed backend changes for Codex streaming and fallback, MiniMax catalog and cache handling, speech endpoints, and API-key quota, expiry, and usage attribution. Linux amd64 and arm64 builds retain the Go application version from VERSION and identify the build by its exact Go commit. See [the release record](https://github.com/tranminh1236/9router-go/blob/main/docs/parity/releases/go-v0.6.1.md) for evidence and rollout limits.",
+  "sqlite_keep_from": []
+}
