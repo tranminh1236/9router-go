@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { matchMemberRow, parseMember, sameProvider } from './comboMatch'
   import type { ActiveRequestItem, RecentRequestItem } from './types'
 
@@ -143,18 +144,18 @@
 {#if liveCombo && steps.length > 0}
   <section
     class="cf bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] min-w-0 overflow-hidden"
-    aria-label="Combo flow"
+    aria-label={t('Combo flow')}
   >
     <header class="cf-header">
       <div class="cf-heading">
-        <span class="cf-kicker">Combo flow</span>
+        <span class="cf-kicker">{t('Combo flow')}</span>
         <span class="cf-name">{liveCombo}</span>
-        <span class="cf-strategy">{strategy}</span>
+        <span class="cf-strategy">{t(strategy === 'fallback' ? 'Fallback' : strategy)}</span>
       </div>
       <div class="cf-counters">
-        {#if counts.trying > 0}<span data-kind="trying">{counts.trying} trying</span>{/if}
-        {#if counts.connected > 0}<span data-kind="connected">{counts.connected} answered</span>{/if}
-        {#if counts.failed > 0}<span data-kind="failed">{counts.failed} failed</span>{/if}
+        {#if counts.trying > 0}<span data-kind="trying">{counts.trying} {t('trying')}</span>{/if}
+        {#if counts.connected > 0}<span data-kind="connected">{counts.connected} {t('answered')}</span>{/if}
+        {#if counts.failed > 0}<span data-kind="failed">{counts.failed} {t('failed')}</span>{/if}
         {#if counts.idle > 0}<span data-kind="idle">{counts.idle} remaining</span>{/if}
       </div>
     </header>
@@ -177,7 +178,7 @@
         <span class="material-symbols-outlined cf-chip-icon">account_tree</span>
         <span class="cf-chip-text">
           <strong>{liveCombo}</strong>
-          <small>{strategy} · {steps.length} members</small>
+          <small>{t(strategy === 'fallback' ? 'Fallback' : strategy)} · {steps.length} members</small>
         </span>
       </div>
     </div>
@@ -202,7 +203,7 @@
                 <small title={step.model || step.provider}>{step.model || '—'}</small>
               </span>
               {#if step.latency > 0}
-                <span class="cf-latency" title="time this member took to answer">{fmtLatency(step.latency)}</span>
+                <span class="cf-latency" title={t('time this member took to answer')}>{fmtLatency(step.latency)}</span>
               {/if}
               <span class="cf-status">
                 {#if step.status === 'connected'}
@@ -214,7 +215,7 @@
                 {:else}
                   <span class="material-symbols-outlined cf-ico">radio_button_unchecked</span>
                 {/if}
-                <span class="cf-status-text">{step.note}</span>
+                <span class="cf-status-text">{t(step.note)}</span>
               </span>
             </div>
 
@@ -235,10 +236,10 @@
     </ol>
 
     <footer class="cf-legend">
-      <span data-kind="trying">trying</span>
-      <span data-kind="connected">answered</span>
+      <span data-kind="trying">{t('trying')}</span>
+      <span data-kind="connected">{t('answered')}</span>
       <span data-kind="failed">failed → moves to the next one</span>
-      <span data-kind="idle">not used yet</span>
+      <span data-kind="idle">{t('not used yet')}</span>
     </footer>
   </section>
 {/if}

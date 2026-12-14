@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import type { ActiveRequestItem } from './types'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -53,6 +54,7 @@
   let containerEl = $state<HTMLDivElement | null>(null)
   let containerWidth = $state(800)
   let containerHeight = $state(480)
+  let reduceMotion = $state(false)
 
   // Zoom & Pan transforms
   let zoom = $state(0.85)
@@ -210,6 +212,16 @@
 
   onMount(() => {
     if (!containerEl) return
+    const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
+    const root = document.documentElement
+    const updateMotion = () => {
+      reduceMotion = motionPreference.matches || root.dataset.animLevel === 'off'
+    }
+    const animationSettings = new MutationObserver(updateMotion)
+    animationSettings.observe(root, { attributeFilter: ['data-anim-level'] })
+    motionPreference.addEventListener('change', updateMotion)
+    updateMotion()
+
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         containerWidth = entry.contentRect.width || 800
@@ -219,14 +231,18 @@
     })
     observer.observe(containerEl)
     fitView()
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      animationSettings.disconnect()
+      motionPreference.removeEventListener('change', updateMotion)
+    }
   })
 </script>
 
 <div
   bind:this={containerEl}
   role="region"
-  aria-label="Provider topology map"
+  aria-label={t('Provider topology map')}
   class="h-[320px] w-full min-w-0 rounded-lg border border-border bg-bg-subtle/30 sm:h-[480px] relative overflow-hidden select-none cursor-grab active:cursor-grabbing"
   onpointerdown={handlePointerDown}
   onpointermove={handlePointerMove}
@@ -244,7 +260,9 @@
 
       <!-- Edges connecting router to provider nodes -->
       {#each geometry.nodes as node (node.id)}
-        {#if node.isActive}
+        {#if node.isActive && reduceMotion}
+          <path d={node.path} fill="none" stroke="#06b6d4" stroke-width="3.5" stroke-linecap="round" />
+        {:else if node.isActive}
           <!-- Expanding Shockwave Ripples from Provider Target -->
           <g class="topology-shockwave-group">
             <circle
@@ -351,7 +369,7 @@
         {/if}
       {/each}
       <!-- Center Router Absorption Rings when activeCount > 0 -->
-      {#if activeCount > 0}
+      {#if activeCount > 0 && !reduceMotion}
         <g class="topology-router-absorption">
           <circle
             cx="0"
@@ -466,8 +484,8 @@
       type="button"
       onclick={() => (zoom = Math.min(2.5, zoom * 1.2))}
       class="p-1.5 text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors border-b border-border cursor-pointer flex items-center justify-center"
-      title="Zoom In"
-      aria-label="Zoom In"
+      title={t('Zoom In')}
+      aria-label={t('Zoom In')}
     >
       <span class="material-symbols-outlined text-[16px]">add</span>
     </button>
@@ -475,8 +493,8 @@
       type="button"
       onclick={() => (zoom = Math.max(0.2, zoom / 1.2))}
       class="p-1.5 text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors border-b border-border cursor-pointer flex items-center justify-center"
-      title="Zoom Out"
-      aria-label="Zoom Out"
+      title={t('Zoom Out')}
+      aria-label={t('Zoom Out')}
     >
       <span class="material-symbols-outlined text-[16px]">remove</span>
     </button>
@@ -484,8 +502,8 @@
       type="button"
       onclick={fitView}
       class="p-1.5 text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer flex items-center justify-center"
-      title="Fit View"
-      aria-label="Fit View"
+      title={t('Fit View')}
+      aria-label={t('Fit View')}
     >
       <span class="material-symbols-outlined text-[16px]">crop_free</span>
     </button>

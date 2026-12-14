@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { Check, CloudUpload, Copy, Loader2, X } from 'lucide-svelte'
   import { api, type APIKey } from '../api/client'
   import { copyToClipboard } from '../lib/clipboard'
@@ -232,7 +233,7 @@
   >
     <div class="w-full {createKeyTab === 'bulk' ? 'max-w-lg' : 'max-w-md'} p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 class="text-base font-bold text-text-main">Create API Key</h3>
+        <h3 class="text-base font-bold text-text-main">{t('Create API Key')}</h3>
         <button
           type="button"
           onclick={() => {
@@ -295,20 +296,20 @@
         </div>
         <div class="space-y-1">
           <label for="key-name-input" class="block text-xs font-semibold text-text-muted">
-            Key Name
+            {t('Key Name')}
           </label>
           <input
             id="key-name-input"
             type="text"
             bind:value={newKeyName}
-            placeholder="Production Key"
+            placeholder={t('Production Key')}
             class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
           />
         </div>
 
         <div class="space-y-1">
           <label for="key-quota-input" class="block text-xs font-semibold text-text-muted">
-            Token budget (optional)
+            {t('Token budget (optional)')}
           </label>
           <input
             id="key-quota-input"
@@ -318,13 +319,13 @@
             class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-sm text-text-main focus:outline-none focus:border-brand-500"
           />
           <p class="text-[10px] text-text-subtle">
-            Lifetime tokens this key may spend. Once spent, requests are refused with 429.
+            {t('Lifetime tokens this key may spend. Once spent, requests are refused with 429.')}
           </p>
         </div>
 
         <div class="space-y-1">
           <label for="key-context-input" class="block text-xs font-semibold text-text-muted">
-            Context limit (optional)
+            {t('Context limit (optional)')}
           </label>
           <input
             id="key-context-input"
@@ -346,9 +347,9 @@
           >
             {#if isSubmittingKey}
               <Loader2 class="w-3.5 h-3.5 animate-spin" />
-              <span>Creating...</span>
+              <span>{t('Creating...')}</span>
             {:else}
-              <span>Create</span>
+              <span>{t('Create')}</span>
             {/if}
           </button>
           <button
@@ -359,7 +360,7 @@
             }}
             class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
           >
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
       </form>
@@ -396,7 +397,7 @@
               </p>
             {/each}
             {#if bulkEntries.length > 8}
-              <p class="text-[11px] text-text-subtle">+{bulkEntries.length - 8} more</p>
+              <p class="text-[11px] text-text-subtle">+{bulkEntries.length - 8} {t('more')}</p>
             {/if}
           </div>
         {/if}
@@ -423,14 +424,14 @@
             type="button"
             disabled={bulkEntries.length === 0 || bulkProblems.length > 0 || bulkKeyBusy}
             onclick={handleBulkCreateKeys}
-            aria-label="Create keys"
+            aria-label={t('Create keys')}
             class="flex-1 py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
           >
             {#if bulkKeyBusy}
               <Loader2 class="w-3.5 h-3.5 animate-spin" />
-              <span>Creating…</span>
+              <span>{t('Creating…')}</span>
             {:else}
-              <span>Create {bulkEntries.length || ''}</span>
+              <span>{t('Create')} {bulkEntries.length || ''}</span>
             {/if}
           </button>
           <button
@@ -442,7 +443,7 @@
             }}
             class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
           >
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
       </div>
@@ -465,7 +466,7 @@
     <div class="w-full max-w-lg p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-border">
         <h3 class="text-base font-bold text-text-main">
-          {bulkKeyResults.length} API Key{bulkKeyResults.length === 1 ? '' : 's'} Created
+          {bulkKeyResults.length} {t('API Key')}{bulkKeyResults.length === 1 ? '' : 's'} {t('Created')}
         </h3>
       </div>
 
@@ -523,7 +524,7 @@
           }}
           class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
         >
-          Done
+          {t('Done')}
         </button>
       </div>
     </div>
@@ -539,7 +540,7 @@
   >
     <div class="w-full max-w-md p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 class="text-base font-bold text-text-main">API Key Created</h3>
+        <h3 class="text-base font-bold text-text-main">{t('API Key Created')}</h3>
       </div>
 
       <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 space-y-1 text-amber-700 dark:text-amber-300">
@@ -564,10 +565,10 @@
         >
           {#if copiedId === 'created_key'}
             <Check class="w-3.5 h-3.5 text-success" />
-            <span>Copied!</span>
+            <span>{t('Copied!')}</span>
           {:else}
             <Copy class="w-3.5 h-3.5" />
-            <span>Copy</span>
+            <span>{t('Copy')}</span>
           {/if}
         </button>
       </div>
@@ -578,7 +579,7 @@
           onclick={() => (newlyCreatedKey = null)}
           class="w-full py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer"
         >
-          Done
+          {t('Done')}
         </button>
       </div>
     </div>

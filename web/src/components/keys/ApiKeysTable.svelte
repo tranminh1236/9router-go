@@ -14,6 +14,7 @@
   rather than a rename field in the table plus a separate policy dialog.
 -->
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onDestroy } from 'svelte'
   import { Check, ChevronDown, Copy, Eye, EyeOff, Key, Plus, RotateCcw, RotateCw, Search, Trash2 } from 'lucide-svelte'
   import { api, type APIKey } from '../../api/client'
@@ -380,7 +381,7 @@
       <Key class="w-5 h-5" />
     </div>
     <div>
-      <h2 class="text-lg font-semibold text-text-main">API Keys</h2>
+      <h2 class="text-lg font-semibold text-text-main">{t('API Keys')}</h2>
       <p class="text-xs text-text-muted">Manage Bearer tokens for clients connecting to this endpoint</p>
     </div>
   </div>
@@ -391,7 +392,7 @@
         <Key class="w-7 h-7" />
       </div>
       <div class="space-y-1">
-        <p class="text-text-main font-medium text-sm">No API keys yet</p>
+        <p class="text-text-main font-medium text-sm">{t('No API keys yet')}</p>
         <p class="text-xs text-text-muted">Create your first API key to get started</p>
       </div>
       <!-- The action the empty state invites. It used to live only in the
@@ -401,11 +402,11 @@
       <button
         type="button"
         onclick={() => onCreate?.()}
-        aria-label="Create Key"
+        aria-label={t('Create Key')}
         class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
       >
         <Plus class="w-3.5 h-3.5" />
-        <span>Create Key</span>
+        <span>{t('Create Key')}</span>
       </button>
     </div>
   {:else}
@@ -444,7 +445,7 @@
           ? 'border-brand-500/50 bg-brand-500/10'
           : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">Active</span>
+        <span class="block text-[11px] text-text-muted">{t('Active')}</span>
         <span class="mt-0.5 flex items-center gap-1.5">
           <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
           <span class="text-sm font-semibold font-mono text-text-main">{activeCount}</span>
@@ -462,7 +463,7 @@
           ? 'border-brand-500/50 bg-brand-500/10'
           : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">Requests</span>
+        <span class="block text-[11px] text-text-muted">{t('Requests')}</span>
         <span class="mt-0.5 flex items-center gap-1">
           <span class="text-sm font-semibold font-mono text-text-main">{totalReqs.toLocaleString()}</span>
           {#if requestsPill === 'forward'}
@@ -492,7 +493,7 @@
           ? 'border-brand-500/50 bg-brand-500/10'
           : 'border-border bg-surface-2/60 hover:bg-surface-2'}"
       >
-        <span class="block text-[11px] text-text-muted">Tokens</span>
+        <span class="block text-[11px] text-text-muted">{t('Tokens')}</span>
         <span class="mt-0.5 block text-sm font-semibold font-mono text-text-main">{compactTokens(totalTokens)}</span>
       </button>
       <!-- Unused: never spent. Half of a personal deployment can be keys that
@@ -540,7 +541,7 @@
         />
       </div>
       <label class="flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs shrink-0">
-        <span class="text-text-subtle">Sort</span>
+        <span class="text-text-subtle">{t('Sort')}</span>
         <select
           value={sortKey}
           onchange={(e) => (sortKey = e.currentTarget.value as 'newest' | 'name' | 'requests')}
@@ -564,13 +565,13 @@
           }}
           class="shrink-0 rounded-lg px-2.5 py-1.5 text-xs text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
         >
-          Clear
+          {t('Clear')}
         </button>
       {/if}
       <button
         type="button"
         onclick={() => onCreate?.()}
-        aria-label="Create Key"
+        aria-label={t('Create Key')}
         class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
       >
         <Plus class="w-3.5 h-3.5" />
@@ -581,8 +582,8 @@
              aria-label pins one name at every width; the visible text is
              shortened with CSS, which changes what is read off the screen
              without changing what the control is called. -->
-        <span class="hidden sm:inline">Create Key</span>
-        <span class="sm:hidden" aria-hidden="true">New</span>
+        <span class="hidden sm:inline">{t('Create Key')}</span>
+        <span class="sm:hidden" aria-hidden="true">{t('New')}</span>
       </button>
     </div>
 
@@ -592,7 +593,7 @@
          thumb of the selection rather than a screen away above the filters. -->
     {#if selectedIds.length > 0}
       <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2">
-        <span class="text-xs text-text-main">{selectedIds.length} selected</span>
+        <span class="text-xs text-text-main">{selectedIds.length} {t('selected')}</span>
         <div class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -601,7 +602,7 @@
             class="flex items-center gap-1 rounded-lg border border-emerald-500/30 px-2.5 py-2 sm:py-1 text-[11px] text-emerald-600 transition-colors hover:bg-emerald-500/10 disabled:opacity-50 dark:text-emerald-400"
           >
             <span class="material-symbols-outlined text-[14px]">check_circle</span>
-            Enable
+            {t('Enable')}
           </button>
           <button
             type="button"
@@ -619,14 +620,14 @@
             class="flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-2 sm:py-1 text-[11px] text-red-500 transition-colors hover:bg-red-500/10 disabled:opacity-50"
           >
             <Trash2 class="w-3 h-3" />
-            Delete
+            {t('Delete')}
           </button>
           <button
             type="button"
             onclick={() => (selectedIds = [])}
             class="rounded-lg px-2 py-1 text-[11px] text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main"
           >
-            Clear
+            {t('Clear')}
           </button>
         </div>
       </div>
@@ -742,7 +743,7 @@
             onclick={() => toggleShow(k.id)}
             class="shrink-0 ml-auto p-2.5 sm:p-1 rounded-md text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
             aria-label={shown ? `Hide key ${keyLabel(k)}` : `Show key ${keyLabel(k)}`}
-            title={shown ? 'Hide key' : 'Show key'}
+            title={shown ? t('Hide key') : t('Show key')}
           >
             {#if shown}
               <EyeOff class="w-3.5 h-3.5" />
@@ -756,7 +757,7 @@
           onclick={() => handleCopy(k)}
           class="shrink-0 p-2.5 sm:p-1 rounded-md text-text-muted hover:text-brand-500 hover:bg-surface-2 transition-colors cursor-pointer"
           aria-label={`Copy key ${keyLabel(k)}`}
-          title="Copy key"
+          title={t('Copy key')}
         >
           {#if copiedId === k.id}
             <Check class="w-3.5 h-3.5 text-success" />
@@ -784,7 +785,7 @@
         {/if}
       </div>
       <p class="mt-0.5 text-[11px] text-text-subtle">
-        Created {k.createdAt ? new Date(k.createdAt).toLocaleDateString() : '—'}
+        {t('Created')} {k.createdAt ? new Date(k.createdAt).toLocaleDateString() : '—'}
         {#if (k.usedCount ?? 0) > 0}
           · {(k.usedCount ?? 0).toLocaleString()} req
         {/if}
@@ -796,7 +797,7 @@
       {#if quota > 0}
         <div class="space-y-1 min-w-[110px]">
           <div class="flex justify-between items-center text-[11px]">
-            <span class="text-text-muted">Budget</span>
+            <span class="text-text-muted">{t('Budget')}</span>
             <span class="text-text-main font-medium font-mono">
               {compactTokens(used)}
               <span class="text-text-subtle">/ {compactTokens(quota)}</span>
@@ -821,7 +822,7 @@
           : 'text-text-muted'}"
       >
         <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
-        {active ? 'Active' : 'Paused'}
+        {active ? t('Active') : 'Paused'}
       </span>
     {/snippet}
     {#if visibleKeys.length === 0}
@@ -849,7 +850,7 @@
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-text-main transition cursor-pointer"
         >
           <RotateCcw class="w-3.5 h-3.5" />
-          Clear filters
+          {t('Clear filters')}
         </button>
       </div>
     {:else}
@@ -887,7 +888,7 @@
                 : 'text-text-muted'}"
             >
               <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
-              {active ? 'Active' : 'Paused'}
+              {active ? t('Active') : 'Paused'}
             </span>
             <span
               class="shrink-0 text-text-muted transition-transform {expanded ? 'rotate-180' : ''}"
@@ -914,7 +915,7 @@
                   class="text-[11px] text-text-muted hover:text-text-main px-2 py-1 rounded-lg hover:bg-surface-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCw class="w-3.5 h-3.5" />
-                  Regenerate
+                  {t('Regenerate')}
                 </button>
                 {@render keyActions(k)}
               </div>
@@ -956,8 +957,8 @@
             <th class="py-2.5 px-3">Key</th>
             <th class="py-2.5 px-3">Token</th>
             <th class="py-2.5 px-3">Policy &amp; created</th>
-            <th class="py-2.5 px-3">Usage</th>
-            <th class="py-2.5 px-3 text-right">Actions</th>
+            <th class="py-2.5 px-3">{t('Usage')}</th>
+            <th class="py-2.5 px-3 text-right">{t('Actions')}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border/40">

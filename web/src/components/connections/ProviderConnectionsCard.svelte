@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount, untrack } from 'svelte'
   import {
     api,
@@ -690,7 +691,7 @@ let supportsReconnect = $derived(
         {/if}
 
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs text-text-muted font-medium">Round Robin</span>
+          <span class="text-xs text-text-muted font-medium">{t('Round Robin')}</span>
           <button
             type="button"
             role="switch"
@@ -738,7 +739,7 @@ let supportsReconnect = $derived(
           <span>Passed: {oneByOneSummary.passed}</span>
           <span>Failed: {oneByOneSummary.failed}</span>
           {#if oneByOneSummary.stopped}
-            <span class="text-amber-600 dark:text-amber-400">Stopped</span>
+            <span class="text-amber-600 dark:text-amber-400">{t('Stopped')}</span>
           {/if}
           {#if isTestingOneByOne && oneByOneCurrentId}
             <span>
@@ -759,7 +760,7 @@ let supportsReconnect = $derived(
             onchange={toggleSelectAll}
             class="h-3.5 w-3.5 rounded border-gray-300 text-primary focus:ring-primary cursor-pointer"
           />
-          Select All
+          {t('Select All')}
         </label>
 
         <!-- Sensor Email Toggle Button -->
@@ -790,7 +791,7 @@ let supportsReconnect = $derived(
             : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
         disabled={tabCounts.active === 0}
       >
-        Active <span class="ml-1">{tabCounts.active}</span>
+        {t('Active')} <span class="ml-1">{tabCounts.active}</span>
       </button>
       <button
         type="button"
@@ -802,7 +803,7 @@ let supportsReconnect = $derived(
             : 'text-text-main hover:text-text-main hover:bg-surface-2'}"
         disabled={tabCounts.error === 0}
       >
-        Error <span class="ml-1">{tabCounts.error}</span>
+        {t('Error')} <span class="ml-1">{tabCounts.error}</span>
       </button>
       <button
         type="button"
@@ -827,7 +828,7 @@ let supportsReconnect = $derived(
             <span class="material-symbols-outlined text-[18px]">{isOAuth ? 'lock' : 'key'}</span>
           </div>
           <div class="min-w-0">
-            <p class="text-sm text-text-muted">No connections yet</p>
+            <p class="text-sm text-text-muted">{t('No connections yet')}</p>
             {#if hasDualAuthModes}
               <p class="text-xs text-text-muted">
                 Choose {oauthButtonLabel} or {apiKeyButtonLabel}.
@@ -888,7 +889,7 @@ let supportsReconnect = $derived(
             class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-8 px-4 text-xs rounded-[8px]"
           >
             <span class="material-symbols-outlined text-[18px]">add</span>
-            Add Connection
+            {t('Add Connection')}
           </button>
         {/if}
         </div>
@@ -940,7 +941,7 @@ let supportsReconnect = $derived(
                     <button
                       type="button"
                       disabled={isFirst || !!reorderingConnId}
-                      title={isFirst ? 'Already first' : 'Move up'}
+                      title={isFirst ? 'Already first' : t('Move up')}
                       onclick={() => swapPriority(idx, -1)}
                       class="p-1 rounded disabled:opacity-40 {isFirst || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
                     >
@@ -949,7 +950,7 @@ let supportsReconnect = $derived(
                     <button
                       type="button"
                       disabled={isLast || !!reorderingConnId}
-                      title={isLast ? 'Already last' : 'Move down'}
+                      title={isLast ? 'Already last' : t('Move down')}
                       onclick={() => swapPriority(idx, 1)}
                       class="p-1 rounded disabled:opacity-40 {isLast || reorderingConnId ? 'text-text-muted/30 cursor-not-allowed' : 'hover:bg-sidebar text-text-muted hover:text-primary cursor-pointer'}"
                     >
@@ -1036,7 +1037,7 @@ let supportsReconnect = $derived(
 
                       <!-- Auth type badge -->
                       <span class="inline-flex items-center gap-1.5 rounded-full font-semibold bg-surface-2 text-text-muted px-2 py-0.5 text-[10px]">
-                        {conn.authType === 'oauth' ? 'OAuth' : 'API Key'}
+                        {conn.authType === 'oauth' ? 'OAuth' : t('API Key')}
                       </span>
                       <!-- Codex plan badge: display-only, the resolved tier the
                            router ranks on (token claim first, stored value
@@ -1259,7 +1260,7 @@ let supportsReconnect = $derived(
                       {/if}
 
                       <MenuItem
-                        label="Refresh"
+                        label={t('Refresh')}
                         icon="sync"
                         disabled={isTestingOneByOne || status?.state === 'testing'}
                         onSelect={() => refreshOneConnection(conn)}
@@ -1274,12 +1275,12 @@ let supportsReconnect = $derived(
                       {/if}
                       {#if supportsReconnect && conn.authType === 'oauth'}
                         <MenuItem
-                          label="Reconnect"
+                          label={t('Reconnect')}
                           icon="sync_lock"
                           onSelect={() => onReconnectOAuth(conn)}
                         />
                       {/if}
-                      <MenuItem label="Edit" icon="edit" onSelect={() => openEditConnection(conn)} />
+                      <MenuItem label={t('Edit')} icon="edit" onSelect={() => openEditConnection(conn)} />
 
                       {#if appealUrl(conn)}
                         <MenuItem
@@ -1291,7 +1292,7 @@ let supportsReconnect = $derived(
 
                       <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
-                      <MenuItem label="Delete" icon="delete" danger onSelect={() => handleDeleteConnection(conn)} />
+                      <MenuItem label={t('Delete')} icon="delete" danger onSelect={() => handleDeleteConnection(conn)} />
                     </Menu>
                   </div>
 
@@ -1387,7 +1388,7 @@ let supportsReconnect = $derived(
           class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-brand-500 hover:bg-brand-600 text-white shadow-sm h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
         >
           <span class="material-symbols-outlined text-[18px]">add</span>
-          Add
+          {t('Add')}
         </button>
       {/if}
       {#if providerConnections.length > 0}

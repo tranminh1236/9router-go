@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { api } from '../../api/client'
 
@@ -88,7 +89,7 @@
 
       <div class="flex-1 overflow-y-auto py-4 flex flex-col gap-3 min-h-0">
         {#if loading}
-          <p class="text-sm text-text-muted">Loading…</p>
+          <p class="text-sm text-text-muted">{t('Loading…')}</p>
         {:else if withKeys.length === 0}
           <p class="text-sm text-text-muted">No keys stored for this provider.</p>
         {:else}
@@ -101,7 +102,7 @@
               <button
                 type="button"
                 onclick={() => copy(item)}
-                title="Copy key"
+                title={t('Copy key')}
                 class="shrink-0 rounded p-1.5 hover:bg-black/5 dark:hover:bg-white/5 {copiedId === item.id ? 'text-green-500' : 'text-text-muted hover:text-brand-500'}"
               >
                 <span class="material-symbols-outlined text-[18px]">
@@ -123,14 +124,14 @@
             <span class="material-symbols-outlined text-[18px]">
               {copiedId === '__all__' ? 'check' : 'content_copy'}
             </span>
-            {copiedId === '__all__' ? 'Copied' : 'Copy All'}
+            {copiedId === '__all__' ? t('Copied') : 'Copy All'}
           </button>
           <button
             type="button"
             onclick={onClose}
             class="inline-flex items-center gap-1.5 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-8 px-4 text-xs rounded-[8px]"
           >
-            Close
+            {t('Close')}
           </button>
         </div>
       {/if}

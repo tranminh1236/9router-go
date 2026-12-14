@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { api, getAuthHeaders, normalizeLastError, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { PROVIDER_CATALOG } from '../../lib/providers'
   import {
@@ -619,7 +620,7 @@
                 >account_tree</span
               >
               <div class="min-w-0">
-                <h2 class="font-headline text-sm font-bold text-text-main">Combo flow</h2>
+                <h2 class="font-headline text-sm font-bold text-text-main">{t('Combo flow')}</h2>
                 <p class="font-body text-xs text-text-muted">Router → combo → members, live</p>
               </div>
             </div>
@@ -689,7 +690,7 @@
                     ? 'bg-brand-500 text-white shadow-sm'
                     : 'text-text-muted hover:text-text-main'}"
                 >
-                  Tokens
+                  {t('Tokens')}
                 </button>
               </div>
               {@render panelToggle(usageTrendOpen, 'Usage trend', () => (usageTrendOpen = !usageTrendOpen))}
@@ -769,7 +770,7 @@
           <thead class="sticky top-0 bg-bg z-10">
             <tr class="border-b border-border">
               <th class="py-1.5 pl-3 text-left font-semibold text-text-muted"></th>
-              <th class="py-1.5 text-left font-semibold text-text-muted">Model</th>
+              <th class="py-1.5 text-left font-semibold text-text-muted">{t('Model')}</th>
               <th class="py-1.5 text-right font-semibold text-text-muted whitespace-nowrap">In / Out</th>
               <th class="py-1.5 pr-3 text-right font-semibold text-text-muted whitespace-nowrap">When</th>
             </tr>

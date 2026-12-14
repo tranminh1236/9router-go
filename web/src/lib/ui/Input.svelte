@@ -1,5 +1,6 @@
 <script lang="ts">
   // Port of decolua/9router src/shared/components/Input.js
+  const generatedId = $props.id()
   let {
     label = '',
     type = 'text',
@@ -15,9 +16,7 @@
     class: klass = '',
     inputClass = '',
     /**
-     * Optional field id. Set it and the label points at the input, so clicking the
-     * label focuses the field and a screen reader announces the pair; without one
-     * the label is decoration.
+     * Optional field id for callers that reference the input themselves.
      */
     id = '',
     /**
@@ -49,12 +48,13 @@
     id?: string
     oninput?: (event: Event) => void
   } = $props()
+  let fieldId = $derived(id || generatedId)
 </script>
 
 
 <div class="flex flex-col gap-1.5 {klass}">
   {#if label}
-    <label class="text-sm font-medium text-text-main" for={id || undefined}>
+    <label class="text-sm font-medium text-text-main" for={fieldId}>
       {label}
       {#if required}<span class="text-red-500 ml-1">*</span>{/if}
     </label>
@@ -67,7 +67,9 @@
       </div>
     {/if}
     <input
-      id={id || undefined}
+      id={fieldId}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error || hint ? `${generatedId}-feedback` : undefined}
       {type}
       {placeholder}
       {disabled}
@@ -80,11 +82,11 @@
   </div>
 
   {#if error}
-    <p class="text-xs text-red-500 flex items-center gap-1">
+    <p id={`${generatedId}-feedback`} role="alert" class="text-xs text-red-500 flex items-center gap-1">
       <span class="material-symbols-outlined text-[14px]">error</span>
       {error}
     </p>
   {:else if hint}
-    <p class="text-xs text-text-muted">{hint}</p>
+    <p id={`${generatedId}-feedback`} class="text-xs text-text-muted">{hint}</p>
   {/if}
 </div>

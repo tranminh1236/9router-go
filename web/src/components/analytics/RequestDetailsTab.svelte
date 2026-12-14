@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../../lib/i18n.svelte'
   import { RefreshCw, X } from 'lucide-svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
@@ -132,7 +133,7 @@
   <div class="px-5 py-3 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-surface-2">
     <div>
       <h2 class="font-headline text-sm font-bold text-text-main">Recent Request Details</h2>
-      <p class="font-body text-xs text-text-muted">Total recorded: {detailsTotal.toLocaleString()} requests</p>
+      <p class="font-body text-xs text-text-muted">{t('Total recorded: {count} requests', { count: detailsTotal.toLocaleString(locale()) })}</p>
     </div>
 
     <div class="flex items-center gap-2">
@@ -151,7 +152,7 @@
 
       <Button variant="secondary" size="sm" onclick={onRefresh} disabled={detailsLoading}>
         <RefreshCw class="w-3.5 h-3.5 mr-1 {detailsLoading ? 'animate-spin' : ''}" />
-        Refresh
+        {t('Refresh')}
       </Button>
     </div>
   </div>
@@ -176,7 +177,7 @@
       {#if detailsError}
         Nothing to show: the read failed, so the request history is unknown.
       {:else if searchFilter}
-        No requests match filter "{searchFilter}".
+        {t('No requests match filter "{query}".', { query: searchFilter })}
       {:else}
         No request details recorded yet.
       {/if}
@@ -187,17 +188,17 @@
         <thead class="bg-surface-2 border-b border-border text-text-muted uppercase text-[10px] font-semibold tracking-wider">
           <tr>
             <th class="py-3 px-4 w-2"></th>
-            <th class="py-3 px-4">Time</th>
+            <th class="py-3 px-4">{t('Time')}</th>
             <th class="py-3 px-4">Account</th>
-            <th class="py-3 px-4">Provider</th>
-            <th class="py-3 px-4">Model</th>
+            <th class="py-3 px-4">{t('Provider')}</th>
+            <th class="py-3 px-4">{t('Model')}</th>
             <th class="py-3 px-4 text-right">TTFT</th>
             <th class="py-3 px-4 text-right">Duration</th>
             <th class="py-3 px-4 text-right">Prompt</th>
             <th class="py-3 px-4 text-right">Completion</th>
             <th class="py-3 px-4 text-right">Cached</th>
-            <th class="py-3 px-4 text-right">Cost</th>
-            <th class="py-3 px-4 text-right">Actions</th>
+            <th class="py-3 px-4 text-right">{t('Cost')}</th>
+            <th class="py-3 px-4 text-right">{t('Actions')}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border/60 font-code text-[11px]">
@@ -282,7 +283,7 @@
                   }}
                   class="text-xs text-brand-500 hover:underline font-semibold cursor-pointer"
                 >
-                  View
+                  {t('View')}
                 </button>
               </td>
               {/if}
@@ -296,7 +297,7 @@
     {#if detailsTotal > 50}
       <div class="px-4 py-3 border-t border-border flex items-center justify-between text-xs text-text-muted bg-surface-2 font-body">
         <div>
-          Showing {details.length} of {detailsTotal.toLocaleString()} requests (Page {detailsPage})
+          {t('Showing {shown} of {total} requests (Page {page})', { shown: details.length, total: detailsTotal.toLocaleString(locale()), page: detailsPage })}
         </div>
         <div class="flex items-center gap-1.5">
           <Button
@@ -305,7 +306,7 @@
             disabled={detailsPage <= 1}
             onclick={() => onPageChange(detailsPage - 1)}
           >
-            Previous
+            {t('Previous')}
           </Button>
           <Button
             variant="secondary"
@@ -313,7 +314,7 @@
             disabled={detailsPage * 50 >= detailsTotal}
             onclick={() => onPageChange(detailsPage + 1)}
           >
-            Next
+            {t('Next')}
           </Button>
         </div>
       </div>
@@ -359,7 +360,7 @@
           type="button"
           onclick={closeDetail}
           class="p-1 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-3 transition-colors cursor-pointer"
-          aria-label="Close"
+          aria-label={t('Close')}
         >
           <X class="w-5 h-5" />
         </button>
@@ -388,7 +389,7 @@
             </div>
           </div>
           <div class="p-3 rounded-lg bg-surface-2 border border-border">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Status</div>
+            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">{t('Status')}</div>
             <div class="font-code text-sm font-bold {selectedDetail.status === 'success' || selectedDetail.status === 'ok' ? 'text-success' : 'text-danger'} mt-1">
               {formatDetailStatus(selectedDetail)}
             </div>
@@ -551,13 +552,13 @@
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
             <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Started At</div>
             <div class="font-code text-xs text-text-main font-medium">
-              {formatLocalTimestamp(selectedDetail.startedAt || selectedDetail.timestamp)}
+              {formatLocalTimestamp(selectedDetail.startedAt || selectedDetail.timestamp, locale())}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
             <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Ended At</div>
             <div class="font-code text-xs text-text-main font-medium">
-              {formatLocalTimestamp(selectedDetail.endedAt)}
+              {formatLocalTimestamp(selectedDetail.endedAt, locale())}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
@@ -595,7 +596,7 @@
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">API Key</div>
+            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">{t('API Key')}</div>
             <div class="font-code text-xs text-text-main break-all font-mono" title={selectedDetail.apiKey || 'Default'}>
               {selectedDetail.apiKey || 'Default'}
             </div>
@@ -662,7 +663,7 @@
       <!-- Modal Footer -->
       <div class="px-6 py-3 border-t border-border bg-surface-2 flex justify-end">
         <Button variant="secondary" size="sm" onclick={closeDetail}>
-          Close
+          {t('Close')}
         </Button>
       </div>
     </div>

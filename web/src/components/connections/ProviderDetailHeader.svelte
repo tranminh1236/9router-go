@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import ProviderIcon from './ProviderIcon.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
@@ -82,7 +83,7 @@
             <Badge variant="default" size="sm">
               <span class="flex items-center gap-1">
                 <PauseCircle class="w-3 h-3" />
-                Disabled
+                {t('Disabled')}
               </span>
             </Badge>
           {/if}

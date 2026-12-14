@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Usage trend chart for the Overview section (issue #280: visualization under
   // Recent Requests, above the usage breakdown filter). Port of
   // techysy/10router's UsageChart, drawn as plain SVG — the dashboard ships no
@@ -222,7 +223,7 @@
     <div class="py-10 text-center text-xs text-text-muted">No usage recorded in this period.</div>
   {:else}
     <div class="min-w-0">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} class="w-full h-auto" role="img" aria-label="Usage trend chart">
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} class="w-full h-auto" role="img" aria-label={t('Usage trend chart')}>
         {#each families as s, band (s.family)}
           <path d={areaPath(band)} fill={s.color} fill-opacity="0.45" stroke={s.color} stroke-width="1" />
         {/each}
@@ -268,7 +269,7 @@
         >
           <div class="font-semibold text-text-muted">{stack[hovered].bucket.label}</div>
           <div class="mt-1 flex items-center justify-between gap-3">
-            <span>Tokens</span>
+            <span>{t('Tokens')}</span>
             <span class="font-mono font-bold">{fmtTokens(stack[hovered].bucket.tokens)}</span>
           </div>
           <div class="flex items-center justify-between gap-3 text-warning">
@@ -315,7 +316,7 @@
           <thead>
             <tr class="border-b border-border-subtle">
               <th scope="col" class="py-1 pr-2 font-medium">{hourly ? 'Hour' : 'Day'}</th>
-              <th scope="col" class="py-1 pr-2 text-right font-medium">Tokens</th>
+              <th scope="col" class="py-1 pr-2 text-right font-medium">{t('Tokens')}</th>
               <th scope="col" class="py-1 text-right font-medium">Est. cost</th>
             </tr>
           </thead>

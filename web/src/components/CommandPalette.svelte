@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   // Global search / command palette.
   //
   // The query is staged in the input and only run when the operator asks for
@@ -105,7 +106,7 @@
   }
 </script>
 
-<Modal {isOpen} {onClose} title="Search" icon="search" size="lg">
+<Modal {isOpen} {onClose} title={t('Search')} icon="search" size="lg">
   <div class="space-y-3">
     <div class="flex items-center gap-2">
       <div class="relative flex-1">
@@ -130,7 +131,7 @@
         class="flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
       >
         <span class="material-symbols-outlined text-[16px]">search</span>
-        Search
+        {t('Search')}
       </button>
     </div>
 

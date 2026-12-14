@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -176,7 +177,7 @@
       <div class="flex items-center justify-between gap-4">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <p class="font-medium">
-            Compress LLM output{' '}
+            {t('Compress LLM output')}{' '}
             <a
               href="https://github.com/JuliusBrussee/caveman"
               target="_blank"
@@ -187,7 +188,7 @@
             </a>
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {cavemanEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {cavemanEnabled ? `Active (${cavemanLevel})` : 'Disabled'}
+            {cavemanEnabled ? `Active (${cavemanLevel})` : t('Disabled')}
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -196,8 +197,8 @@
               type="button"
               onclick={() => (cavemanExpanded = !cavemanExpanded)}
               class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
-              title={cavemanExpanded ? 'Hide settings' : 'Configure'}
-              aria-label={cavemanExpanded ? 'Hide Caveman settings' : 'Configure Caveman'}
+              title={cavemanExpanded ? t('Hide settings') : t('Configure')}
+              aria-label={cavemanExpanded ? t('Hide Caveman settings') : t('Configure Caveman')}
               aria-expanded={cavemanExpanded}
             >
               <span class="material-symbols-outlined text-base transition-transform {cavemanExpanded ? 'rotate-180' : ''}">
@@ -212,7 +213,7 @@
         </div>
       </div>
       <p class="text-sm text-text-muted mt-1">
-        Terse-style system prompt → ~65% fewer output tokens (up to 87%)
+        {t('Terse-style system prompt → ~65% fewer output tokens (up to 87%)')}
       </p>
     </div>
 
@@ -228,7 +229,7 @@
                 ? 'bg-primary text-white shadow-sm'
                 : 'text-text-muted hover:text-text-main'}"
             >
-              Simple
+              {t('Simple')}
             </button>
             <button
               type="button"
@@ -300,7 +301,7 @@
                   </span>
                 </div>
                 <p class="text-[11px] text-text-muted mt-0.5">
-                  Bypasses terse compression on destructive commands (`rm -rf`, `DROP TABLE`), CVE/security alerts, or when explicit detailed explanations are asked.
+                  {t('Bypasses terse compression on destructive commands (`rm -rf`, `DROP TABLE`), CVE/security alerts, or when explicit detailed explanations are asked.')}
                 </p>
               </div>
               <Toggle
@@ -322,7 +323,7 @@
                     onclick={() => copyToClipboard(cavemanPromptPreview)}
                     class="px-2 py-0.5 rounded bg-surface-1 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
                   >
-                    Copy Prompt
+                    {t('Copy Prompt')}
                   </button>
                 {/if}
               </div>
@@ -375,7 +376,7 @@
               <div class="flex items-center justify-between flex-wrap gap-2">
                 <span class="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
                   <span class="material-symbols-outlined text-sm">compress</span>
-                  Live Prompt Compressor Bench
+                  {t('Live Prompt Compressor Bench')}
                 </span>
                 <div class="flex items-center gap-1.5">
                   <span class="text-[11px] text-text-muted mr-1">Sample Presets:</span>
@@ -406,7 +407,7 @@
               <textarea
                 bind:value={cavemanTestInput}
                 rows={3}
-                placeholder="Type user message here to test input pre-compression (e.g. 'Hello, please help me to...')"
+                placeholder={t("Type user message here to test input pre-compression (e.g. 'Hello, please help me to...')")}
                 class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 border border-border focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
               ></textarea>
 
@@ -417,7 +418,7 @@
                     onclick={() => { cavemanTestInput = ''; cavemanTestResult = null; }}
                     class="px-3 py-1.5 rounded text-xs text-text-muted hover:text-text-main cursor-pointer"
                   >
-                    Clear
+                    {t('Clear')}
                   </button>
                 {/if}
                 <button
@@ -428,10 +429,10 @@
                 >
                   {#if cavemanTestLoading}
                     <span class="material-symbols-outlined text-sm animate-spin">refresh</span>
-                    Compressing...
+                    {t('Compressing...')}
                   {:else}
                     <span class="material-symbols-outlined text-sm">bolt</span>
-                    Compress Prompt
+                    {t('Compress Prompt')}
                   {/if}
                 </button>
               </div>
@@ -440,7 +441,7 @@
                 <div class="mt-3 p-3 rounded-lg bg-surface-1 border border-border space-y-3">
                   <!-- Metrics header -->
                   <div class="flex items-center justify-between flex-wrap gap-2 text-xs">
-                    <span class="text-xs font-medium text-text-muted">Compressed Result:</span>
+                    <span class="text-xs font-medium text-text-muted">{t('Compressed Result:')}</span>
                     <div class="flex items-center gap-2 font-mono text-xs">
                       <span class="text-text-muted">Orig: {cavemanTestResult.originalTokens} tok</span>
                       <span>→</span>
@@ -461,7 +462,7 @@
                       onclick={() => copyToClipboard(cavemanTestResult?.text || '')}
                       class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
                     >
-                      Copy
+                      {t('Copy')}
                     </button>
                   </div>
                 </div>

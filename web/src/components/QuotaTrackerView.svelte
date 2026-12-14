@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   // Port of Next.js ProviderLimits page logic for the Go dashboard quota page.
   // Matches upstream behavior: paginated provider fetch, per-connection quota
   // fetch + localStorage cache, auto-refresh w/ countdown + page visibility,
@@ -1008,14 +1009,14 @@
                           {:else}
                             <span
                               class="rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:text-violet-300"
-                              title="Plan tier"
+                              title={t('Plan tier')}
                             >
                               {tierLabel}
                             </span>
                           {/if}
                         {/if}
                         {#if expiry.absolute}
-                          <span title={expiry.expired ? 'This plan has ended' : 'Plan end date'}>
+                          <span title={expiry.expired ? t('This plan has ended') : t('Plan end date')}>
                             {expiry.expired ? 'Ended' : 'Renews by'} {expiry.absolute}
                             {#if expiry.relative}
                               <span class="text-text-muted/60">· in {expiry.relative}</span>
@@ -1168,8 +1169,8 @@
                   type="button"
                   onclick={() => refreshProvider(conn.id, conn.provider)}
                   disabled={isLoading || rowBusy}
-                  aria-label="Refresh quota"
-                  title="Refresh quota"
+                  aria-label={t('Refresh quota')}
+                  title={t('Refresh quota')}
                   class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main disabled:opacity-50 cursor-pointer"
                 >
                   <span
@@ -1184,8 +1185,8 @@
                   type="button"
                   onclick={() => openEditModal(conn)}
                   disabled={rowBusy}
-                  aria-label="Edit connection"
-                  title="Edit connection"
+                  aria-label={t('Edit connection')}
+                  title={t('Edit connection')}
                   class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-3 hover:text-primary disabled:opacity-50 cursor-pointer"
                 >
                   <span class="material-symbols-outlined text-[18px]">edit</span>
@@ -1196,8 +1197,8 @@
                   type="button"
                   onclick={() => handleDeleteConnection(conn.id)}
                   disabled={rowBusy}
-                  aria-label="Delete connection"
-                  title="Delete connection"
+                  aria-label={t('Delete connection')}
+                  title={t('Delete connection')}
                   class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50 cursor-pointer"
                 >
                   <span
@@ -1209,7 +1210,7 @@
 
                 <div
                   class="inline-flex items-center pl-0.5"
-                  title={isActive ? 'Disable connection' : 'Enable connection'}
+                  title={isActive ? t('Disable connection') : t('Enable connection')}
                 >
                   <Toggle
                     size="sm"
@@ -1232,11 +1233,11 @@
               </div>
             {:else if error}
               <div class="py-5 text-center">
-                <p class="text-xs text-text-muted">{error}</p>
+                <p class="text-xs text-text-muted" role="alert">{t(error)}</p>
               </div>
             {:else if quota?.message}
               <div class="py-5 text-center">
-                <p class="text-xs text-text-muted">{quota.message}</p>
+                <p class="text-xs text-text-muted">{t(quota.message)}</p>
               </div>
             {:else}
               <QuotaTable
@@ -1250,7 +1251,7 @@
               />
               {#if visibleQuotas.length === 0 && rawQuotas.length === 0}
                 <div class="py-3 text-center text-xs text-text-muted">
-                  Account active. No quota limits tracked.
+                  {t('Account active. No quota limits tracked.')}
                 </div>
               {/if}
             {/if}
@@ -1299,7 +1300,7 @@
               if (Number.isFinite(nextPageSize)) handlePageSizeChange(nextPageSize)
             }}
             class="h-8 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
-            aria-label="Accounts per page"
+            aria-label={t('Accounts per page')}
           >
             {#each ACCOUNT_PAGE_SIZE_OPTIONS as option (option)}
               <option value={String(option)}>{option} / page</option>
@@ -1316,26 +1317,27 @@
             onkeydown={handleCustomPageSizeKeydown}
             class="h-8 w-20 rounded-lg border border-border-subtle bg-surface-2 px-2 text-xs text-text-main outline-none transition-colors hover:bg-surface-3"
             aria-label="Custom accounts per page"
-            placeholder="Custom"
+            placeholder={t('Custom')}
           />
           <span class="text-xs text-text-muted">
             Page {pagination.page} / {pagination.totalPages}
           </span>
         </div>
         <div class="flex items-center gap-1.5">
+          {#if pagination.totalPages > 1}
           <button
             type="button"
             onclick={() => (page = 1)}
             disabled={pagination.page <= 1 || connectionsLoading || refreshingAll}
             class="flex h-11 sm:h-8 items-center rounded-lg border border-border-subtle px-3 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            First Page
+            {t('First Page')}
           </button>
           <button
             type="button"
             onclick={() => (page = Math.max(1, page - 1))}
             disabled={pagination.page <= 1 || connectionsLoading || refreshingAll}
-            aria-label="Previous accounts page"
+            aria-label={t('Previous accounts page')}
             class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <span class="material-symbols-outlined text-[16px]">chevron_left</span>
@@ -1344,7 +1346,7 @@
             type="button"
             onclick={() => (page = Math.min(pagination.totalPages, page + 1))}
             disabled={pagination.page >= pagination.totalPages || connectionsLoading || refreshingAll}
-            aria-label="Next accounts page"
+            aria-label={t('Next accounts page')}
             class="tap-target flex h-11 sm:h-8 w-8 items-center justify-center rounded-lg border border-border-subtle text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <span class="material-symbols-outlined text-[16px]">chevron_right</span>
@@ -1355,8 +1357,9 @@
             disabled={pagination.page >= pagination.totalPages || connectionsLoading || refreshingAll}
             class="flex h-11 sm:h-8 items-center rounded-lg border border-border-subtle px-3 text-xs text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Last Page
+            {t('Last Page')}
           </button>
+          {/if}
         </div>
       </div>
     </div>

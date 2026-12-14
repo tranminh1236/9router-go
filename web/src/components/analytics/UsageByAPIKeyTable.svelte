@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   /**
    * Usage per client API key — the keys created inside the gateway.
    *
@@ -132,13 +133,13 @@
       <table class="w-full text-left border-collapse text-xs font-body">
         <thead class="bg-surface-2 border-b border-border uppercase font-semibold">
           <tr>
-            <th class="py-3 px-4">API Key</th>
-            <th class="py-3 px-4">Status</th>
-            <th class="py-3 px-4 text-right">Requests</th>
+            <th class="py-3 px-4">{t('API Key')}</th>
+            <th class="py-3 px-4">{t('Status')}</th>
+            <th class="py-3 px-4 text-right">{t('Requests')}</th>
             <th class="py-3 px-4 text-right">In Tokens</th>
             <th class="py-3 px-4 text-right">Out Tokens</th>
             <th class="py-3 px-4 text-right">Cached Tokens</th>
-            <th class="py-3 px-4 text-right">Total Cost</th>
+            <th class="py-3 px-4 text-right">{t('Total Cost')}</th>
             <th class="py-3 px-4 text-right">Share</th>
             <th class="py-3 px-4 text-right">Last Used</th>
           </tr>
@@ -156,9 +157,9 @@
               </td>
               <td class="py-3 px-4">
                 {#if item.id && item.active}
-                  <Badge variant="success" size="sm">Active</Badge>
+                  <Badge variant="success" size="sm">{t('Active')}</Badge>
                 {:else if item.id}
-                  <Badge variant="warning" size="sm">Disabled</Badge>
+                  <Badge variant="warning" size="sm">{t('Disabled')}</Badge>
                 {:else}
                   <Badge variant="neutral" size="sm">Untracked</Badge>
                 {/if}

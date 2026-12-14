@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { Check, Copy, Play } from 'lucide-svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Card from '../../lib/ui/Card.svelte'
@@ -34,7 +35,7 @@
     <div class="flex items-center gap-1.5 min-w-0">
       {#if testResult}
         <Badge variant={testResult.ok ? 'success' : 'error'} size="sm" dot>
-          {testResult.ok ? `${testResult.latency}ms` : 'Failed'}
+          {testResult.ok ? `${testResult.latency}ms` : t('Failed')}
         </Badge>
       {/if}
     </div>

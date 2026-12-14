@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -251,7 +252,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
       <div class="flex items-center justify-between gap-4">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <p class="font-medium">
-            Compress tool output{' '}
+            {t('Compress tool output')}{' '}
             <a
               href="https://github.com/rtk-ai/rtk"
               target="_blank"
@@ -262,7 +263,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             </a>
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {rtkEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {rtkEnabled ? 'Active' : 'Disabled'}
+            {rtkEnabled ? t('Active') : t('Disabled')}
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -271,8 +272,8 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
               type="button"
               onclick={() => (rtkExpanded = !rtkExpanded)}
               class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
-              title={rtkExpanded ? 'Hide settings' : 'Configure'}
-              aria-label={rtkExpanded ? 'Hide RTK settings' : 'Configure RTK'}
+              title={rtkExpanded ? t('Hide settings') : t('Configure')}
+              aria-label={rtkExpanded ? t('Hide RTK settings') : t('Configure RTK')}
               aria-expanded={rtkExpanded}
             >
               <span class="material-symbols-outlined text-base transition-transform {rtkExpanded ? 'rotate-180' : ''}">
@@ -303,7 +304,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                 ? 'bg-primary text-white shadow-sm'
                 : 'text-text-muted hover:text-text-main'}"
             >
-              Simple
+              {t('Simple')}
             </button>
             <button
               type="button"
@@ -323,7 +324,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
           <div class="space-y-4 rounded-lg bg-surface-2/40 p-4 border border-border">
             <!-- Intensity pills -->
             <div>
-              <p class="text-xs font-medium text-text-muted mb-2">Compression Intensity</p>
+              <p class="text-xs font-medium text-text-muted mb-2">{t('Compression Intensity')}</p>
               <div class="flex items-center gap-2 flex-wrap">
                 {#each [
                   { id: 'minimal', label: 'Minimal', desc: 'Preserve maximal context (2x lines & chars)' },
@@ -348,7 +349,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="flex flex-col gap-1.5">
                 <label for="rtk-max-lines" class="text-xs font-medium text-text-muted flex justify-between">
-                  <span>Max Lines per Tool Result</span>
+                  <span>{t('Max Lines per Tool Result')}</span>
                   <span class="font-mono text-primary">{rtkMaxLines} lines</span>
                 </label>
                 <input
@@ -384,7 +385,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <!-- Deduplication toggle -->
             <div class="flex items-center justify-between pt-2 border-t border-border/60">
               <div>
-                <p class="text-xs font-medium text-text-main">Consecutive Line Deduplication</p>
+                <p class="text-xs font-medium text-text-main">{t('Consecutive Line Deduplication')}</p>
                 <p class="text-[11px] text-text-muted">Collapse repetitive log entries into "... (repeated N times)"</p>
               </div>
               <Toggle
@@ -395,7 +396,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
 
             <!-- Enabled category badges -->
             <div class="pt-2 border-t border-border/60">
-              <p class="text-xs font-medium text-text-muted mb-2">Active Category Filters</p>
+              <p class="text-xs font-medium text-text-muted mb-2">{t('Active Category Filters')}</p>
               <div class="flex items-center gap-2 flex-wrap">
                 {#each [
                   { id: 'git', label: 'Git (diff/log/status)' },
@@ -419,13 +420,13 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <div>
-                  <p class="text-xs font-medium text-text-main">Granular Filter Controls (55 Filters)</p>
-                  <p class="text-[11px] text-text-muted">Configure active OmniRoute rules per category or toggle individual tool filters</p>
+                  <p class="text-xs font-medium text-text-main">{t('Granular Filter Controls (55 Filters)')}</p>
+                  <p class="text-[11px] text-text-muted">{t('Configure active OmniRoute rules per category or toggle individual tool filters')}</p>
                 </div>
                 {#if rtkFiltersLoading}
                   <span class="text-xs text-text-muted flex items-center gap-1">
                     <span class="material-symbols-outlined text-xs animate-spin">refresh</span>
-                    Loading filters...
+                    {t('Loading filters...')}
                   </span>
                 {/if}
               </div>
@@ -450,7 +451,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                         type="button"
                         onclick={() => toggleFilterCategoryExpand(group.key)}
                         class="p-0.5 rounded text-text-muted hover:text-text-main cursor-pointer"
-                        title={isExpanded ? 'Collapse' : 'Expand'}
+                        title={isExpanded ? t('Collapse') : t('Expand')}
                       >
                         <span class="material-symbols-outlined text-base transition-transform {isExpanded ? 'rotate-90' : ''}">
                           chevron_right
@@ -468,7 +469,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                     </div>
                     <div class="flex items-center gap-2 shrink-0 ml-2">
                       <span class="text-[11px] font-medium {isCatOn ? 'text-primary' : 'text-text-muted'}">
-                        {isCatOn ? 'Enabled' : 'Disabled'}
+                        {isCatOn ? t('Enabled') : t('Disabled')}
                       </span>
                       <Toggle
                         size="sm"
@@ -507,8 +508,8 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
             <!-- Raw output retention selector -->
             <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-border/60">
               <div>
-                <p class="text-xs font-medium text-text-main">Raw Output Retention</p>
-                <p class="text-[11px] text-text-muted">Retain uncompressed raw tool execution outputs for debugging</p>
+                <p class="text-xs font-medium text-text-main">{t('Raw Output Retention')}</p>
+                <p class="text-[11px] text-text-muted">{t('Retain uncompressed raw tool execution outputs for debugging')}</p>
               </div>
               <div class="flex items-center gap-1.5">
                 {#each [
@@ -534,7 +535,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
               <div class="flex items-center justify-between flex-wrap gap-2">
                 <span class="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
                   <span class="material-symbols-outlined text-sm">science</span>
-                  Live Test Bench
+                  {t('Live Test Bench')}
                 </span>
                 <div class="flex items-center gap-1.5">
                   <span class="text-[11px] text-text-muted mr-1">Sample Presets:</span>
@@ -565,7 +566,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
               <textarea
                 bind:value={rtkTestInput}
                 rows={4}
-                placeholder="Paste sample tool output here (e.g. git diff, npm test, docker logs)..."
+                placeholder={t('Paste sample tool output here (e.g. git diff, npm test, docker logs)...')}
                 class="w-full px-3 py-2 text-xs font-mono rounded bg-surface-1 border border-border focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
               ></textarea>
 
@@ -576,7 +577,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                     onclick={() => { rtkTestInput = ''; rtkTestResult = null; }}
                     class="px-3 py-1.5 rounded text-xs text-text-muted hover:text-text-main cursor-pointer"
                   >
-                    Clear
+                    {t('Clear')}
                   </button>
                 {/if}
                 <button
@@ -587,10 +588,10 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                 >
                   {#if rtkTestLoading}
                     <span class="material-symbols-outlined text-sm animate-spin">refresh</span>
-                    Compressing...
+                    {t('Compressing...')}
                   {:else}
                     <span class="material-symbols-outlined text-sm">compress</span>
-                    Compress Output
+                    {t('Compress Output')}
                   {/if}
                 </button>
               </div>
@@ -627,7 +628,7 @@ f6e5d4c3b2a1   redis:7-alpine "docker-entrypoint.s…"   2 hours ago     Up 2 ho
                       onclick={() => copyToClipboard(rtkTestResult?.text || '')}
                       class="absolute top-2 right-2 px-2 py-1 rounded bg-surface-2 border border-border text-[10px] text-text-muted hover:text-text-main cursor-pointer"
                     >
-                      Copy
+                      {t('Copy')}
                     </button>
                   </div>
                 </div>

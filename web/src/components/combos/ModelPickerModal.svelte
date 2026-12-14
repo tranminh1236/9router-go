@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import type { CustomModelEntry } from "../../lib/customModels"
   import { Info, Search, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection, type ProviderNode } from '../../api/client'
@@ -149,8 +150,8 @@
             <button
               type="button"
               onclick={onClose}
-              aria-label="Close"
-              title="Close"
+              aria-label={t('Close')}
+              title={t('Close')}
               class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center"
             >
               <span class="text-[9px] font-bold text-white leading-none">✕</span>
@@ -160,22 +161,22 @@
           </div>
           <h2 class="text-lg font-semibold text-text-main">
             {target === 'vision'
-              ? 'Add Vision Model'
+              ? t('Add Vision Model')
               : target === 'audio'
-                ? 'Add Audio Model'
+                ? t('Add Audio Model')
                 : target === 'judge'
-                  ? 'Select Judge Model'
+                  ? t('Select Judge Model')
                   : target === 'router'
-                    ? 'Select System One Router'
+                    ? t('Select System One Router')
                     : target === 'key'
-                      ? 'Models this key may call'
-                      : 'Add Model to Combo'}
+                      ? t('Models this key may call')
+                      : t('Add Model to Combo')}
           </h2>
         </div>
         <button
           type="button"
           onclick={onClose}
-          aria-label="Close"
+          aria-label={t('Close')}
           class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
         >
           <X class="w-4 h-4" />
@@ -188,7 +189,7 @@
         <span>
           {target === 'key'
             ? 'Click to add or remove a model. The change is applied when the policy is saved.'
-            : 'Click to add, click again to remove. Changes are saved automatically.'}
+            : t('Click to add, click again to remove. Changes are saved automatically.')}
         </span>
       </div>
 
@@ -198,7 +199,7 @@
           <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
           <input
             type="text"
-            placeholder="Search models (e.g. claude -haiku, !embed, /regex/)..."
+            placeholder={t('Search models (e.g. claude -haiku, !embed, /regex/)...')}
             bind:value={searchQuery}
             class="w-full bg-surface border border-border rounded pl-8 pr-24 py-1.5 text-xs text-text-main placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-brand-500/50"
           />
@@ -212,7 +213,7 @@
               <button
                 type="button"
                 onclick={clearSearch}
-                aria-label="Clear search"
+                aria-label={t('Clear search')}
                 class="p-1 rounded text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors"
               >
                 <X class="w-3.5 h-3.5" />
@@ -228,7 +229,7 @@
         {#if filteredCombos.length > 0}
           <div>
             <div class="flex items-center gap-1.5 mb-1.5 sticky top-0 bg-surface py-0.5 z-10">
-              <span class="text-xs font-medium text-brand-500">Combos</span>
+              <span class="text-xs font-medium text-brand-500">{t('Combos')}</span>
               <span class="text-[10px] text-text-muted">({filteredCombos.length})</span>
             </div>
             <div class="flex flex-wrap gap-1.5">
@@ -279,7 +280,7 @@
         {#if filteredCombos.length === 0 && filteredGroups.length === 0}
           <div class="text-center py-4 text-text-muted">
             <Search class="w-6 h-6 mx-auto mb-1 opacity-50" />
-            <p class="text-xs">No models found</p>
+            <p class="text-xs">{t('No models found')}</p>
           </div>
         {/if}
       </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { ChevronRight, Globe, Layers, Plus, Search, Trash2, X } from 'lucide-svelte'
   import { api, type Combo, type ProviderConnection } from '../../api/client'
   import { getProvidersByKind, type ProviderCatalogItem } from '../../lib/providers'
@@ -124,7 +125,7 @@
         </div>
       </div>
       <Button size="sm" onclick={() => openCreateDialog(kind)}>
-        <Plus class="w-3.5 h-3.5 mr-1" /> Create Combo
+        <Plus class="w-3.5 h-3.5 mr-1" /> {t('Create Combo')}
       </Button>
     </div>
 
@@ -160,7 +161,7 @@
                   <span class="text-[10px] text-text-muted ml-1">+{models.length - 6}</span>
                 {/if}
               </div>
-              <span class="text-[11px] text-text-muted shrink-0 font-medium">{models.length} {models.length === 1 ? 'model' : 'models'}</span>
+              <span class="text-[11px] text-text-muted shrink-0 font-medium">{models.length} {models.length === 1 ? 'model' : t('models')}</span>
               <ChevronRight class="w-4 h-4 text-text-muted group-hover:text-text-main transition-colors shrink-0" />
             </div>
           </div>
@@ -190,17 +191,17 @@
                 <h3 class="font-semibold text-sm text-text-main group-hover:text-brand-500 transition-colors truncate">{p.name}</h3>
                 <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
                   {#if p.noAuth}
-                    <Badge variant="success" size="sm">Ready</Badge>
+                    <Badge variant="success" size="sm">{t('Ready')}</Badge>
                   {:else if stats.allDisabled}
-                    <Badge variant="default" size="sm">Disabled</Badge>
+                    <Badge variant="default" size="sm">{t('Disabled')}</Badge>
                   {:else if stats.total === 0}
-                    <span class="text-xs text-text-muted">No connections</span>
+                    <span class="text-xs text-text-muted">{t('No connections')}</span>
                   {:else}
                     {#if stats.connected > 0}
-                      <Badge variant="success" size="sm" dot>{stats.connected} Connected</Badge>
+                      <Badge variant="success" size="sm" dot>{stats.connected} {t('Connected')}</Badge>
                     {/if}
                     {#if stats.error > 0}
-                      <Badge variant="error" size="sm" dot>{stats.error} Error</Badge>
+                      <Badge variant="error" size="sm" dot>{stats.error} {t('Error')}</Badge>
                     {/if}
                     {#if stats.connected === 0 && stats.error === 0}
                       <Badge variant="default" size="sm">{stats.total} Added</Badge>
@@ -231,16 +232,16 @@
   >
     <div class="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl space-y-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-text-main">Create {creatingKind === 'webSearch' ? 'Web Search' : 'Web Fetch'} Combo</h3>
+        <h3 class="text-base font-semibold text-text-main">{t('Create')} {creatingKind === 'webSearch' ? 'Web Search' : 'Web Fetch'} Combo</h3>
         <button onclick={() => (creatingKind = null)} class="text-text-muted hover:text-text-main cursor-pointer"><X class="w-5 h-5" /></button>
       </div>
       <div>
-        <label for="new-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
+        <label for="new-combo-name" class="block text-xs font-medium text-text-muted mb-1">{t('Combo Name')}</label>
         <input id="new-combo-name" type="text" bind:value={newComboName} class="w-full px-3 py-2 text-sm rounded-lg border border-border bg-bg text-text-main focus:outline-none focus:border-brand-500" placeholder="e.g. search-combo-1" />
       </div>
       <div class="flex justify-end gap-2 pt-2">
-        <Button variant="secondary" size="sm" onclick={() => (creatingKind = null)}>Cancel</Button>
-        <Button size="sm" loading={isSubmitting} onclick={handleCreateCombo}>Create</Button>
+        <Button variant="secondary" size="sm" onclick={() => (creatingKind = null)}>{t('Cancel')}</Button>
+        <Button size="sm" loading={isSubmitting} onclick={handleCreateCombo}>{t('Create')}</Button>
       </div>
     </div>
   </div>
@@ -259,7 +260,7 @@
         <button onclick={() => (managingCombo = null)} class="text-text-muted hover:text-text-main cursor-pointer"><X class="w-5 h-5" /></button>
       </div>
       <div>
-        <label for="edit-combo-name" class="block text-xs font-medium text-text-muted mb-1">Combo Name</label>
+        <label for="edit-combo-name" class="block text-xs font-medium text-text-muted mb-1">{t('Combo Name')}</label>
         <input id="edit-combo-name" type="text" bind:value={manageName} class="w-full px-3 py-2 text-sm rounded-lg border border-border bg-bg text-text-main focus:outline-none focus:border-brand-500" />
       </div>
       <div>
@@ -271,7 +272,7 @@
             {#each manageModels as model, idx}
               <div class="flex items-center justify-between px-3 py-1.5 rounded-lg border border-border bg-bg text-xs">
                 <span class="font-mono">{model}</span>
-                <button type="button" onclick={() => removeModelFromManage(idx)} class="text-red-500 hover:text-red-600 cursor-pointer" title="Remove"><X class="w-4 h-4" /></button>
+                <button type="button" onclick={() => removeModelFromManage(idx)} class="text-red-500 hover:text-red-600 cursor-pointer" title={t('Remove')}><X class="w-4 h-4" /></button>
               </div>
             {/each}
           </div>
@@ -292,10 +293,10 @@
         </div>
       </div>
       <div class="flex items-center justify-between pt-4 border-t border-border">
-        <Button variant="danger" size="sm" onclick={handleDeleteCombo}><Trash2 class="w-4 h-4 mr-1" /> Delete</Button>
+        <Button variant="danger" size="sm" onclick={handleDeleteCombo}><Trash2 class="w-4 h-4 mr-1" /> {t('Delete')}</Button>
         <div class="flex gap-2">
-          <Button variant="secondary" size="sm" onclick={() => (managingCombo = null)}>Cancel</Button>
-          <Button size="sm" loading={isSubmitting} onclick={handleSaveCombo}>Save Changes</Button>
+          <Button variant="secondary" size="sm" onclick={() => (managingCombo = null)}>{t('Cancel')}</Button>
+          <Button size="sm" loading={isSubmitting} onclick={handleSaveCombo}>{t('Save Changes')}</Button>
         </div>
       </div>
     </div>

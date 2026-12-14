@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Per-model capability editor (the "model editor"). An operator pins any of
   // the eleven capability fields on one provider+model pair; a field left on
   // Auto is absent from the payload, so detection still answers it. This is the
@@ -168,7 +169,7 @@
         <button
           type="button"
           onclick={onClose}
-          aria-label="Close"
+          aria-label={t('Close')}
           class="shrink-0 rounded-md p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
         >
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
@@ -176,7 +177,7 @@
       </div>
 
       {#if loading}
-        <p class="py-6 text-center text-sm text-text-muted">Loading…</p>
+        <p class="py-6 text-center text-sm text-text-muted">{t('Loading…')}</p>
       {:else if error && fields.length === 0}
         <p class="py-4 text-sm text-red-500">{error}</p>
       {:else}
@@ -248,7 +249,7 @@
             onclick={onClose}
             class="rounded-lg px-3 py-1.5 text-xs font-medium text-text-muted hover:bg-surface-2 hover:text-text-main"
           >
-            Close
+            {t('Close')}
           </button>
           <button
             type="button"
@@ -256,7 +257,7 @@
             disabled={saving || anyNumberError}
             class="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
           >
-            {saving ? 'Saving…' : 'Save'}
+            {saving ? t('Saving…') : t('Save')}
           </button>
         </div>
       {/if}

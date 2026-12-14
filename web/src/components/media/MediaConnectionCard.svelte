@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { Clock } from 'lucide-svelte'
   import type { ProviderConnection } from '../../api/client'
   import Card from '../../lib/ui/Card.svelte'
@@ -53,6 +54,6 @@
       <Clock class="w-3.5 h-3.5 {isTesting ? 'animate-spin' : ''}" />
       <span>{isTesting ? 'Pinging…' : latency !== undefined && latency !== null ? `${latency}ms` : 'Ping'}</span>
     </button>
-    <Toggle size="sm" checked={isMediaActive} disabled={toggleLocked || conn.isActive !== 1} onChange={onToggle} title={toggleLocked || conn.isActive !== 1 ? 'Disabled for all services on the Providers page' : isMediaActive ? 'Disable' : 'Enable'} />
+    <Toggle size="sm" checked={isMediaActive} disabled={toggleLocked || conn.isActive !== 1} onChange={onToggle} title={toggleLocked || conn.isActive !== 1 ? 'Disabled for all services on the Providers page' : isMediaActive ? t('Disable') : t('Enable')} />
   </div>
 </Card>

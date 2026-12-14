@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import {
     ArrowDown,
     ArrowUp,
@@ -378,21 +379,22 @@
 
 <Modal
   {isOpen}
+  showLanguage
   onClose={onClose}
-  title={editingCombo ? 'Edit Combo' : 'Create Combo'}
+  title={editingCombo ? t('Edit Combo') : t('Create Combo')}
   size="lg"
 >
   <div class="flex flex-col gap-3">
     <!-- Name -->
     <div>
       <Input
-        label="Combo Name"
+        label={t('Combo Name')}
         bind:value={modalName}
         placeholder="my-combo"
         error={modalNameError}
       />
       <p class="text-[10px] text-text-muted mt-0.5">
-        Only letters, numbers, -, _ and . allowed
+        {t('Only letters, numbers, -, _ and . allowed')}
       </p>
     </div>
 
@@ -416,7 +418,7 @@
     <div class="rounded-lg border border-border bg-surface-2 p-3">
       <div class="flex items-center gap-2">
         <span class="material-symbols-outlined text-[18px] text-brand-500">timer</span>
-        <label for="combo-response-timeout" class="text-sm font-medium">Model response timeout</label>
+        <label for="combo-response-timeout" class="text-sm font-medium">{t('Model response timeout')}</label>
         <div class="ml-auto flex items-center gap-1.5">
           <input
             id="combo-response-timeout"
@@ -437,7 +439,7 @@
       {/if}
       <div class="mt-3 flex items-center gap-2 border-t border-border pt-3 {timeoutMs ? '' : 'opacity-50'}">
         <span class="material-symbols-outlined text-[18px] text-text-muted">hourglass_top</span>
-        <label for="combo-response-grace" class="text-sm font-medium">Grace period after a timeout</label>
+        <label for="combo-response-grace" class="text-sm font-medium">{t('Grace period after a timeout')}</label>
         <div class="ml-auto flex items-center gap-1.5">
           <input
             id="combo-response-grace"
@@ -468,14 +470,14 @@
          reach the mechanism that produced it. -->
     <div>
       <div class="flex items-center justify-between mb-1.5">
-        <label class="text-sm font-medium">Smart rules</label>
+        <label class="text-sm font-medium">{t('Smart rules')}</label>
         <button
           type="button"
           onclick={addRule}
           class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer"
         >
           <Plus class="w-3 h-3" />
-          <span>Add rule</span>
+          <span>{t('Add rule')}</span>
         </button>
       </div>
       <p class="text-[10px] text-text-muted mb-2">
@@ -486,7 +488,7 @@
         <div
           class="text-center py-3 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01] text-[11px] text-text-muted italic"
         >
-          No rules — this combo holds only the models you picked.
+          {t('No rules — this combo holds only the models you picked.')}
         </div>
       {:else}
         <div class="flex flex-col gap-2">
@@ -498,7 +500,7 @@
                   checked={rule.enabled}
                   onchange={(e) => (rule.enabled = e.currentTarget.checked)}
                   class="size-3.5 shrink-0 cursor-pointer accent-brand-500"
-                  title={rule.enabled ? 'Rule is on' : 'Rule is off'}
+                  title={rule.enabled ? t('Rule is on') : t('Rule is off')}
                 />
                 <input
                   type="text"
@@ -511,7 +513,7 @@
                   type="button"
                   onclick={() => removeRule(idx)}
                   class="shrink-0 rounded p-1 text-text-muted hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
-                  title="Remove rule"
+                  title={t('Remove rule')}
                 >
                   <X class="w-3.5 h-3.5" />
                 </button>
@@ -521,20 +523,20 @@
                   value={rule.mode}
                   onchange={(e) => (rule.mode = e.currentTarget.value as SmartRule['mode'])}
                   class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
-                  title="How the pattern is matched"
+                  title={t('How the pattern is matched')}
                 >
                   {#each SMART_RULE_MODES as mode (mode.value)}
-                    <option value={mode.value}>{mode.label}</option>
+                    <option value={mode.value}>{t(mode.label)}</option>
                   {/each}
                 </select>
                 <select
                   value={rule.effect}
                   onchange={(e) => (rule.effect = e.currentTarget.value as SmartRule['effect'])}
                   class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer"
-                  title="Add matching models, or keep them out"
+                  title={t('Add matching models, or keep them out')}
                 >
-                  <option value="include">Add</option>
-                  <option value="exclude">Exclude</option>
+                  <option value="include">{t('Add')}</option>
+                  <option value="exclude">{t('Exclude')}</option>
                 </select>
                 <label class="flex items-center gap-1 text-[10px] text-text-muted" title="0 means no cap">
                   <span>max</span>
@@ -546,7 +548,7 @@
                     class="w-14 rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500"
                   />
                 </label>
-                <label class="flex items-center gap-1 text-[10px] text-text-muted" title="Also match embedding, image, tts and stt models">
+                <label class="flex items-center gap-1 text-[10px] text-text-muted" title={t('Also match embedding, image, tts and stt models')}>
                   <input
                     type="checkbox"
                     checked={rule.allKinds}
@@ -576,10 +578,10 @@
           >
             {#if isLoadingModels}
               <span class="size-3 animate-spin rounded-full border-2 border-brand-500/30 border-t-brand-500"></span>
-              <span>Loading…</span>
+              <span>{t('Loading…')}</span>
             {:else}
               <Layers class="w-3.5 h-3.5" />
-              <span>Load matching models</span>
+              <span>{t('Load matching models')}</span>
             {/if}
           </button>
           {#if loadDelta}
@@ -605,7 +607,7 @@
         <div class="mt-2 rounded-lg border border-border bg-surface-2 p-2">
           <div class="flex items-center justify-between mb-1">
             <span class="text-[10px] font-medium text-text-muted">
-              {previewMembers.length} model{previewMembers.length === 1 ? '' : 's'} would join
+              {previewMembers.length} model{previewMembers.length === 1 ? '' : 's'} {t('would join')}
             </span>
             <button
               type="button"
@@ -613,7 +615,7 @@
               disabled={isLoadingModels}
               class="text-[10px] font-medium text-brand-500 hover:underline cursor-pointer disabled:opacity-50"
             >
-              Load all
+              {t('Load all')}
             </button>
           </div>
           <div class="flex flex-wrap gap-1">
@@ -621,7 +623,7 @@
               {@const owner = ruleOwning(member)}
               <span
                 class="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-main"
-                title={owner ? `owned by rule ${owner.id}` : 'already a member'}
+                title={owner ? `owned by rule ${owner.id}` : t('already a member')}
               >
                 <span class="truncate max-w-[220px]">{member}</span>
                 {#if owner}
@@ -629,7 +631,7 @@
                     type="button"
                     onclick={() => excludeMember(member)}
                     class="shrink-0 rounded p-0.5 text-text-muted hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
-                    title="Exclude this model from the rule that claims it"
+                    title={t('Exclude this model from the rule that claims it')}
                   >
                     <X class="w-2.5 h-2.5" />
                   </button>
@@ -643,7 +645,7 @@
     <!-- Models -->
     <div>
       <div class="flex flex-wrap items-center justify-between gap-y-1.5 mb-1.5">
-        <label class="text-sm font-medium">Models</label>
+        <label class="text-sm font-medium">{t('Models')}</label>
         <div class="flex flex-wrap items-center gap-1.5">
           <!-- Sort: a one-shot reorder of the stored list. The operator picks
                an option, the list is rewritten, and anything can be dragged
@@ -653,10 +655,10 @@
             value={sortKey}
             onchange={(e) => applySort(e.currentTarget.value as ComboSortKey)}
             class="rounded border border-border bg-surface px-1.5 py-0.5 text-[11px] text-text-main focus:outline-none focus:border-brand-500 cursor-pointer shrink-0"
-            title="Reorder the members once. You can drag anything back afterwards."
+            title={t('Reorder the members once. You can drag anything back afterwards.')}
           >
             {#each COMBO_SORT_OPTIONS as opt (opt.value)}
-              <option value={opt.value} title={opt.hint}>{opt.label}</option>
+              <option value={opt.value} title={opt.hint ? t(opt.hint) : undefined}>{t(opt.label)}</option>
             {/each}
           </select>
           {#if sortNote}
@@ -668,7 +670,7 @@
             class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-500 hover:bg-brand-500/10 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus class="w-3 h-3 shrink-0" />
-            <span>Add Models Manually</span>
+            <span>{t('Add Models Manually')}</span>
           </button>
           <!-- Test Models: dead/alive check for draft models -->
           <button
@@ -676,20 +678,20 @@
             disabled={models.length === 0 || isTestingDraft}
             onclick={handleTestDraftModels}
             class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
-            title={models.length === 0 ? "No models to test" : isTestingDraft ? "Testing draft models..." : "Test draft models (Dead/Alive check)"}
+            title={models.length === 0 ? t('No models to test') : isTestingDraft ? t('Testing draft models...') : t('Test draft models (Dead/Alive check)')}
           >
             {#if isTestingDraft}
               <span class="material-symbols-outlined animate-spin text-[12px] text-brand-500 shrink-0">progress_activity</span>
             {:else}
               <span class="material-symbols-outlined text-[13px] shrink-0">play_circle</span>
             {/if}
-            <span class="hidden sm:inline">{isTestingDraft ? "Testing..." : "Test Models"}</span>
+            <span class="hidden sm:inline">{isTestingDraft ? t('Testing...') : t('Test Models')}</span>
           </button>
           {#if Object.keys(draftTestResults).length > 0}
             {@const alive = Object.values(draftTestResults).filter((r) => r.ok).length}
             {@const total = Object.keys(draftTestResults).length}
             <span class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0 whitespace-nowrap">
-              {alive}/{total} Alive
+              {alive}/{total} {t('Alive')}
             </span>
           {/if}
         </div>
@@ -698,7 +700,7 @@
       {#if models.length === 0}
         <div class="text-center py-4 border border-dashed border-black/10 dark:border-white/10 rounded-lg bg-black/[0.01] dark:bg-white/[0.01]">
           <Layers class="w-6 h-6 text-text-muted mx-auto mb-1 opacity-50" />
-          <p class="text-xs text-text-muted">No models added yet</p>
+          <p class="text-xs text-text-muted">{t('No models added yet')}</p>
         </div>
       {:else}
         <div class="flex flex-col gap-1 max-h-[55vh] overflow-y-auto sm:max-h-[350px]">
@@ -735,11 +737,11 @@
                   onkeydown={(e) => e.key === 'Enter' && startEdit(idx, model)}
                   role="textbox"
                   tabindex="0"
-                  title="Click to edit"
+                  title={t('Click to edit')}
                 >
                   <code
                     class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-xs transition-colors {res ? (res.ok ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium' : 'border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400 font-medium') : 'border-transparent bg-transparent text-text-main'}"
-                    title={res ? (res.ok ? `Alive · ${res.latencyMs}ms` : `Dead · ${res.error || 'Failed'}`) : isModelActive ? 'Testing...' : 'Click to edit'}
+                    title={res ? (res.ok ? `Alive · ${res.latencyMs}ms` : `Dead · ${res.error || 'Failed'}`) : isModelActive ? t('Testing...') : t('Click to edit')}
                   >
                     {#if isModelActive}
                       <span class="material-symbols-outlined animate-spin text-[12px] text-brand-500">progress_activity</span>
@@ -771,7 +773,8 @@
                   onclick={() => moveModel(idx, -1)}
                   disabled={idx === 0}
                   class="p-0.5 rounded {idx === 0 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer'}"
-                  title="Move up"
+                  title={t('Move up')}
+                  aria-label={t('Move {model} up', { model })}
                 >
                   <ArrowUp class="w-3 h-3" />
                 </button>
@@ -780,7 +783,8 @@
                   onclick={() => moveModel(idx, 1)}
                   disabled={idx === models.length - 1}
                   class="p-0.5 rounded {idx === models.length - 1 ? 'text-text-muted/20 cursor-not-allowed' : 'text-text-muted hover:text-brand-500 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer'}"
-                  title="Move down"
+                  title={t('Move down')}
+                  aria-label={t('Move {model} down', { model })}
                 >
                   <ArrowDown class="w-3 h-3" />
                 </button>
@@ -789,7 +793,8 @@
                 type="button"
                 onclick={() => removeModel(idx)}
                 class="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all cursor-pointer"
-                title="Remove"
+                title={t('Remove')}
+                aria-label={t('Remove {model}', { model })}
               >
                 <X class="w-3 h-3" />
               </button>
@@ -806,7 +811,7 @@
     <!-- Actions -->
     <div class="flex flex-col gap-2 pt-1 sm:flex-row">
       <Button onclick={onClose} variant="ghost" fullWidth size="sm">
-        Cancel
+        {t('Cancel')}
       </Button>
       <Button
         onclick={handleSave}
@@ -815,7 +820,7 @@
         disabled={!modalName.trim() || !!modalNameError || timeoutMs === null || graceMs === null || isSaving}
         loading={isSaving}
       >
-        {isSaving ? 'Saving...' : editingCombo ? 'Save' : 'Create'}
+        {isSaving ? t('Saving...') : editingCombo ? t('Save') : t('Create')}
       </Button>
     </div>
   </div>

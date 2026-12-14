@@ -53,7 +53,12 @@ export interface Dashboard {
  */
 export async function startDashboard(
   port: number,
-  { binary = BINARY, env = {} }: { binary?: string; env?: Record<string, string> } = {},
+  {
+    binary = BINARY,
+    env = {},
+    language = 'en',
+    isolatedHome = false,
+  }: { binary?: string; env?: Record<string, string>; language?: 'en' | 'default'; isolatedHome?: boolean } = {},
 ): Promise<Dashboard> {
   if (!existsSync(binary)) {
     throw new Error(`gateway binary not found at ${binary}; build it before running the e2e suite`)
@@ -65,6 +70,11 @@ export async function startDashboard(
     env: {
       ...process.env,
       ...env,
+      ...(isolatedHome ? {
+        HOME: dataDir,
+        USERPROFILE: dataDir,
+        XDG_CONFIG_HOME: join(dataDir, 'config'),
+      } : {}),
       DATA_DIR: dataDir,
       PORT: String(port),
       INITIAL_PASSWORD: PASSWORD,
@@ -82,12 +92,19 @@ export async function startDashboard(
 
   const browser: Browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  if (language === 'en') {
+    await page.addInitScript(() => {
+      if (localStorage.getItem('9router-language') === null) {
+        localStorage.setItem('9router-language', 'en')
+      }
+    })
+  }
 
   await page.goto(`${baseURL}/login`)
   // getByLabel('Password') also matches the "Show password" toggle button, so
   // the field is addressed by its id instead.
   await page.locator('#login-password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Login', exact: true }).click()
+  await page.getByRole('button', { name: /^(Login|Đăng nhập)$/ }).click()
   await page.waitForURL('**/dashboard/**')
 
   return {

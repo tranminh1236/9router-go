@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import Button from '../../lib/ui/Button.svelte'
 
   interface Props {
@@ -11,14 +12,14 @@
 <div class="flex flex-col gap-4">
   <div class="min-w-0">
     <p class="text-sm text-text-muted">
-      Group models under one name, then pick a strategy per combo:
+      {t('Group models under one name, then pick a strategy per combo:')}
     </p>
     <ul class="text-sm text-text-muted mt-2 flex flex-col gap-1">
       <li>
-        <span class="font-medium text-text-main">Fallback</span> — tries models in order (next on failure)
+        <span class="font-medium text-text-main">{t('Fallback')}</span> {t('— tries models in order (next on failure)')}
       </li>
       <li>
-        <span class="font-medium text-text-main">Round Robin</span> — rotates models across requests to spread load
+        <span class="font-medium text-text-main">{t('Round Robin')}</span> {t('— rotates models across requests to spread load')}
       </li>
       <li>
         <span class="font-medium text-text-main">Fusion</span> — queries all models in parallel, then a judge
@@ -34,10 +35,10 @@
   <div
     class="flex flex-wrap items-center gap-2 border-t border-border pt-4"
     role="group"
-    aria-label="Combo actions"
+    aria-label={t('Combo actions')}
   >
     <Button icon="add" size="sm" onclick={onCreateClick} class="whitespace-nowrap">
-      Create Combo
+      {t('Create Combo')}
     </Button>
   </div>
 </div>

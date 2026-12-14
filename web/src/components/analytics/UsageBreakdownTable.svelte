@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -186,7 +187,7 @@
           ? 'bg-brand-500 text-white shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        Tokens
+        {t('Tokens')}
       </button>
     </div>
   </div>
@@ -211,21 +212,21 @@
               {#if tableView !== 'provider'}
                 <th class="py-3 px-4" aria-sort={sortKey === 'provider' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('provider')} onclick={() => toggleSort('provider')}>
-                    Provider
+                    {t('Provider')}
                     <span class="text-[9px]">{arrow('provider')}</span>
                   </button>
                 </th>
               {/if}
               <th class="py-3 px-4" aria-sort={sortKey === 'requests' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" class={headerClass('requests', 'right')} onclick={() => toggleSort('requests')}>
-                  Requests
+                  {t('Requests')}
                   <span class="text-[9px]">{arrow('requests')}</span>
                 </button>
               </th>
               {#if viewMode === 'costs'}
                 <th class="py-3 px-4" aria-sort={sortKey === 'cost' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('cost', 'right')} onclick={() => toggleSort('cost')}>
-                    Total Cost
+                    {t('Total Cost')}
                     <span class="text-[9px]">{arrow('cost')}</span>
                   </button>
                 </th>

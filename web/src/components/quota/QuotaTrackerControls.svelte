@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { emailPrivacy } from '../../lib/privacy'
   import Menu from '../../lib/ui/Menu.svelte'
@@ -181,7 +182,7 @@ function refreshAll(_force?: boolean) {
                 : 'text-text-main hover:bg-surface-2'}"
             >
               <span class="material-symbols-outlined text-[22px]">apps</span>
-              <span class="font-medium">All providers</span>
+              <span class="font-medium">{t('All providers')}</span>
               {#if providerFilter === 'all'}
                 <span class="material-symbols-outlined ml-auto text-[20px]">check</span>
               {/if}

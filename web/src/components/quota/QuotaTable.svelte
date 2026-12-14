@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../../lib/i18n.svelte'
   // Port of Next.js ProviderLimits/QuotaTable.js for the Go dashboard.
   import {
     formatResetTime,
@@ -115,7 +116,7 @@
   const resetSecondary = $derived(compact ? 'text-[10px] leading-tight' : 'text-xs')
 
   function fmtNum(n?: number): string {
-    return (n || 0).toLocaleString()
+    return (n || 0).toLocaleString(locale())
   }
 </script>
 
@@ -150,7 +151,7 @@
             }
           : colorClassesFor((quota.colorPercentage as number | undefined) ?? quota.remainingPct)}
         {@const countdown = formatResetTime(quota.resetAt)}
-        {@const resetDisplay = (quota.emptyMessage as string | undefined) || formatResetTimeDisplay(quota.resetAt)}
+        {@const resetDisplay = (quota.emptyMessage as string | undefined) || formatResetTimeDisplay(quota.resetAt, locale())}
         {@const recurring = quota.recurring !== false}
         {@const countdownLabel = recurring ? `in ${countdown}` : `expires in ${countdown}`}
 
@@ -264,7 +265,7 @@
       <div class="rounded-md border border-border-subtle bg-surface-2 px-2 py-1.5">
         <div class="flex items-center justify-between gap-2 text-[10px] text-text-muted">
           <span>
-            Showing {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, sortedQuotas.length)}
+            {t('Showing')} {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, sortedQuotas.length)}
             of {sortedQuotas.length}
           </span>
           <span>
@@ -286,7 +287,7 @@
             disabled={page === totalPages}
             class="flex h-6 items-center rounded-md border border-border-subtle px-2 text-[10px] text-text-main transition-colors hover:bg-surface-3 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Next
+            {t('Next')}
           </button>
         </div>
       </div>

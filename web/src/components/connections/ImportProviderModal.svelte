@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Import entry point. One modal for every share form: a 9router:// token, a
   // .9router.json file, or the original /add#… URL. The codec decides which is
   // which — the operator pastes whatever they were given.
@@ -156,7 +157,7 @@
 
   {#snippet footer()}
     <div class="flex items-center justify-end gap-2">
-      <Button variant="secondary" onclick={onClose}>Cancel</Button>
+      <Button variant="secondary" onclick={onClose}>{t('Cancel')}</Button>
       <Button variant="primary" disabled={!canParse} onclick={parse}>Review providers</Button>
     </div>
   {/snippet}

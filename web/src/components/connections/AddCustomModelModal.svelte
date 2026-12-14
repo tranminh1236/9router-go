@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Port of upstream AddCustomModelModal.js (dashboard/providers/[id]).
   import Button from '../../lib/ui/Button.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
@@ -186,7 +187,7 @@
   }
 </script>
 
-<Modal {isOpen} {onClose} title={editing ? 'Edit Model' : 'Add Custom Model'}>
+<Modal {isOpen} {onClose} title={editing ? 'Edit Model' : t('Add Custom Model')}>
   <div class="flex flex-col gap-4">
     <div>
       <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-type">Model type</label>
@@ -212,7 +213,7 @@
     </div>
 
     <div>
-      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-id">Model ID</label>
+      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-id">{t('Model ID')}</label>
       <div class="flex gap-2">
         <input
           id="add-custom-model-id"
@@ -239,7 +240,7 @@
             {#if testStatus !== 'testing'}
               <span class="material-symbols-outlined text-[18px]">science</span>
             {/if}
-            {testStatus === 'testing' ? 'Testing...' : 'Test'}
+            {testStatus === 'testing' ? t('Testing...') : 'Test'}
           </Button>
         {/if}
       </div>
@@ -380,7 +381,7 @@
     {/if}
 
     <div class="flex gap-2 pt-1">
-      <Button onclick={onClose} variant="ghost" fullWidth size="sm">Cancel</Button>
+      <Button onclick={onClose} variant="ghost" fullWidth size="sm">{t('Cancel')}</Button>
       <Button
         onclick={handleSubmit}
         fullWidth
@@ -388,13 +389,13 @@
         disabled={plan.ids.length === 0 || saving || bulkSaving || !!limitsError || !!extraBody.error}
       >
         {#if saving || bulkSaving}
-          {editing ? 'Saving...' : 'Adding...'}
+          {editing ? t('Saving...') : 'Adding...'}
         {:else if editing}
-          Save
+          {t('Save')}
         {:else if isPaste}
-          Add {plan.ids.length} Model{plan.ids.length === 1 ? '' : 's'}
+          {t('Add')} {plan.ids.length} {t('Model')}{plan.ids.length === 1 ? '' : 's'}
         {:else}
-          Add Model
+          {t('Add Model')}
         {/if}
       </Button>
     </div>

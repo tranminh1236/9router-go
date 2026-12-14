@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { Download, Play, Plus, Search, Server } from 'lucide-svelte'
   import type { ProviderConnection, ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
@@ -78,7 +79,7 @@
       <input
         type="text"
         bind:value={searchQuery}
-        placeholder="Search providers..."
+        placeholder={t('Search providers...')}
         class="w-full pl-9 pr-4 py-1.5 text-xs rounded-xl bg-surface border border-border text-text-main placeholder:text-text-muted focus:outline-none focus:border-brand-500 transition-colors"
       />
     </div>
@@ -107,7 +108,7 @@
         </Button>
         {#if onImport}
           <Button size="sm" variant="secondary" onclick={onImport} class="w-full sm:w-auto">
-            <Download class="w-4 h-4 mr-1" /> Import
+            <Download class="w-4 h-4 mr-1" /> {t('Import')}
           </Button>
         {/if}
       </div>

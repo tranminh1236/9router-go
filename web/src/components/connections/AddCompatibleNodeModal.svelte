@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { api } from '../../api/client'
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
@@ -322,7 +323,7 @@
     </fieldset>
 
     <Input
-      label="Name"
+      label={t('Name')}
       bind:value={formName}
       placeholder={config.namePlaceholder}
       hint={config.nameHint}
@@ -460,10 +461,10 @@
         fullWidth
         disabled={!canSubmit || submitting}
       >
-        {submitting ? 'Creating...' : 'Create'}
+        {submitting ? t('Creating...') : t('Create')}
       </Button>
       <Button onclick={onClose} variant="ghost" fullWidth>
-        Cancel
+        {t('Cancel')}
       </Button>
     </div>
   </div>

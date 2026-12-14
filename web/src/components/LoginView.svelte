@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { onMount, tick } from 'svelte'
   import { api } from '../api/client'
+  import LanguageSelect from '../lib/ui/LanguageSelect.svelte'
 
   let {
     onSuccess,
@@ -286,13 +288,14 @@
 </script>
 
 <div class="min-h-screen flex items-center justify-center bg-bg p-4 relative overflow-hidden">
+  <div class="absolute right-4 top-4 z-10"><LanguageSelect /></div>
   <div class="landing-grid absolute inset-0 pointer-events-none" aria-hidden="true"></div>
 
   <div class="relative z-10 w-full max-w-md">
     {#if hasPassword === null}
       <div class="text-center">
         <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-        <p class="text-text-muted mt-4">Loading...</p>
+        <p class="text-text-muted mt-4">{t('Loading...')}</p>
       </div>
     {:else}
       <div class="text-center mb-8 flex flex-col items-center">
@@ -305,11 +308,11 @@
         {/if}
         <p class="text-text-muted">
           {#if samlAvailable}
-            Sign in with SAML 2.0 Single Sign-On
+            {t('Sign in with SAML 2.0 Single Sign-On')}
           {:else if oidcAvailable}
-            Sign in with your OIDC provider to access the dashboard
+            {t('Sign in with your OIDC provider to access the dashboard')}
           {:else}
-            Enter your password to access the dashboard
+            {t('Enter your password to access the dashboard')}
           {/if}
         </p>
       </div>
@@ -319,15 +322,15 @@
           {#if setupStep === 'password'}
             <form onsubmit={handleSetupSubmit} class="flex flex-col gap-4">
               <p class="text-sm text-text-muted text-center">
-                Welcome to 9router-go. Set a dashboard password to finish setup.
+                {t('Welcome to 9router-go. Set a dashboard password to finish setup.')}
               </p>
               <div class="flex flex-col gap-2">
-                <label for="setup-password" class="text-sm font-medium text-text-main">New password</label>
+                <label for="setup-password" class="text-sm font-medium text-text-main">{t('New password')}</label>
                 <div class="relative">
                   <input
                     id="setup-password"
                     type={showSetupPassword ? 'text' : 'password'}
-                    placeholder="At least 8 characters"
+                    placeholder={t('At least 8 characters')}
                     bind:value={newPassword}
                     required
                     minlength="8"
@@ -338,7 +341,7 @@
                     type="button"
                     onclick={() => (showSetupPassword = !showSetupPassword)}
                     class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                    aria-label={showSetupPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showSetupPassword ? t('Hide password') : t('Show password')}
                   >
                     <span class="material-symbols-outlined text-[20px]">
                       {showSetupPassword ? 'visibility_off' : 'visibility'}
@@ -347,12 +350,12 @@
                 </div>
               </div>
               <div class="flex flex-col gap-2">
-                <label for="setup-password-confirm" class="text-sm font-medium text-text-main">Confirm password</label>
+                <label for="setup-password-confirm" class="text-sm font-medium text-text-main">{t('Confirm password')}</label>
                 <div class="relative">
                   <input
                     id="setup-password-confirm"
                     type={showConfirmPassword ? 'text' : 'password'}
-                    placeholder="Repeat the password"
+                    placeholder={t('Repeat the password')}
                     bind:value={confirmPassword}
                     required
                     class="w-full py-2.5 px-3 pr-10 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
@@ -361,7 +364,7 @@
                     type="button"
                     onclick={() => (showConfirmPassword = !showConfirmPassword)}
                     class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showConfirmPassword ? t('Hide password') : t('Show password')}
                   >
                     <span class="material-symbols-outlined text-[20px]">
                       {showConfirmPassword ? 'visibility_off' : 'visibility'}
@@ -369,7 +372,7 @@
                   </button>
                 </div>
                 {#if errorMessage}
-                  <p class="text-xs text-red-500">{errorMessage}</p>
+                  <p class="text-xs text-red-500" role="alert">{t(errorMessage)}</p>
                 {/if}
               </div>
               <button
@@ -377,7 +380,7 @@
                 disabled={isLoading || !newPassword || newPassword.length < 8 || newPassword !== confirmPassword}
                 class="w-full h-9 px-4 text-sm rounded-[10px] font-medium bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:bg-surface-3 disabled:text-text-muted disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Continue</span>
+                <span>{t('Continue')}</span>
               </button>
               <button
                 type="button"
@@ -395,10 +398,10 @@
           {:else}
             <form onsubmit={handleModeSubmit} class="flex flex-col gap-4">
               <p class="text-sm text-text-muted text-center">
-                How will this gateway be used?
+                {t('How will this gateway be used?')}
               </p>
               <fieldset class="flex flex-col gap-2">
-                <legend class="sr-only">Usage mode</legend>
+                <legend class="sr-only">{t('Usage mode')}</legend>
                 <label
                   class="flex cursor-pointer gap-3 rounded-[10px] border p-3 transition-colors {advancedChoice
                     ? 'border-border-subtle bg-surface'
@@ -412,7 +415,7 @@
                     onchange={() => (advancedChoice = false)}
                   />
                   <span class="flex flex-col gap-0.5">
-                    <span class="text-sm font-medium text-text-main">Personal</span>
+                    <span class="text-sm font-medium text-text-main">{t('Personal')}</span>
                     <span class="text-xs text-text-muted">
                       Just me. Plans, budgets and prompt presets are hidden from the
                       sidebar — fewer surfaces to think about. Nothing is removed.
@@ -432,7 +435,7 @@
                     onchange={() => (advancedChoice = true)}
                   />
                   <span class="flex flex-col gap-0.5">
-                    <span class="text-sm font-medium text-text-main">Advanced / sharing keys</span>
+                    <span class="text-sm font-medium text-text-main">{t('Advanced / sharing keys')}</span>
                     <span class="text-xs text-text-muted">
                       Keys for other people. Plans, per-key budgets, usage export and
                       prompt presets are on.
@@ -441,7 +444,7 @@
                 </label>
               </fieldset>
               {#if errorMessage}
-                <p class="text-xs text-red-500">{errorMessage}</p>
+                <p class="text-xs text-red-500" role="alert">{t(errorMessage)}</p>
               {/if}
               <button
                 type="submit"
@@ -452,7 +455,7 @@
                   <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
                   <span>Setting up...</span>
                 {:else}
-                  <span>Create password</span>
+                  <span>{t('Create password')}</span>
                 {/if}
               </button>
               <button
@@ -463,7 +466,7 @@
                 }}
                 class="text-xs text-text-muted hover:text-text-main transition-colors cursor-pointer"
               >
-                Back
+                {t('Back')}
               </button>
               <p class="text-xs text-center text-text-muted">
                 Step 2 of 2. You can change this later in Settings &rarr; Sidebar.
@@ -473,21 +476,21 @@
         {:else if mustChange}
           <form onsubmit={handleSetNewPassword} class="flex flex-col gap-4">
             <p class="text-sm text-amber-600 dark:text-amber-400 text-center">
-              Set a new password before accessing the dashboard remotely.
+              {t('Set a new password before accessing the dashboard remotely.')}
             </p>
             <div class="flex flex-col gap-2">
-              <label for="login-new-password" class="text-sm font-medium text-text-main">New password</label>
+              <label for="login-new-password" class="text-sm font-medium text-text-main">{t('New password')}</label>
               <input
                 id="login-new-password"
                 type="password"
-                placeholder="Enter new password"
+                placeholder={t('Enter new password')}
                 bind:value={newPassword}
                 required
                 data-login-focus
                 class="w-full py-2.5 px-3 text-sm text-text-main bg-surface-2 rounded-[10px] border border-transparent placeholder-text-muted/70 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-colors"
               />
               {#if errorMessage}
-                <p class="text-xs text-red-500">{errorMessage}</p>
+                <p class="text-xs text-red-500" role="alert">{t(errorMessage)}</p>
               {/if}
             </div>
             <button
@@ -497,9 +500,9 @@
             >
               {#if isLoading}
                 <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
-                <span>Setting password...</span>
+                <span>{t('Setting password...')}</span>
               {:else}
-                <span>Set password</span>
+                <span>{t('Set password')}</span>
               {/if}
             </button>
           </form>
@@ -549,7 +552,7 @@
                     <input
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="Enter password"
+                      placeholder={t('Enter password')}
                       bind:value={password}
                       required
                       data-login-focus
@@ -559,7 +562,7 @@
                       type="button"
                       onclick={() => (showPassword = !showPassword)}
                       class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-label={showPassword ? t('Hide password') : t('Show password')}
                     >
                       <span class="material-symbols-outlined text-[20px]">
                         {showPassword ? 'visibility_off' : 'visibility'}
@@ -567,7 +570,7 @@
                     </button>
                   </div>
                   {#if errorMessage}
-                    <p class="text-xs text-red-500">{errorMessage}</p>
+                    <p class="text-xs text-red-500" role="alert">{t(errorMessage)}</p>
                   {/if}
                   {#if retryAfter > 0}
                     <p class="text-xs text-amber-600 dark:text-amber-400">
@@ -586,11 +589,11 @@
                 >
                   {#if isLoading}
                     <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
-                    <span>Logging in...</span>
+                    <span>{t('Logging in...')}</span>
                   {:else if retryAfter > 0}
                     <span>Wait {retryAfter}s</span>
                   {:else}
-                    <span>Login</span>
+                    <span>{t('Login')}</span>
                   {/if}
                 </button>
 
@@ -599,12 +602,12 @@
                 </p>
                 {#if hasPassword === false}
                   <p class="text-xs text-center text-amber-600 dark:text-amber-400">
-                    Security risk: no password set. You will be asked to set one when logging in remotely.
+                    {t('Security risk: no password set. You will be asked to set one when logging in remotely.')}
                   </p>
                 {/if}
               </form>
             {:else if errorMessage}
-              <p class="text-xs text-red-500">{errorMessage}</p>
+              <p class="text-xs text-red-500" role="alert">{t(errorMessage)}</p>
             {/if}
           </div>
         {/if}

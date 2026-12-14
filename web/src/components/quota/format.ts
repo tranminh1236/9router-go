@@ -25,7 +25,7 @@ export function formatResetTime(date?: string | Date | null): string {
 }
 
 // Today, 12:00 PM style absolute display for a reset timestamp
-export function formatResetTimeDisplay(resetTime?: string | Date | null): string | null {
+export function formatResetTimeDisplay(resetTime?: string | Date | null, locale = 'en-US'): string | null {
   if (!resetTime) return null
   try {
     const date = new Date(resetTime)
@@ -36,17 +36,17 @@ export function formatResetTimeDisplay(resetTime?: string | Date | null): string
 
     let dayStr: string
     if (date >= today && date < tomorrow) {
-      dayStr = 'Today'
+      dayStr = locale === 'vi-VN' ? 'Hôm nay' : 'Today'
     } else if (date >= tomorrow && date < new Date(tomorrow.getTime() + 24 * 60 * 60 * 1000)) {
-      dayStr = 'Tomorrow'
+      dayStr = locale === 'vi-VN' ? 'Ngày mai' : 'Tomorrow'
     } else {
-      dayStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      dayStr = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
     }
 
-    const timeStr = date.toLocaleTimeString('en-US', {
+    const timeStr = date.toLocaleTimeString(locale, {
       hour: 'numeric',
       minute: '2-digit',
-      hour12: true,
+      hour12: locale === 'en-US',
     })
     return `${dayStr}, ${timeStr}`
   } catch {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { api, type APIKey, type ApiKeyBudget, type APIKeyPolicy, type Combo, type Plan, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { Loader2, Save, X } from 'lucide-svelte'
   import { isNavEntryHidden } from '../../lib/navVisibility.svelte'
@@ -402,7 +403,7 @@
            the row falls back to the masked token. -->
       <section class="space-y-3">
         <div>
-          <h3 class="font-headline text-xs font-bold text-text-main">Name</h3>
+          <h3 class="font-headline text-xs font-bold text-text-main">{t('Name')}</h3>
           <p class="text-text-subtle mt-0.5">
             Shown in this dashboard only. Clearing it falls back to the masked token.
           </p>
@@ -822,7 +823,7 @@
               onclick={addModel}
               class="px-3 py-2 rounded-lg bg-surface-3 border border-border text-[11px] text-text-main hover:border-brand-500/40 transition cursor-pointer"
             >
-              Add
+              {t('Add')}
             </button>
           </div>
           <p class="text-text-subtle text-[11px]">
@@ -845,7 +846,7 @@
           onclick={onClose}
           class="px-4 py-2 rounded-lg text-text-muted hover:text-text-main cursor-pointer"
         >
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           type="submit"
@@ -857,7 +858,7 @@
           {:else}
             <Save class="w-3.5 h-3.5" />
           {/if}
-          <span>Save Policy</span>
+          <span>{t('Save Policy')}</span>
         </button>
       </div>
     </form>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../../lib/i18n.svelte'
   import { fmtTokens } from '../../lib/compactNumber'
   import { costIn } from '../../lib/currency.svelte'
   import { type StatsData } from './types'
@@ -7,7 +8,7 @@
 
   function fmtSuccessRate(rate?: number | null): string {
     if (rate == null) return '—'
-    return `${rate.toFixed(1)}%`
+    return new Intl.NumberFormat(locale(), { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(rate / 100)
   }
 
   function rateColor(rate?: number | null): string {
@@ -19,40 +20,43 @@
 
   function fmtSuccessSubtext(s: StatsData): string {
     const total = s.totalRequests ?? 0
-    if (total === 0) return 'No requests recorded'
+    if (total === 0) return t('No requests recorded')
     const errors = s.totalErrors ?? 0
     const successful = total - errors
-    return `${successful.toLocaleString()}/${total.toLocaleString()} success`
+    return t('{successful}/{total} success', {
+      successful: successful.toLocaleString(locale()),
+      total: total.toLocaleString(locale()),
+    })
   }
 </script>
 
 <div class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 sm:gap-4">
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-    <span class="text-text-muted text-sm uppercase font-semibold">Total Requests</span>
+    <span class="text-text-muted text-sm uppercase font-semibold">{t('Total Requests')}</span>
     <span class="truncate text-2xl font-bold text-text-main" title={fmtTokens(stats.totalRequests)}>{fmtTokens(stats.totalRequests)}</span>
   </div>
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-    <span class="text-text-muted text-sm uppercase font-semibold">Success Rate</span>
+    <span class="text-text-muted text-sm uppercase font-semibold">{t('Success Rate')}</span>
     <span class="truncate text-2xl font-bold {rateColor(stats.successRate)}" title={fmtSuccessRate(stats.successRate)}>
       {fmtSuccessRate(stats.successRate)}
     </span>
     <span class="text-[10px] text-text-muted truncate">{fmtSuccessSubtext(stats)}</span>
   </div>
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-    <span class="text-text-muted text-sm uppercase font-semibold">Total Input Tokens</span>
+    <span class="text-text-muted text-sm uppercase font-semibold">{t('Total Input Tokens')}</span>
     <span class="truncate text-2xl font-bold text-primary" title={fmtTokens(stats.totalPromptTokens)}>{fmtTokens(stats.totalPromptTokens)}</span>
   </div>
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-    <span class="text-text-muted text-sm uppercase font-semibold">Cached Tokens</span>
+    <span class="text-text-muted text-sm uppercase font-semibold">{t('Cached Tokens')}</span>
     <span class="truncate text-2xl font-bold text-info" title={fmtTokens(stats.totalCachedTokens)}>{fmtTokens(stats.totalCachedTokens)}</span>
   </div>
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-    <span class="text-text-muted text-sm uppercase font-semibold">Output Tokens</span>
+    <span class="text-text-muted text-sm uppercase font-semibold">{t('Output Tokens')}</span>
     <span class="truncate text-2xl font-bold text-success" title={fmtTokens(stats.totalCompletionTokens)}>{fmtTokens(stats.totalCompletionTokens)}</span>
   </div>
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-    <span class="text-text-muted text-sm uppercase font-semibold">Est. Cost</span>
+    <span class="text-text-muted text-sm uppercase font-semibold">{t('Est. Cost')}</span>
     <span class="truncate text-2xl font-bold text-warning">~{costIn(stats.totalCost ?? 0)}</span>
-    <span class="text-[10px] text-text-muted truncate">Estimated, not actual</span>
+    <span class="text-[10px] text-text-muted truncate">{t('Estimated, not actual')}</span>
   </div>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { api } from '../../api/client'
 
@@ -112,7 +113,7 @@
       class="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-1 text-[11px] font-medium text-text-muted transition-colors hover:text-text-main cursor-pointer disabled:opacity-50"
     >
       <span class="material-symbols-outlined text-[13px] {loading ? 'animate-spin' : ''}">sync</span>
-      Refresh
+      {t('Refresh')}
     </button>
   </div>
 
@@ -207,7 +208,7 @@
       class="inline-flex items-center gap-1.5 rounded-md bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-600 cursor-pointer disabled:opacity-50"
     >
       <span class="material-symbols-outlined text-[14px] {saving ? 'animate-spin' : ''}">{saving ? 'sync' : 'save'}</span>
-      {saving ? 'Saving...' : 'Save'}
+      {saving ? t('Saving...') : t('Save')}
     </button>
     {#if savedAt}
       <span class="text-[11px] text-text-muted">Saved at {savedAt} — takes effect on the next pass, no restart needed.</span>

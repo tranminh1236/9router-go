@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Node Health table for the Details section (issue #280): providers ranked by
   // a 7-day health score, expandable to the models under each node. Port of
   // techysy/10router's ScoreTable in UsageDashboard.
@@ -73,13 +74,13 @@
     <table class="w-full min-w-[760px] text-left border-collapse text-xs">
       <thead class="bg-surface-2 border-b border-border text-text-muted uppercase text-[10px] font-semibold tracking-wider">
         <tr>
-          <th class="py-2.5 px-3">Name</th>
+          <th class="py-2.5 px-3">{t('Name')}</th>
           <th class="py-2.5 px-3 text-center">Health</th>
-          <th class="py-2.5 px-3 text-right">Success</th>
+          <th class="py-2.5 px-3 text-right">{t('Success')}</th>
           <th class="py-2.5 px-3 text-right">Avg TTFT</th>
           <th class="py-2.5 px-3 text-right">Avg Latency</th>
           <th class="py-2.5 px-3 text-right">Avg Speed</th>
-          <th class="py-2.5 px-3 text-right">Requests</th>
+          <th class="py-2.5 px-3 text-right">{t('Requests')}</th>
           <th class="py-2.5 px-3 text-right">Last Used</th>
         </tr>
       </thead>

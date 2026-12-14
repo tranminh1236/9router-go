@@ -268,13 +268,13 @@ export function calculateTPS(
   return `${tps} tps`
 }
 
-export function formatLocalTimestamp(ts?: string | null): string {
+export function formatLocalTimestamp(ts?: string | null, locale?: string): string {
   if (!ts) return '—'
   try {
     const d = new Date(ts)
     if (isNaN(d.getTime())) return ts
-    const dateStr = d.toLocaleDateString()
-    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    const dateStr = d.toLocaleDateString(locale)
+    const timeStr = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     return `${dateStr} ${timeStr}`
   } catch {
     return ts

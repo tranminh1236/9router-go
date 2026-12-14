@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import type { ModelListFilter, SortMode } from './modelListFilter'
 
   interface Props {
@@ -165,7 +166,7 @@
 
   {#if showStatus}
     <div class="flex flex-wrap items-center gap-1.5">
-      <span class="w-14 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">Status</span>
+      <span class="w-14 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">{t('Status')}</span>
       {#each statusChips as chip (chip.key)}
         <button type="button" class={chipClass(chip.on)} onclick={chip.toggle} title={chip.title}>
           {#if chip.on}<span class="material-symbols-outlined text-[12px] leading-none">check</span>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Receiver side of a provider share link. Nothing is written until the
   // operator presses Add — a link is untrusted input, not an instruction.
   //
@@ -465,7 +466,7 @@
                     type="button"
                     onclick={() => (form.revealed = !form.revealed)}
                     class="shrink-0 rounded p-1 text-text-muted hover:text-text-main"
-                    aria-label={form.revealed ? 'Hide key' : 'Show key'}
+                    aria-label={form.revealed ? t('Hide key') : t('Show key')}
                   >
                     <span class="material-symbols-outlined text-[16px]">{form.revealed ? 'visibility_off' : 'visibility'}</span>
                   </button>
@@ -482,7 +483,7 @@
 
             <!-- Models -->
             <div class="mt-2 flex flex-col gap-1.5">
-              <span class="text-xs text-text-muted">Models</span>
+              <span class="text-xs text-text-muted">{t('Models')}</span>
               <div class="flex flex-wrap gap-2">
                 {#each [{ v: 'auto', l: 'Auto-fetch' }, { v: 'specified', l: 'Specified' }, { v: 'none', l: 'None' }] as opt (opt.v)}
                   <button
@@ -529,7 +530,7 @@
 
             <div class="mt-2 flex items-center gap-2">
               <Button variant="secondary" disabled={validateState[link.prov] === 'checking' || !form.baseURL.trim() || !form.apiKey} onclick={() => validate(link)}>
-                {validateState[link.prov] === 'checking' ? 'Checking…' : 'Validate'}
+                {validateState[link.prov] === 'checking' ? t('Checking…') : 'Validate'}
               </Button>
               {#if validateState[link.prov] === 'valid'}
                 <span class="text-xs text-success">Endpoint and key accepted</span>
@@ -551,7 +552,7 @@
 
   {#snippet footer()}
     <div class="flex items-center justify-end gap-2">
-      <Button variant="secondary" onclick={onClose}>Cancel</Button>
+      <Button variant="secondary" onclick={onClose}>{t('Cancel')}</Button>
       <Button variant="primary" disabled={busy || checkedCount === 0} onclick={addAll}>
         {#if busy}
           Adding…
@@ -560,7 +561,7 @@
         {:else if checkedCount === links.length}
           Add all {links.length}
         {:else}
-          Add {checkedCount} of {links.length}
+          {t('Add')} {checkedCount} of {links.length}
         {/if}
       </Button>
     </div>

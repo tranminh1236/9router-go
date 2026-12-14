@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { api } from '../api/client'
   import ProviderIcon from './connections/ProviderIcon.svelte'
   import ChangelogModal from './ChangelogModal.svelte'
   import Menu from '../lib/ui/Menu.svelte'
   import MenuItem from '../lib/ui/MenuItem.svelte'
+  import LanguageSelect from '../lib/ui/LanguageSelect.svelte'
   import { type ActiveTab } from '../lib/router'
   import { promptInstall, subscribeInstallPrompt } from '../lib/pwa'
 
@@ -14,6 +16,7 @@
     selectedProvider = null,
     onBackToProviders,
     onMenuClick,
+    menuOpen = false,
     onLogout,
     onOpenSearch,
     requireLogin = false,
@@ -24,6 +27,7 @@
     selectedProvider?: { id: string; name: string; icon: string } | null
     onBackToProviders?: () => void
     onMenuClick?: () => void
+    menuOpen?: boolean
     onLogout?: () => void
     onOpenSearch?: () => void
     requireLogin?: boolean
@@ -230,23 +234,26 @@
     }
   )
 
-  let displayTitle = $derived(pageTitle || currentMeta.title)
+  let displayTitle = $derived(t(pageTitle || currentMeta.title))
   let displayDescription = $derived(
-    pageDescription !== undefined ? pageDescription : currentMeta.description
+    t(pageDescription !== undefined ? pageDescription : currentMeta.description)
   )
 </script>
 
 <header
-  class="h-16 bg-vibrancy backdrop-blur-xl border-b border-border-subtle px-4 lg:px-8 flex items-center justify-between gap-4 flex-shrink-0 z-20 transition-colors"
+  class="dashboard-glass h-16 border-b border-border px-3 sm:px-4 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 flex-shrink-0 z-20"
 >
   <!-- Left: Mobile menu toggle + Dynamic Title & Description -->
   <div class="flex items-center gap-3 min-w-0 flex-1">
     {#if onMenuClick}
       <button
+        id="dashboard-menu-toggle"
         type="button"
         onclick={onMenuClick}
         class="lg:hidden p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
-        aria-label="Toggle menu"
+        aria-label={t('Toggle menu')}
+        aria-expanded={menuOpen}
+        aria-controls="dashboard-sidebar"
       >
         <span class="material-symbols-outlined text-[22px]">menu</span>
       </button>
@@ -260,7 +267,7 @@
             onclick={onBackToProviders}
             class="hidden sm:block text-text-muted hover:text-primary transition-colors cursor-pointer text-sm font-normal"
           >
-            Providers
+            {t('Providers')}
           </button>
         </div>
         <div class="flex items-center gap-2 min-w-0">
@@ -300,39 +307,40 @@
        English only, and the item's handler was an empty function, so clicking
        it did nothing (issue #240). -->
   <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+    <LanguageSelect />
     <button
       type="button"
       onclick={() => onOpenSearch?.()}
-      title="Search models, providers, pages and settings (Ctrl+K)"
-      aria-label="Open search"
+      title={t('Search models, providers, pages and settings (Ctrl+K)')}
+      aria-label={t('Open search')}
       class="flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:border-brand-500/40 hover:text-text-main cursor-pointer"
     >
       <span class="material-symbols-outlined text-[16px]">search</span>
-      <span class="hidden sm:inline">Search</span>
+      <span class="hidden sm:inline">{t('Search')}</span>
       <kbd
         class="hidden lg:inline rounded border border-border bg-bg px-1 font-code text-[10px] text-text-subtle"
         >Ctrl K</kbd
       >
     </button>
-    <Menu label="Account and display options" triggerIcon="account_circle" minWidth="15rem">
-      <MenuItem label="Donate" icon="volunteer_activism" onSelect={() => (isDonateOpen = true)} />
+    <Menu label={t('Account and display options')} triggerIcon="account_circle" minWidth="15rem">
+      <MenuItem label={t('Donate')} icon="volunteer_activism" onSelect={() => (isDonateOpen = true)} />
 
       {#if canInstall}
-        <MenuItem label="Install App" icon="install_desktop" onSelect={promptInstall} />
+        <MenuItem label={t('Install App')} icon="install_desktop" onSelect={promptInstall} />
       {/if}
 
       <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
       <MenuItem
-        label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        label={isDark ? t('Switch to light mode') : t('Switch to dark mode')}
         icon={isDark ? 'light_mode' : 'dark_mode'}
         onSelect={toggleTheme}
       />
-      <MenuItem label="Change Log" icon="history" onSelect={() => (isChangelogOpen = true)} />
+      <MenuItem label={t('Change Log')} icon="history" onSelect={() => (isChangelogOpen = true)} />
 
       <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
-      <MenuItem label="Logout" icon="logout" danger onSelect={handleLogout} />
+      <MenuItem label={t('Logout')} icon="logout" danger onSelect={handleLogout} />
     </Menu>
   </div>
 </header>
@@ -356,7 +364,7 @@
       onclick={() => (isDonateOpen = false)}
       role="button"
       tabindex="-1"
-      aria-label="Close background"
+      aria-label={t('Close background')}
     ></div>
 
     <div
@@ -371,7 +379,7 @@
           type="button"
           onclick={() => (isDonateOpen = false)}
           class="p-1 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
-          aria-label="Close"
+          aria-label={t('Close')}
         >
           <span class="material-symbols-outlined text-[20px]">close</span>
         </button>
@@ -446,7 +454,7 @@
           onclick={() => (isDonateOpen = false)}
           class="px-4 py-2 text-sm rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-medium transition-colors cursor-pointer"
         >
-          Close
+          {t('Close')}
         </button>
       </div>
     </div>
@@ -461,7 +469,7 @@
       onclick={() => (isLogoutNoticeOpen = false)}
       role="button"
       tabindex="-1"
-      aria-label="Close background"
+      aria-label={t('Close background')}
     ></div>
 
     <div
@@ -474,13 +482,13 @@
       <div class="flex items-center justify-between">
         <h2 id="logout-notice-title" class="text-base font-semibold text-text-main flex items-center gap-2">
           <span class="material-symbols-outlined text-amber-500">lock_open</span>
-          Login is not required
+          {t('Login is not required')}
         </h2>
         <button
           type="button"
           onclick={() => (isLogoutNoticeOpen = false)}
           class="p-1 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
-          aria-label="Close"
+          aria-label={t('Close')}
         >
           <span class="material-symbols-outlined text-[20px]">close</span>
         </button>
@@ -488,7 +496,7 @@
 
       <p id="logout-notice-body" class="text-sm text-text-muted leading-relaxed">
         This dashboard is accessible without an account or session. Logout is unavailable while
-        <span class="font-semibold text-text-main">Require login</span> is turned off. You can enable
+        <span class="font-semibold text-text-main">{t('Require login')}</span> is turned off. You can enable
         password protection in <span class="font-semibold text-text-main">Profile → Security &amp; Password</span>.
       </p>
 
@@ -499,7 +507,7 @@
           onclick={() => (isLogoutNoticeOpen = false)}
           class="px-4 py-2 text-sm rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-medium transition-colors cursor-pointer"
         >
-          Got it
+          {t('Got it')}
         </button>
       </div>
     </div>

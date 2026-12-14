@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // The single Edit Connection modal, shared by the Providers tab and the
   // Quota Tracker (issue #158). Both used to keep their own copy of the same
   // nine `edit*` variables and the same markup, so any rule added here had to
@@ -260,7 +261,7 @@
 
     <div class="space-y-4">
       <div>
-        <label class="block text-xs font-medium text-text-muted mb-1" for="edit-conn-name">Name</label>
+        <label class="block text-xs font-medium text-text-muted mb-1" for="edit-conn-name">{t('Name')}</label>
         <input
           id="edit-conn-name"
           bind:value={name}
@@ -383,7 +384,7 @@
               {isTesting ? 'progress_activity' : 'science'}
             </span>
           {/if}
-          {isTesting ? 'Testing...' : testLabel}
+          {isTesting ? t('Testing...') : testLabel}
         </button>
 
         <div class="flex gap-2">
@@ -392,7 +393,7 @@
             onclick={onClose}
             class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
           >
-            Cancel
+            {t('Cancel')}
           </button>
           <button
             type="button"
@@ -400,7 +401,7 @@
             disabled={isSaving}
             class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:opacity-50 cursor-pointer"
           >
-            {isSaving ? 'Saving...' : 'Save'}
+            {isSaving ? t('Saving...') : t('Save')}
           </button>
         </div>
       </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Port of 9router src/app/(dashboard)/dashboard/providers/[id]/
   // AutoPingScheduleModal.js (Next.js) to the Go dashboard's Svelte components.
   //
@@ -204,7 +205,7 @@
         onclick={onClose}
         class="rounded-lg border border-border-subtle px-3 py-1.5 text-sm font-medium text-text-main transition-colors hover:bg-surface-2 cursor-pointer"
       >
-        Cancel
+        {t('Cancel')}
       </button>
       <button
         type="button"
@@ -212,7 +213,7 @@
         disabled={!canSave}
         class="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
       >
-        Save
+        {t('Save')}
       </button>
     </div>
   {/snippet}

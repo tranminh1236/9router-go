@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { api, type ProviderConnection, type ProxyPool } from '../../api/client'
 
   interface Props {
@@ -115,7 +116,7 @@
           type="button"
           onclick={cancelApplyProxy}
           disabled={isApplyingProxy}
-          aria-label="Close"
+          aria-label={t('Close')}
           class="p-1 rounded text-text-muted hover:text-text-main disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
         >
           <span class="material-symbols-outlined text-lg">close</span>
@@ -196,7 +197,7 @@
           onclick={cancelApplyProxy}
           class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
         >
-          {isApplyingProxy ? 'Stop' : 'Cancel'}
+          {isApplyingProxy ? 'Stop' : t('Cancel')}
         </button>
       </div>
     </div>

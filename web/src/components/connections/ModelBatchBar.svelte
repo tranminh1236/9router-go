@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import type { SelectionState } from './modelListFilter'
 
   interface Props {
@@ -50,7 +51,7 @@
       aria-label="Select all visible models"
     />
     {#if active}
-      <span>{selection.selected} of {selection.total} selected</span>
+      <span>{selection.selected} of {selection.total} {t('selected')}</span>
     {:else}
       <span>Select all ({selection.total})</span>
     {/if}
@@ -83,7 +84,7 @@
     {/if}
 
     <button type="button" class="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-text-muted transition-colors hover:text-text-main cursor-pointer" onclick={onClear}>
-      Clear
+      {t('Clear')}
     </button>
   {/if}
 </div>

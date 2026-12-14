@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import { nodeLimitsDraftOf, nodeLimitsSummary, nodeLimitsUsageSummary } from '../../lib/node-limits'
   import type { ProviderNode } from '../../api/client'
@@ -69,7 +70,7 @@
         class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
       >
         <span class="material-symbols-outlined text-[18px]">edit</span>
-        Edit
+        {t('Edit')}
       </button>
       <button
         type="button"
@@ -77,7 +78,7 @@
         class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px] w-full sm:w-auto"
       >
         <span class="material-symbols-outlined text-[18px]">delete</span>
-        Delete
+        {t('Delete')}
       </button>
     </div>
   </div>
