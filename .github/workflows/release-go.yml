@@ -1,0 +1,119 @@
+name: Go Linux release
+
+on:
+  workflow_run:
+    workflows: [Core CI, P0 parity]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  gate:
+    if: >-
+      github.repository == 'tranminh1236/9router-go' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      core: ${{ steps.gate.outputs.core }}
+      p0: ${{ steps.gate.outputs.p0 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/go-release/gate.sh
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.sha != ''
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      artifact: ${{ steps.bundle.outputs.name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - id: versions
+        run: |
+          source docs/parity/harness/versions.env
+          echo "node=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "bun=$BUN_VERSION" >> "$GITHUB_OUTPUT"
+          echo "go=${GO_VERIFIED_TOOLCHAIN#go}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: ${{ steps.versions.outputs.go }}
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ steps.versions.outputs.bun }}
+      - id: bundle
+        env:
+          GOTOOLCHAIN: local
+          GO_RELEASE_SHA: ${{ needs.gate.outputs.sha }}
+          CORE_RUN_ID: ${{ needs.gate.outputs.core }}
+          P0_RUN_ID: ${{ needs.gate.outputs.p0 }}
+        run: |
+          manifest=.github/go-release.json
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            manifest=scripts/go-release/rehearsal.json
+          fi
+          scripts/go-release/package.sh "$manifest" "$RUNNER_TEMP/go-release"
+          echo "name=go-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.bundle.outputs.name }}
+          path: ${{ runner.temp }}/go-release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [gate, build]
+    if: github.event_name == 'workflow_run' && vars.GO_RELEASE_PUBLISH_ENABLED == 'true'
+    environment: go-release
+    concurrency:
+      group: 9router-go-release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/go-release
+      - name: Verify repository immutability is enabled
+        env:
+          GH_TOKEN: ${{ secrets.GO_RELEASE_SETTINGS_READ_TOKEN }}
+        run: |
+          test -n "$GH_TOKEN"
+          gh api repos/tranminh1236/9router-go/immutable-releases | jq -e '.enabled == true'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GO_RELEASE_SHA: ${{ needs.gate.outputs.sha }}
+          CORE_RUN_ID: ${{ needs.gate.outputs.core }}
+          P0_RUN_ID: ${{ needs.gate.outputs.p0 }}
+        run: scripts/go-release/publish.sh "$RUNNER_TEMP/go-release"

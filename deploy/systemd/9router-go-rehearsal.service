@@ -1,0 +1,23 @@
+[Unit]
+Description=9Router Go isolated rehearsal gateway
+After=network.target
+
+[Service]
+Type=exec
+User=router-go-rehearsal
+Group=router-go-rehearsal
+ExecStart=/usr/bin/python3 /opt/9router-go-rehearsal/update.py serve
+WorkingDirectory=/opt/9router-go-rehearsal
+StateDirectory=9router-go-rehearsal
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=30s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

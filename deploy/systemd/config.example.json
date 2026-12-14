@@ -1,0 +1,8 @@
+{
+  "port": 22130,
+  "tag": "v0.5.128",
+  "go_sha": "REPLACE_WITH_APPROVED_GO_SHA",
+  "bootstrap_version": "1.9.19-exp.1",
+  "bootstrap_sha256": "REPLACE_WITH_BASELINE_BINARY_SHA256",
+  "fixture_provenance_sha256": null
+}

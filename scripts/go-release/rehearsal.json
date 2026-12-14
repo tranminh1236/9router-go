@@ -1,0 +1,8 @@
+{
+  "node_tag": "v0.5.128",
+  "node_sha": "1f3117cd4102fa576654301a7d7f7b207361492b",
+  "revision": 0,
+  "compatibility": "Fixture representing the Node reference pinned by the current P0 harness. This fixture carries no release acceptance.",
+  "notes": "Build both Linux binaries and their provenance for a read-only release rehearsal.",
+  "sqlite_keep_from": []
+}

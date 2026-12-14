@@ -20,8 +20,11 @@ func (h *ChatHandler) HandleHealth(w http.ResponseWriter, r *http.Request) {
 
 // HandleVersion responds with the proxy version details and update status.
 func (h *ChatHandler) HandleVersion(w http.ResponseWriter, r *http.Request) {
-	info := updater.GetCachedInfo()
-	handlerutil.WriteJSON(w, http.StatusOK, info)
+	handlerutil.WriteJSON(w, http.StatusOK, struct {
+		*updater.UpdateInfo
+		BuildSHA   string `json:"buildSha,omitempty"`
+		ReleaseTag string `json:"releaseTag,omitempty"`
+	}{updater.GetCachedInfo(), updater.BuildSHA, updater.ReleaseTag})
 }
 
 // HandleVersionStatus responds with the full updater engine status and auto-update configuration.
@@ -87,6 +90,10 @@ func changelogDirs() []string {
 
 // HandleToggleAutoUpdate enables or disables automatic updates in settings and runtime.
 func (h *ChatHandler) HandleToggleAutoUpdate(w http.ResponseWriter, r *http.Request) {
+	if updater.ExternallyManaged() {
+		handlerutil.WriteJSONError(w, http.StatusConflict, "Updates are managed by systemd")
+		return
+	}
 	var body struct {
 		Enabled bool `json:"enabled"`
 	}
