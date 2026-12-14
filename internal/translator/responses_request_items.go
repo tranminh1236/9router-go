@@ -21,9 +21,10 @@ type responsesRequestConv struct {
 	reasoning    string
 	reasoningEnc string
 
-	additionalTools  []map[string]any
-	customToolNames  map[string]bool
-	customToolNameIn []string
+	additionalTools     []map[string]any
+	declaredCustomTools map[string]bool
+	customToolNames     map[string]bool
+	customToolNameIn    []string
 }
 
 func newResponsesRequestConv() *responsesRequestConv {

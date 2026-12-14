@@ -15,6 +15,7 @@ import (
 	"9router/proxy/internal/jsonfence"
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/middleware"
+	"9router/proxy/internal/providers"
 	internalproxy "9router/proxy/internal/proxy"
 	"9router/proxy/internal/proxy/executor"
 	"9router/proxy/internal/thinking"
@@ -23,6 +24,8 @@ import (
 
 // responsesEndpoint labels the client-facing endpoint in usage logs.
 const responsesEndpoint = "/v1/responses"
+
+type deferredResponsesWireKey struct{}
 
 // forwardEndpoint labels the client-facing endpoint in usage logs and decides
 // whether an Anthropic upstream is fed a native Messages body. A Responses
@@ -122,7 +125,18 @@ func (h *ChatHandler) HandleResponses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, convErr := h.newResponsesContext(r, modelName, modelInfo, &body)
+	requiredCaps := DetectRequiredCapabilities(body)
+	var adaptedModels []string
+	var adaptedStrategy string
+	if len(modelInfo.ComboModels) == 0 {
+		targetEntry := reqBody.Model
+		if !strings.Contains(targetEntry, "/") && modelInfo.Provider != "" {
+			targetEntry = modelInfo.Provider + "/" + modelInfo.Model
+		}
+		adaptedModels, adaptedStrategy = h.AugmentModelsWithCapacityAdapter([]string{targetEntry}, requiredCaps, requestKeyID(r))
+	}
+
+	ctx, convErr := h.newResponsesContext(r, modelName, modelInfo, len(adaptedModels) > 1, &body)
 	if convErr != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, convErr.Error())
 		return
@@ -177,9 +191,10 @@ func (h *ChatHandler) HandleResponses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	requiredCaps := DetectRequiredCapabilities(body)
-
 	if len(modelInfo.ComboModels) > 0 {
+		if modelInfo.Strategy == "fusion" {
+			requiredCaps = DetectRequiredCapabilities(body)
+		}
 		augmented, comboStrategy, injected := h.applyCapacityAdapter(modelInfo.ComboModels, requiredCaps, modelInfo.Strategy, reqBody.Model, requestKeyID(r))
 		// The capacity pool can prepend a capable model from a provider the
 		// client excluded, so the augmented list faces the same preference
@@ -202,39 +217,25 @@ func (h *ChatHandler) HandleResponses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	targetEntry := reqBody.Model
-	if !strings.Contains(targetEntry, "/") && modelInfo.Provider != "" {
-		targetEntry = modelInfo.Provider + "/" + modelInfo.Model
-	}
-	augmented, strat := h.AugmentModelsWithCapacityAdapter([]string{targetEntry}, requiredCaps, requestKeyID(r))
-	// The capacity pool can prepend a capable model from a provider the
-	// client excluded, so the augmented list faces the same preference
-	// filter the target already passed.
-	filtered, stop := h.enforcePrefs(w, prefs, augmented)
+	// The capacity pool can prepend a provider the client excluded.
+	adaptedModels, stop := h.enforcePrefs(w, prefs, adaptedModels)
 	if stop {
 		return
 	}
-	augmented = filtered
-	if len(augmented) > 1 {
-		injected := augmented[:len(augmented)-1]
-		log.Info("chat", "capacity adapter auto-switch responses", "target", reqBody.Model, "switched_to", augmented[0], "caps", keysString(requiredCaps))
-		h.handleMessagesComboFallback(ctx, w, workingBody, augmented, strat, reqBody.Stream, reqBody.Model, 0, injected...)
+	if len(adaptedModels) > 1 {
+		injected := adaptedModels[:len(adaptedModels)-1]
+		log.Info("chat", "capacity adapter auto-switch responses", "target", reqBody.Model, "switched_to", adaptedModels[0], "caps", keysString(requiredCaps))
+		h.handleMessagesComboFallback(ctx, w, workingBody, adaptedModels, adaptedStrategy, reqBody.Stream, reqBody.Model, 0, injected...)
 		return
 	}
 
 	h.handleResponsesSingleModel(ctx, w, workingBody, modelInfo, reqBody.Stream)
 }
 
-// newResponsesContext prepares the request context and rewrites body into the
-// format the resolved upstream actually speaks.
-//
-// The native check runs here rather than inside the executor because a combo
-// or a capacity-adapter switch can still land on a different provider than the
-// one resolved above, and a request already converted to Chat Completions
-// cannot travel back to Responses. When the upstream speaks Responses natively
-// nothing is touched at all: upstream makes the same call by skipping
-// translation when the source format already equals the target format.
-func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string, modelInfo *ModelInfo, body *[]byte) (context.Context, error) {
+// newResponsesContext records the client wire and bridges providers whose
+// format is already known. Fallback and Kimi choose the wire per attempt,
+// once the member model and connection are available.
+func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string, modelInfo *ModelInfo, adapterFallback bool, body *[]byte) (context.Context, error) {
 	ctx := handlerutil.WithSessionID(r.Context(), handlerutil.ExtractSessionID(r))
 	ctx = executor.WithCodexLiteHeader(ctx, r.Header.Get(executor.CodexResponsesLiteHeader))
 	ctx = handlerutil.WithClientAnthropicVersion(ctx, r.Header.Get("anthropic-version"))
@@ -253,6 +254,14 @@ func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string
 		ctx = jsonfence.With(ctx)
 	}
 
+	// The prepared Responses body is the source of every attempt. Only the
+	// selected member may bridge it; another member may have a native endpoint.
+	provider := providers.ResolveAlias(modelInfo.Provider)
+	if modelInfo.Strategy != "fusion" &&
+		(len(modelInfo.ComboModels) != 0 || adapterFallback || provider == "kimi" || provider == "kimi-coding") {
+		return context.WithValue(ctx, deferredResponsesWireKey{}, true), nil
+	}
+
 	providerCfg, err := h.getProviderConfigCtx(ctx, modelInfo.Provider, nil)
 	if err == nil && executor.UpstreamSpeaksResponses(modelInfo.Provider, modelInfo.Model, providerCfg) {
 		log.Debug("chat", "responses passthrough", "provider", modelInfo.Provider, "model", modelInfo.Model)
@@ -264,7 +273,8 @@ func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string
 		// A fail-closed allowed_tools filter or an input item with no role is
 		// a client error, not a gateway fault: surface it as a 4xx instead of
 		// forwarding a body the provider would reject.
-		if errors.Is(err, translator.ErrInvalidToolChoice) || errors.Is(err, translator.ErrMissingMessageRole) {
+		if errors.Is(err, translator.ErrInvalidToolChoice) || errors.Is(err, translator.ErrInvalidCustomToolChoice) ||
+			errors.Is(err, translator.ErrMissingMessageRole) {
 			return nil, err
 		}
 		log.Error("chat", "responses request conversion failed", "error", err)
@@ -276,6 +286,77 @@ func (h *ChatHandler) newResponsesContext(r *http.Request, requestedModel string
 	*body = converted.Body
 	ctx = translator.WithCustomToolNames(ctx, converted.CustomToolNames)
 	return translator.WithResponsesBridge(ctx), nil
+}
+
+// bridgeDeferredResponses builds a Chat payload for one attempt. Native-only
+// options must fail here before the bridge can silently drop them.
+func bridgeDeferredResponses(ctx context.Context, body []byte, stream bool) (context.Context, []byte, error) {
+	var request struct {
+		Input              any      `json:"input"`
+		ToolChoice         any      `json:"tool_choice"`
+		CacheOptions       any      `json:"prompt_cache_options"`
+		PreviousResponseID string   `json:"previous_response_id"`
+		Include            []string `json:"include"`
+		Conversation       any      `json:"conversation"`
+		Background         bool     `json:"background"`
+		Store              bool     `json:"store"`
+	}
+	if err := json.Unmarshal(body, &request); err != nil {
+		return ctx, nil, err
+	}
+	converted, err := translator.ResponsesToChatRequestWithAllTools(body)
+	if err != nil {
+		return ctx, nil, err
+	}
+	if choice, ok := request.ToolChoice.(map[string]any); ok {
+		if kind, _ := choice["type"].(string); kind != "" && kind != "function" && kind != "custom" && kind != "allowed_tools" {
+			return ctx, nil, fmt.Errorf("tool choice %q requires a native Responses model", kind)
+		}
+	}
+	for _, setting := range []struct {
+		name string
+		set  bool
+	}{
+		{"prompt_cache_options", request.CacheOptions != nil},
+		{"previous_response_id", request.PreviousResponseID != ""},
+		{"include", len(request.Include) != 0},
+		{"conversation", request.Conversation != nil},
+		{"background", request.Background},
+		{"store", request.Store},
+	} {
+		if setting.set {
+			return ctx, nil, fmt.Errorf("%s requires a native Responses model", setting.name)
+		}
+	}
+	if items, ok := request.Input.([]any); ok {
+		for _, item := range items {
+			obj, _ := item.(map[string]any)
+			kind, _ := obj["type"].(string)
+			if kind == "web_search_call" || kind == "item_reference" {
+				return ctx, nil, fmt.Errorf("input item type %q requires a native Responses model", kind)
+			}
+		}
+	}
+	if !converted.Converted {
+		return ctx, nil, errors.New("Responses input cannot be converted to Chat Completions")
+	}
+
+	ctx = translator.WithResponsesBridge(translator.WithCustomToolNames(ctx, converted.CustomToolNames))
+	if !stream {
+		return ctx, converted.Body, nil
+	}
+	if !bytes.Contains(body, []byte(";base64,")) {
+		ctx = translator.WithPromptEstimate(ctx, (len(body)+3)/4)
+	}
+	var requestBody map[string]any
+	if err := json.Unmarshal(converted.Body, &requestBody); err != nil {
+		return ctx, nil, err
+	}
+	if _, exists := requestBody["stream_options"]; !exists {
+		requestBody["stream_options"] = map[string]any{"include_usage": true}
+	}
+	out, err := json.Marshal(requestBody)
+	return ctx, out, err
 }
 
 // handleResponsesSingleModel forwards a prepared Responses request for a single

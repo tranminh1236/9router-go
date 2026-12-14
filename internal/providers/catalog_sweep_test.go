@@ -52,6 +52,7 @@ func TestCatalogSweepNoFloorWhereSourceExists(t *testing.T) {
 		// hcnsec reseller windows (vendor models).
 		{"hcnsec", "DeepSeek-V4-Pro", 1000000},
 		{"hcnsec", "MiniMax-M3.1-Flash", 1000000},
+		{"minimax-cn", "MiniMax-M3.1-Flash", 1000000},
 		{"hcnsec", "MiMo-V2.6-Flash", 1048576},
 		{"hcnsec", "sensenova-6.8-flash-lite", 1000000},
 		// pixtral-12b dated id: 128000/128000 (models.dev mistral).

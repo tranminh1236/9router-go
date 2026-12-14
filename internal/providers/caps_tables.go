@@ -260,13 +260,16 @@ var qoderCapabilities = map[string]Capabilities{
 
 var miniMaxAPIM4 = Capabilities{Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "claude-adaptive", ThinkingCanDisable: new(false), ContextWindow: 1000000, MaxOutput: 262144}
 
+var miniMaxAPIFlash = Capabilities{Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "minimax", ContextWindow: 1000000, MaxOutput: 131072}
+
 var providerCapabilities = map[string]map[string]Capabilities{
 	"minimax": {
 		"MiniMax-M4":         miniMaxAPIM4,
-		"MiniMax-M3.1-Flash": {Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "minimax", ContextWindow: 1000000, MaxOutput: 131072},
+		"MiniMax-M3.1-Flash": miniMaxAPIFlash,
 	},
 	"minimax-cn": {
-		"MiniMax-M4": miniMaxAPIM4,
+		"MiniMax-M4":         miniMaxAPIM4,
+		"MiniMax-M3.1-Flash": miniMaxAPIFlash,
 	},
 	"qoder": qoderCapabilities,
 	// Qoder CN serves the identical model catalog from the CN gateway, so it

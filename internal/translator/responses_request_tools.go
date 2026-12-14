@@ -1,48 +1,112 @@
 package translator
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 )
 
+// ErrInvalidCustomToolChoice reports a forced choice that cannot be matched
+// unambiguously to a custom declaration converted to a Chat function.
+var ErrInvalidCustomToolChoice = errors.New("custom tool_choice must name one unqualified declared custom tool that the Chat bridge can represent")
+
+func (c *responsesRequestConv) applyCustomToolChoice(envelope map[string]any) error {
+	choice, _ := envelope["tool_choice"].(map[string]any)
+	if choice["type"] != responsesToolTypeCustom {
+		return nil
+	}
+	name := strings.TrimPrefix(allowedEntryName(choice), "functions.")
+	if hasNamespaceQualifier(choice) || !c.declaredCustomTools[name] {
+		return ErrInvalidCustomToolChoice
+	}
+	tools, _ := envelope["tools"].([]any)
+	matches := 0
+	for _, raw := range tools {
+		tool, _ := raw.(map[string]any)
+		fn, _ := tool["function"].(map[string]any)
+		if fn["name"] == name {
+			matches++
+		}
+	}
+	if matches != 1 {
+		return ErrInvalidCustomToolChoice
+	}
+
+	envelope["tool_choice"] = map[string]any{
+		"type":     openaiBlockFunction,
+		"function": map[string]any{"name": name},
+	}
+	return nil
+}
+
 // applyTools rewrites the Responses tool declarations into Chat function
 // declarations, plus any additional_tools the input carried.
-func (c *responsesRequestConv) applyTools(envelope map[string]any) {
-	declared, _ := envelope["tools"].([]any)
+func (c *responsesRequestConv) applyTools(envelope map[string]any, requireAll bool) error {
+	declared, ok := envelope["tools"].([]any)
+	if requireAll && !ok && envelope["tools"] != nil {
+		return fmt.Errorf("tools must be an array for the Chat bridge")
+	}
 	all := make([]any, 0, len(declared)+len(c.additionalTools))
 	all = append(all, declared...)
 	for _, t := range c.additionalTools {
 		all = append(all, t)
 	}
 	if len(all) == 0 {
-		return
+		return nil
 	}
 
 	converted := make([]any, 0, len(all))
 	for _, raw := range all {
-		c.unpackTool(raw, &converted)
+		if err := c.unpackTool(raw, &converted, requireAll); err != nil {
+			return err
+		}
 	}
 	envelope["tools"] = converted
+	return nil
 }
 
-func (c *responsesRequestConv) unpackTool(raw any, out *[]any) {
+func (c *responsesRequestConv) unpackTool(raw any, out *[]any, requireAll bool) error {
 	tool, ok := raw.(map[string]any)
 	if !ok {
-		return
+		if requireAll {
+			return fmt.Errorf("tool declaration must be an object for the Chat bridge")
+		}
+		return nil
 	}
 	toolType, _ := tool["type"].(string)
 	if toolType == "namespace" {
+		before := len(*out)
 		for _, key := range []string{"tools", "functions", "items"} {
-			if subList, ok := tool[key].([]any); ok {
-				for _, sub := range subList {
-					c.unpackTool(sub, out)
+			children, ok := tool[key].([]any)
+			if requireAll && !ok && tool[key] != nil {
+				return fmt.Errorf("namespace %s must be an array for the Chat bridge", key)
+			}
+			for _, child := range children {
+				if err := c.unpackTool(child, out, requireAll); err != nil {
+					return err
 				}
 			}
 		}
-		return
+		if requireAll && len(*out) == before {
+			return fmt.Errorf("namespace must contain a tool the Chat bridge can represent")
+		}
+		return nil
 	}
-	if decl := convertResponsesTool(tool, c); decl != nil {
+	if requireAll && toolType != openaiBlockFunction && toolType != responsesToolTypeCustom {
+		return fmt.Errorf("tool type %q requires a native Responses model", toolType)
+	}
+	decl := convertResponsesTool(tool, c)
+	if requireAll {
+		fn, _ := decl["function"].(map[string]any)
+		name, _ := fn["name"].(string)
+		if decl["type"] != openaiBlockFunction || strings.TrimSpace(name) == "" {
+			return fmt.Errorf("tool type %q cannot be represented as a named Chat function", toolType)
+		}
+	}
+	if decl != nil {
 		*out = append(*out, decl)
 	}
+	return nil
 }
 
 // convertResponsesTool maps one Responses tool declaration to a Chat function
@@ -66,6 +130,10 @@ func convertResponsesTool(tool map[string]any, c *responsesRequestConv) map[stri
 	// translator-only metadata so the response conversion can recognise it again.
 	if toolType, _ := tool["type"].(string); toolType == responsesToolTypeCustom {
 		c.markCustomTool(name)
+		if c.declaredCustomTools == nil {
+			c.declaredCustomTools = make(map[string]bool)
+		}
+		c.declaredCustomTools[name] = true
 		format, _ := tool["format"].(map[string]any)
 		syntax, _ := format["syntax"].(string)
 		definition, _ := format["definition"].(string)

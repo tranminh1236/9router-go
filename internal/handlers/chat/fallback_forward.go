@@ -196,6 +196,25 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	}
 	apiKey = NormalizeProviderToken(provider, apiKey)
 
+	responsesWire := executor.UpstreamSpeaksResponses(provider, wireModel, providerCfg)
+	if deferred, _ := ctx.Value(deferredResponsesWireKey{}).(bool); deferred {
+		switch providers.ResolveAlias(provider) {
+		case "kimi", "kimi-coding":
+			responsesWire = executor.KimiConnectionSpeaksResponses(providerCfg, provider, authType, apiKey, wireModel)
+		}
+		if !responsesWire {
+			ctx, body, err = bridgeDeferredResponses(ctx, body, isStream)
+			if err != nil {
+				payload, _ := json.Marshal(map[string]any{"error": map[string]string{
+					"message": err.Error(),
+					"type":    "invalid_request_error",
+					"code":    "unsupported_model_endpoint",
+				}})
+				return &upstreamError{StatusCode: http.StatusBadRequest, Local: true, Body: payload}
+			}
+		}
+	}
+
 	// Token savers + provider-format normalization:
 	// - /v1/messages (claudeNative): body stays Claude format; savers inject
 	//   into top-level "system".
@@ -473,7 +492,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	if !claudeNative {
 		target := "openai"
 		switch {
-		case executor.UpstreamSpeaksResponses(provider, wireModel, providerCfg):
+		case responsesWire:
 			target = "openai-responses"
 		case executor.IsCopilotResponsesModel(provider, wireModel):
 			target = "openai-responses"
@@ -531,7 +550,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	// Gating on the endpoint alone left the pair on the wire for exactly the
 	// lane this fix came from. A Claude body and a Responses body carry
 	// neither field, so the normalizer is a no-op there.
-	if !claudeNative && !upstreamClaude && !executor.UpstreamSpeaksResponses(provider, wireModel, providerCfg) {
+	if !claudeNative && !upstreamClaude && !responsesWire {
 		pipedBody = normalizeChatTokenFields(pipedBody)
 		// Operator-declared extraBody for an OpenRouter custom model: merged
 		// after every rewrite above so none of them can drop it.

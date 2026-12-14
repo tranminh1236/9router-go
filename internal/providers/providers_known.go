@@ -1,10 +1,22 @@
 package providers
 
+import "strings"
+
 // FreebuffChatUserAgent is the User-Agent the shipped Freebuff CLI sends on
 // chat completions. The registry entry and the executor must agree: the
 // registry headers are applied last, so a drifting copy here would silently
 // override the executor's value.
 const FreebuffChatUserAgent = "ai-sdk/openai-compatible/0.0.0-test/codebuff"
+
+const (
+	KimiCodeAPIBaseURL     = "https://api.kimi.com/coding/v1"
+	KimiPlatformAPIBaseURL = "https://api.moonshot.ai/v1"
+)
+
+// IsKimiPlatformAPIKey distinguishes Platform API keys from Kimi Code keys.
+func IsKimiPlatformAPIKey(key string) bool {
+	return key != "" && !strings.HasPrefix(key, "sk-kimi-")
+}
 
 // KnownProviders maps provider IDs to their upstream configuration.
 var KnownProviders = map[string]ProviderConfig{
@@ -553,7 +565,7 @@ var KnownProviders = map[string]ProviderConfig{
 		RequireClaudeToolType: true,
 	},
 	"kimi": {
-		BaseURL:    "https://api.kimi.com/coding/v1/chat/completions",
+		BaseURL:    KimiCodeAPIBaseURL + "/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
@@ -658,7 +670,7 @@ var KnownProviders = map[string]ProviderConfig{
 		},
 	},
 	"kimi-coding": {
-		BaseURL:    "https://api.kimi.com/coding/v1/chat/completions",
+		BaseURL:    KimiCodeAPIBaseURL + "/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},

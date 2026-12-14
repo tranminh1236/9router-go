@@ -15,6 +15,7 @@ import (
 	"9router/proxy/internal/middleware"
 	"9router/proxy/internal/observ"
 	"9router/proxy/internal/pricing"
+	"9router/proxy/internal/providers"
 	"9router/proxy/internal/translator"
 	"9router/proxy/internal/usagetracker"
 )
@@ -107,13 +108,19 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 	// are handed over too: the formula takes them out of the input rate and
 	// charges them at their own, cheaper rate. The provider matters because
 	// gateways can price the same model differently.
+	billableReasoning := usage.ReasoningTokens()
+	// OpenAI's GPT-6.3 Astra usage already includes reasoning in its output
+	// total at the same Standard rate. Keep the detail in telemetry.
+	if providers.ResolveAlias(info.Provider) == "openai" && info.Model == "gpt-6.3-astra" {
+		billableReasoning = 0
+	}
 	cost := pricing.EstimateCost(info.Provider, info.Model, pricing.TokenCounts{
 		PromptTokens:          usage.PromptTokens,
 		CompletionTokens:      usage.CompletionTokens,
 		CachedTokens:          cachedTokens,
 		CacheCreationTokens:   cacheCreationTokens,
 		CacheCreation1hTokens: usage.CacheCreation1hInputTokens,
-		ReasoningTokens:       usage.ReasoningTokens(),
+		ReasoningTokens:       billableReasoning,
 	})
 	metaJSON := fmt.Sprintf(`{"provider":"%s","model":"%s","connectionId":"%s"}`, info.Provider, info.Model, info.ConnectionID)
 

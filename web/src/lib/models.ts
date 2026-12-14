@@ -3987,6 +3987,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   ],
   "minimax-cn": [
     {
+      "id": "MiniMax-M3.1-Flash",
+      "name": "MiniMax M3.1 Flash"
+    },
+    {
       "id": "MiniMax-M4",
       "name": "MiniMax M4",
       "targetFormat": "claude"
@@ -4513,6 +4517,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     }
   ],
   "openai": [
+    {
+      "id": "gpt-6.3-astra",
+      "name": "GPT-6.3 Astra"
+    },
     {
       "id": "gpt-5.5",
       "name": "GPT-5.5"

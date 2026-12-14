@@ -15,13 +15,14 @@ import (
 // streaming translator rather than by a second, hand-written builder: the item
 // shapes, their ordering and the usage details are then identical on both paths
 // by construction, and a client that reads the streaming events reads this too.
-func ChatResponseToResponses(body []byte) ([]byte, error) {
+func ChatResponseToResponses(body []byte, customToolNames ...string) ([]byte, error) {
 	var chat OpenAIResponse
 	if err := json.Unmarshal(body, &chat); err != nil {
 		return nil, fmt.Errorf("translator.ChatResponseToResponses: %w", err)
 	}
 
 	state := InitResponsesState(chat.Model, false)
+	state.SetCustomToolNames(customToolNames)
 	events := TranslateOpenAIToResponses(syntheticChunk(&chat), state)
 	events = append(events, FlushResponses(state)...)
 
@@ -46,6 +47,13 @@ func syntheticChunk(chat *OpenAIResponse) *OpenAIChunk {
 		return chunk
 	}
 	choice := chat.Choices[0]
+	// Complete Chat replies omit stream indices. Give each call its own slot
+	// in the synthetic chunk so custom and function items retain their IDs.
+	toolCalls := make([]OpenAIToolCallStream, len(choice.Message.ToolCalls))
+	for i, call := range choice.Message.ToolCalls {
+		call.Index = new(i)
+		toolCalls[i] = call
+	}
 	chunk.Choices = []OpenAIChoice{{
 		Index: choice.Index,
 		Delta: OpenAIDelta{
@@ -53,7 +61,7 @@ func syntheticChunk(chat *OpenAIResponse) *OpenAIChunk {
 			Content:          choice.Message.Content,
 			ReasoningContent: choice.Message.ReasoningContent,
 			Reasoning:        choice.Message.Reasoning,
-			ToolCalls:        choice.Message.ToolCalls,
+			ToolCalls:        toolCalls,
 		},
 		FinishReason: choice.FinishReason,
 	}}

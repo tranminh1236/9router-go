@@ -473,7 +473,7 @@ func (h *ChatHandler) respondAsResponses(ctx context.Context, w http.ResponseWri
 	if err := internalproxy.EmptyUpstreamError(body); err != nil {
 		return err
 	}
-	converted, err := translator.ChatResponseToResponses(body)
+	converted, err := translator.ChatResponseToResponses(body, translator.CustomToolNamesFrom(ctx)...)
 	if err == nil {
 		if usage := translator.ParseResponseUsage(body); usage != nil {
 			translator.SetUsage(ctx, usage)

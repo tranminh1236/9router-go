@@ -73,6 +73,16 @@ type ResponsesRequestResult struct {
 // Completions, porting openaiResponsesToOpenAIRequest upstream. Fields the Chat
 // API does not know about are stripped so they cannot leak upstream.
 func ResponsesToChatRequest(body []byte) (*ResponsesRequestResult, error) {
+	return responsesToChatRequest(body, false)
+}
+
+// ResponsesToChatRequestWithAllTools refuses declarations the Chat wire
+// cannot represent, so fallback can select a native Responses endpoint.
+func ResponsesToChatRequestWithAllTools(body []byte) (*ResponsesRequestResult, error) {
+	return responsesToChatRequest(body, true)
+}
+
+func responsesToChatRequest(body []byte, requireAllTools bool) (*ResponsesRequestResult, error) {
 	var envelope map[string]any
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("translator.ResponsesToChatRequest: %w", err)
@@ -106,7 +116,12 @@ func ResponsesToChatRequest(body []byte) (*ResponsesRequestResult, error) {
 	conv.flushAssistant()
 	conv.flushToolResults()
 
-	conv.applyTools(envelope)
+	if err := conv.applyTools(envelope, requireAllTools); err != nil {
+		return nil, err
+	}
+	if err := conv.applyCustomToolChoice(envelope); err != nil {
+		return nil, err
+	}
 	// Narrow the declared tools to the allowed_tools subset before the body is
 	// rewritten, so the choice and the tools list agree. Fails closed (4xx) when
 	// the filter admits nothing.

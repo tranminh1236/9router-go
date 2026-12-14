@@ -386,3 +386,26 @@ func TestCalculateCost_OneHourCacheWritePricesHigher(t *testing.T) {
 		t.Errorf("clamped 1h = %v, want %v", over, allHour)
 	}
 }
+
+func TestRelease062StandardPricing(t *testing.T) {
+	tests := []struct {
+		model               string
+		shortCost, longCost float64
+	}{
+		{"gpt-6.3-astra", 2.56, 4.900016},
+		{"gpt-6.2-astra[1m]", 2.56, 4.900016},
+		{"gpt-6.2-sol[1m]", 0.64, 1.225004},
+	}
+	for _, tt := range tests {
+		t.Run(tt.model, func(t *testing.T) {
+			tokens := TokenCounts{PromptTokens: 272000, CachedTokens: 10000, CacheCreationTokens: 10000, CompletionTokens: 10000, ReasoningTokens: 1000}
+			if got := EstimateCost("openai", tt.model, tokens); math.Abs(got-tt.shortCost) > 1e-9 {
+				t.Errorf("at threshold = %f, want %f", got, tt.shortCost)
+			}
+			tokens.PromptTokens++
+			if got := EstimateCost("openai", tt.model, tokens); math.Abs(got-tt.longCost) > 1e-9 {
+				t.Errorf("above threshold = %f, want %f", got, tt.longCost)
+			}
+		})
+	}
+}
