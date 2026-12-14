@@ -579,8 +579,8 @@
       <div class="flex min-w-0 items-start gap-2">
         <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
         <div class="min-w-0">
-          <p class="text-sm font-medium text-text-main">Usage could not be loaded. The figures below are from the last successful read.</p>
-          <p class="mt-0.5 break-words text-[11px] text-text-muted">{statsError}</p>
+          <p class="text-sm font-medium text-text-main">{t('Usage could not be loaded. The figures below are from the last successful read.')}</p>
+          <p class="mt-0.5 break-words text-[11px] text-text-muted">{t(statsError)}</p>
         </div>
       </div>
       <button
@@ -589,7 +589,7 @@
         disabled={isFetching}
         class="shrink-0 self-start rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-main transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 sm:self-auto"
       >
-        {isFetching ? 'Retrying…' : 'Retry'}
+        {isFetching ? t('Retrying…') : t('Retry')}
       </button>
     </div>
   {/if}

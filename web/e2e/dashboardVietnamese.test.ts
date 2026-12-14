@@ -141,3 +141,16 @@ test('About separates the Node reference from Go release information', async () 
   await browserExpect(page.getByRole('link', { name: '467e8ed720641e9fb1fbb22545c56036c10078be' })).toBeVisible()
   await browserExpect(page.getByText('Chờ QA trình duyệt và review độc lập')).toBeVisible()
 }, timeout)
+
+test('OAuth denial and unavailable usage are announced without outbound requests', async () => {
+  const { page, baseURL } = app
+  await page.goto(baseURL + '/callback?error=access_denied')
+  await browserExpect(page.getByRole('alert')).toContainText('Đăng nhập thất bại: access_denied')
+  await page.route('**/api/usage/stats**', (route) => route.fulfill({
+    status: 503,
+    json: { error: 'fixture-unavailable' },
+  }))
+  await page.goto(baseURL + '/dashboard/usage')
+  await browserExpect(page.getByRole('alert')).toContainText('Không thể tải số liệu sử dụng')
+  await browserExpect(page.getByRole('button', { name: 'Thử lại', exact: true })).toBeVisible()
+}, timeout)
