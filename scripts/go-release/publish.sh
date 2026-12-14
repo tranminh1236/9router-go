@@ -133,7 +133,10 @@ fi
 verify_ref "$ref"
 gh api --method PATCH "repos/$repo/releases/$id" -f tag_name="$tag" -F draft=false -f make_latest=false >/dev/null
 release=$(gh api "repos/$repo/releases/$id")
-[[ $(release_id "$release") == "$id" ]]
+if ! actual_id=$(release_id "$release") || [[ "$actual_id" != "$id" ]]; then
+    echo "Published release identity mismatch for ID $id and tag $tag" >&2
+    exit 1
+fi
 jq -e '.draft == false and .immutable == true' <<< "$release" >/dev/null
 verify_ref "$(lookup_ref)"
 verify_assets "$release" false

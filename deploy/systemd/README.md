@@ -19,7 +19,7 @@ GitHub signs the **release attestation** when an immutable release is published.
 
 ## Isolated Linux verification
 
-Requirements are Linux with Bash, Git, jq, GNU coreutils, Python 3.11+, and the Go, Node and Bun versions in `docs/parity/harness/versions.env`. For the fixture test, run from the checkout root on a disposable Linux container or VM.
+Requirements are Linux with Bash 5, Git, jq, GNU coreutils, Python 3.11+, and the Go, Node and Bun versions in `docs/parity/harness/versions.env`. For the fixture test, run from the checkout root on a disposable Linux container or VM.
 
 ```bash
 cd deploy/systemd
