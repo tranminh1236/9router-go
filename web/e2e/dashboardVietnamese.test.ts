@@ -519,7 +519,7 @@ test('Provider localizes counts and model controls without changing its route or
   await page.goto(provider)
   await browserExpect(page.getByText('0 kết nối', { exact: true })).toBeVisible()
   await browserExpect(page.getByRole('heading', { name: 'Kết nối', exact: true })).toBeVisible()
-  await browserExpect(page.getByText('Kiểm tra từng kết nối', { exact: true })).toBeVisible()
+  await browserExpect(page.getByRole('button', { name: /Kiểm tra từng kết nối$/ })).toBeVisible()
   await browserExpect(page.getByRole('button', { name: 'Header tùy chỉnh', exact: true })).toBeVisible()
   const viSort = page.getByRole('combobox', { name: 'Sắp xếp mô hình', exact: true })
   await browserExpect(viSort.locator('option:checked')).toHaveText('Thứ tự danh mục')
