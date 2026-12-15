@@ -3,6 +3,7 @@ package proxy
 import (
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // TestScanStreamEvents_PreservesEventAndEarlyStop covers the two things the
@@ -101,5 +102,17 @@ func TestScanStreamEvents_SkipsFramesWithoutData(t *testing.T) {
 	}
 	if string(got[0].Data) != "[DONE]" {
 		t.Errorf("expected [DONE], got %q", string(got[0].Data))
+	}
+}
+
+func TestScanStreamEventsPreservesSplitUTF8(t *testing.T) {
+	const want = `{"content":"Tiếng Việt 中文 🙂"}`
+	stream := strings.NewReader("data: " + want + "\n\n")
+	var got string
+	if err := ScanStreamEvents(iotest.OneByteReader(stream), func(ev SSEEvent) bool {
+		got = string(ev.Data)
+		return true
+	}); err != nil || got != want {
+		t.Fatalf("event = %q, err = %v, want %q", got, err, want)
 	}
 }

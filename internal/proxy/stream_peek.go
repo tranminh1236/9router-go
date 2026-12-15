@@ -142,7 +142,7 @@ func codexBootstrapEvent(ev SSEEvent) (preamble, overloaded bool) {
 		eventType = ev.Event
 	}
 	switch eventType {
-	case "response.created", "response.in_progress", "response.metadata", "codex.rate_limits", "codex.response.metadata":
+	case "keepalive", "response.created", "response.in_progress", "response.metadata", "codex.rate_limits", "codex.response.metadata":
 		return true, false
 	case "response.failed":
 		if frame.Response.Error != nil {

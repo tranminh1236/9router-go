@@ -21,6 +21,10 @@ func TestRelease061CodexBootstrap(t *testing.T) {
 					w.Header().Set("Content-Type", "text/event-stream")
 					fmt.Fprint(w, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"fixture\"}}\n\n")
 					fmt.Fprint(w, "data: {\"type\":\"response.metadata\",\"response_id\":\"fixture\"}\n\n")
+					// Queue data heartbeats and SSE comments carry no completion.
+					for range 20 {
+						fmt.Fprint(w, ": keep-alive\n\ndata: {\"type\":\"keepalive\"}\n\n")
+					}
 					w.(http.Flusher).Flush()
 					if !healthy {
 						fmt.Fprint(w, "event: error\ndata: {\"type\":\"error\",\"error\":{\"code\":\"server_is_overloaded\",\"message\":\"busy\"}}\n\n")

@@ -420,7 +420,7 @@ func passthroughResponses(w http.ResponseWriter, req *Request, upstream io.Reade
 // rejects is relayed unchanged rather than dropped: a body in the wrong shape
 // still lets the client report the failure, an empty 200 tells it nothing.
 func jsonResponseAsResponses(ctx context.Context, w http.ResponseWriter, body []byte) error {
-	converted, err := translator.ChatResponseToResponses(body)
+	converted, err := translator.ChatResponseToResponses(body, translator.CustomToolNamesFrom(ctx)...)
 	if err == nil {
 		if usage := translator.ParseResponseUsage(body); usage != nil {
 			translator.SetUsage(ctx, usage)

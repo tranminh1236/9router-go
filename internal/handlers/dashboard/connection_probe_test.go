@@ -684,3 +684,26 @@ func TestProbeHTTPClient_Socks5Proxy(t *testing.T) {
 		t.Errorf("resolved = %v, want socks5h://192.168.22.206:1080", resolved)
 	}
 }
+
+func TestRelease062SavedKimiPlatformProbe(t *testing.T) {
+	repo, cleanup := setupProbeTestDB(t)
+	defer cleanup()
+
+	const fixture = `{"apiKey":"fixture-moonshot","testStatus":"active","lastError":"old error"}`
+	if err := repo.CreateProviderConnectionFull(t.Context(), "kimi-fixture", "kimi", "apikey", "Kimi", nil, fixture); err != nil {
+		t.Fatal(err)
+	}
+	calls := staticProbeStub(t, http.StatusOK)
+	status, body := postTestConnection(t, repo, "kimi-fixture")
+	if status != http.StatusOK || body["valid"] != true || len(*calls) != 1 {
+		t.Fatalf("saved probe status=%d body=%v calls=%d", status, body, len(*calls))
+	}
+	probe := (*calls)[0]
+	if probe.method != http.MethodGet || probe.url != "https://api.moonshot.ai/v1/models" ||
+		probe.headers.Get("Authorization") != "Bearer fixture-moonshot" {
+		t.Errorf("unexpected saved probe: %s %s", probe.method, probe.url)
+	}
+	if data := readConnectionData(t, repo, "kimi-fixture"); data["lastError"] != nil {
+		t.Errorf("saved lastError = %v after successful probe", data["lastError"])
+	}
+}

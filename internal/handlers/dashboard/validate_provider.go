@@ -48,6 +48,14 @@ func validateProviderKey(ctx context.Context, provider string, cfg providers.Pro
 	}
 
 	switch provider {
+	case "kimi":
+		if providers.IsKimiPlatformAPIKey(apiKey) {
+			status, _, err := validateProbeDo(ctx, http.MethodGet, providers.KimiPlatformAPIBaseURL+"/models", validateAuthHeaders(cfg, apiKey), nil)
+			if err != nil {
+				return validateOutcome{supported: true, message: err.Error()}
+			}
+			return validateOutcome{supported: true, valid: status == http.StatusOK}
+		}
 	case "desearch":
 		return validateDesearchKey(ctx, cfg.ValidateURL, apiKey)
 	case "opencode", "opencode-go":

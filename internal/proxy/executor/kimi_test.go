@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"9router/proxy/internal/providers"
+	"9router/proxy/internal/proxy"
 	"9router/proxy/internal/translator"
 )
 
@@ -234,6 +236,109 @@ func TestForwardKimi_NormalizesReasoningEffort(t *testing.T) {
 			}
 			if got != tt.wantEffort {
 				t.Errorf("reasoning_effort = %v, want %v", got, tt.wantEffort)
+			}
+		})
+	}
+}
+
+func TestKimiCredentialTransport(t *testing.T) {
+	for _, tt := range []struct {
+		provider, auth, key, base, want string
+	}{
+		{"kimi", "apikey", "fixture-platform", providers.KimiCodeAPIBaseURL, providers.KimiPlatformAPIBaseURL},
+		{"kimi", "apikey", "sk-kimi-fixture", providers.KimiCodeAPIBaseURL, providers.KimiCodeAPIBaseURL},
+		{"kimi", "oauth", "fixture-oauth", providers.KimiCodeAPIBaseURL, providers.KimiCodeAPIBaseURL},
+		{"kimi-coding", "apikey", "fixture-platform", providers.KimiCodeAPIBaseURL, providers.KimiCodeAPIBaseURL},
+		{"kimi", "apikey", "fixture-platform", "http://127.0.0.1:1/v1", "http://127.0.0.1:1/v1"},
+	} {
+		cfg := &providers.ProviderConfig{BaseURL: tt.base + kimiChatPath}
+		req := &Request{Provider: tt.provider, AuthType: tt.auth, APIKey: tt.key, Config: cfg}
+		for _, lane := range []string{kimiChatPath, kimiResponsesPath} {
+			if got := kimiConfig(req, lane).BaseURL; got != tt.want+lane {
+				t.Errorf("%s %s %s = %s, want %s", tt.provider, tt.auth, lane, got, tt.want+lane)
+			}
+		}
+		if cfg.BaseURL != tt.base+kimiChatPath {
+			t.Fatal("shared provider configuration changed")
+		}
+	}
+}
+
+type kimiFixtureTransport func(*http.Request) (*http.Response, error)
+
+func (f kimiFixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestRelease062KimiPlatformModelLanes(t *testing.T) {
+	tests := []struct {
+		name, model, auth, key, base, wantURL string
+		responses                             bool
+		bridged                               bool
+	}{
+		{name: "platform chat K2.6", model: "kimi-k2.6", auth: "apikey", key: "fixture-platform", base: providers.KimiCodeAPIBaseURL, wantURL: providers.KimiPlatformAPIBaseURL + kimiChatPath},
+		{name: "platform native Responses K2.6", model: "kimi-k2.6", auth: "apikey", key: "fixture-platform", base: providers.KimiCodeAPIBaseURL, responses: true},
+		{name: "platform bridged Responses K2.6", model: "kimi-k2.6", auth: "apikey", key: "fixture-platform", base: providers.KimiCodeAPIBaseURL, wantURL: providers.KimiPlatformAPIBaseURL + kimiChatPath, responses: true, bridged: true},
+		{name: "platform Responses K3", model: "kimi-k3", auth: "apikey", key: "fixture-platform", base: providers.KimiCodeAPIBaseURL, wantURL: providers.KimiPlatformAPIBaseURL + kimiResponsesPath, responses: true},
+		{name: "platform explicit Responses K3.1", model: "kimi-k3.1-pro", auth: "apikey", key: "fixture-platform", base: providers.KimiPlatformAPIBaseURL, wantURL: providers.KimiPlatformAPIBaseURL + kimiResponsesPath, responses: true},
+		{name: "code key", model: "kimi-k2.6", auth: "apikey", key: "sk-kimi-fixture", base: providers.KimiCodeAPIBaseURL, wantURL: providers.KimiCodeAPIBaseURL + kimiResponsesPath, responses: true},
+		{name: "oauth", model: "kimi-k2.6", auth: "oauth", key: "fixture-oauth", base: providers.KimiCodeAPIBaseURL, wantURL: providers.KimiCodeAPIBaseURL + kimiResponsesPath, responses: true},
+		{name: "custom URL", model: "kimi-k2.6", auth: "apikey", key: "fixture-platform", base: "http://127.0.0.1:12345/v1", wantURL: "http://127.0.0.1:12345/v1/responses", responses: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			body := withJSONFields([]byte(`{"messages":[{"role":"user","content":"hi"}],"stream":true}`), map[string]any{"model": "kimi/" + tt.model})
+			if tt.responses {
+				ctx = translator.WithClientFormat(ctx, translator.ClientFormatResponses)
+				if tt.bridged {
+					ctx = translator.WithResponsesBridge(ctx)
+				} else {
+					body = withJSONFields([]byte(`{"input":"hi","stream":true}`), map[string]any{"model": "kimi/" + tt.model})
+				}
+			}
+			calls := 0
+			client := &http.Client{Transport: kimiFixtureTransport(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if req.Method != http.MethodPost || req.URL.String() != tt.wantURL || req.Header.Get("Authorization") != "Bearer "+tt.key {
+					t.Errorf("unexpected upstream request: %s %s", req.Method, req.URL)
+				}
+				var payload map[string]any
+				raw, err := io.ReadAll(req.Body)
+				if err != nil {
+					return nil, err
+				}
+				if err := json.Unmarshal(raw, &payload); err != nil {
+					return nil, err
+				}
+				rec := httptest.NewRecorder()
+				if req.URL.Path == "/v1/chat/completions" {
+					if payload["model"] != tt.model || payload["messages"] == nil || payload["input"] != nil {
+						t.Errorf("unexpected chat payload: %s", raw)
+					}
+					kimiChatReply(rec)
+				} else {
+					if payload["model"] != tt.model || payload["input"] == nil {
+						t.Errorf("unexpected Responses payload: %s", raw)
+					}
+					kimiResponsesReply(rec)
+				}
+				return rec.Result(), nil
+			})}
+			rec := httptest.NewRecorder()
+			err := ForwardKimi(rec, &Request{Ctx: ctx, Provider: "kimi", AuthType: tt.auth, APIKey: tt.key,
+				Client: client, Config: &providers.ProviderConfig{BaseURL: tt.base + kimiChatPath, AuthHeader: "Authorization", AuthScheme: "bearer"},
+				Body: body, IsStream: true})
+			if tt.wantURL == "" {
+				var failure *proxy.UpstreamError
+				if !errors.As(err, &failure) || !failure.Local || failure.StatusCode != http.StatusBadRequest ||
+					!strings.Contains(string(failure.Body), "/v1/chat/completions") || calls != 0 || rec.Flushed {
+					t.Fatalf("want local 400 without upstream, got err=%v calls=%d flushed=%t", err, calls, rec.Flushed)
+				}
+				return
+			}
+			if err != nil || calls != 1 || !strings.Contains(rec.Body.String(), "kimi-ok") {
+				t.Fatalf("unexpected response: err=%v calls=%d body=%q", err, calls, rec.Body.String())
 			}
 		})
 	}

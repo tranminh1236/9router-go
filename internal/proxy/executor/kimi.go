@@ -13,6 +13,7 @@ import (
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
 	"9router/proxy/internal/thinking"
+	"9router/proxy/internal/translator"
 )
 
 // Kimi Code is the second provider whose transport is chosen per request rather
@@ -49,10 +50,55 @@ func ForwardKimi(w http.ResponseWriter, req *Request) error {
 	if cleanModel == "" {
 		return fmt.Errorf("ForwardKimi: missing model")
 	}
-	if kimiTargetFormat(reqCtx(req), cleanModel) == providers.FormatOpenAIResponses {
+	ctx := reqCtx(req)
+	if usesKimiPlatform(req) {
+		if clientFormatFor(ctx) == providers.FormatOpenAIResponses && !translator.NeedsResponsesBridge(ctx) {
+			if kimiPlatformSupportsResponses(cleanModel) {
+				return forwardKimiPlatformResponses(w, req, cleanModel, body)
+			}
+			return &proxy.UpstreamError{
+				StatusCode: http.StatusBadRequest,
+				Body:       []byte(`{"error":{"message":"This Kimi Platform model requires /v1/chat/completions","type":"invalid_request_error","code":"unsupported_model_endpoint"}}`),
+				Local:      true,
+			}
+		}
+		return forwardKimiChat(w, req, withJSONFields(body, map[string]any{"model": cleanModel}))
+	}
+	if kimiTargetFormat(ctx, cleanModel) == providers.FormatOpenAIResponses {
 		return forwardKimiResponses(w, req, cleanModel, body)
 	}
 	return forwardKimiChat(w, req, body)
+}
+
+// kimiPlatformSupportsResponses follows Moonshot's public Responses model list.
+func kimiPlatformSupportsResponses(model string) bool {
+	switch model {
+	case "kimi-k3", "kimi-k3.1-pro", "kimi-k3.1-pro-highspeed":
+		return true
+	default:
+		return false
+	}
+}
+
+// KimiConnectionSpeaksResponses selects the wire for an already resolved Kimi
+// connection. The Platform API's model list is separate from Kimi Code's.
+func KimiConnectionSpeaksResponses(cfg *providers.ProviderConfig, provider, authType, key, model string) bool {
+	if isKimiPlatform(cfg, provider, authType, key) {
+		return kimiPlatformSupportsResponses(model)
+	}
+	formats, declared := providers.GetModelFormats("kimi", model)
+	return !declared || formats.SupportsFormat(providers.FormatOpenAIResponses) || formats.TargetFormat == providers.FormatOpenAIResponses
+}
+
+func isKimiPlatform(cfg *providers.ProviderConfig, provider, authType, key string) bool {
+	base := kimiBaseURL(cfg)
+	return (base == providers.KimiCodeAPIBaseURL || base == providers.KimiPlatformAPIBaseURL) &&
+		authType == "apikey" && providers.ResolveAlias(provider) == "kimi" &&
+		providers.IsKimiPlatformAPIKey(key)
+}
+
+func usesKimiPlatform(req *Request) bool {
+	return isKimiPlatform(req.Config, req.Provider, req.AuthType, req.APIKey)
 }
 
 // kimiTargetFormat reports which lane a request must travel on. Both lanes
@@ -100,7 +146,11 @@ func kimiBaseURL(cfg *providers.ProviderConfig) string {
 // lane swap from writing through to the registry entry.
 func kimiConfig(req *Request, lanePath string) providers.ProviderConfig {
 	cfg := *req.Config
-	cfg.BaseURL = kimiBaseURL(&cfg) + lanePath
+	base := kimiBaseURL(&cfg)
+	if usesKimiPlatform(req) {
+		base = providers.KimiPlatformAPIBaseURL
+	}
+	cfg.BaseURL = base + lanePath
 	return cfg
 }
 
@@ -133,6 +183,27 @@ func forwardKimiChat(w http.ResponseWriter, req *Request, body []byte) error {
 		return fmt.Errorf("read kimi response: %w", err)
 	}
 	return jsonResponse(req.Ctx, w, bytes.NewReader(data), req.TranslateResp, req.ResponseBuf)
+}
+
+// The public Platform API accepts both JSON and SSE on the native Responses
+// wire. Forward the native payload, including its hosted tools and cache options.
+func forwardKimiPlatformResponses(w http.ResponseWriter, req *Request, model string, body []byte) error {
+	body = withJSONFields(body, map[string]any{"model": model, "stream": req.IsStream})
+	cfg := kimiConfig(req, kimiResponsesPath)
+	resp, err := proxy.ForwardOpenAI(reqCtx(req), req.Client, &cfg, req.APIKey, body, req.IsStream)
+	if err != nil {
+		return fmt.Errorf("ForwardKimi (platform responses): %w", err)
+	}
+	defer resp.Body.Close()
+	if err := upstreamStatusError(resp); err != nil {
+		return err
+	}
+	if req.IsStream {
+		reader := proxy.NewStallReaderWithContext(reqCtx(req), resp.Body, cfg.ResolveStallTimeout(proxy.ResolveDefaultStallTimeout()), "kimi-responses")
+		defer reader.Close()
+		return passthroughResponses(w, req, reader)
+	}
+	return handleCodexStream(w, req, resp.Body)
 }
 
 // forwardKimiResponses serves the /coding/v1/responses lane Kimi Code serves

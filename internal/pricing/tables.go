@@ -1,5 +1,11 @@
 package pricing
 
+var astraStandardPricing = ModelPricing{
+	InputPer1M: 8, OutputPer1M: 40, CachedPer1M: 0.40, ReasoningPer1M: 40, CacheCreationPer1M: 10,
+	longContextThreshold: 272000,
+	longContext:          &ModelPricing{InputPer1M: 16, OutputPer1M: 60, CachedPer1M: 0.80, ReasoningPer1M: 60, CacheCreationPer1M: 20},
+}
+
 // Generated from open-sse/providers/pricing.js (upstream v0.5.91). Do not edit by hand:
 // regenerate when the upstream table changes. All rates are $/1M tokens.
 
@@ -125,7 +131,13 @@ var (
 		"gpt-5.6-sol":                {InputPer1M: 5, OutputPer1M: 30, CachedPer1M: 0.5, ReasoningPer1M: 30, CacheCreationPer1M: 5},
 		"gpt-5.6-terra":              {InputPer1M: 2.5, OutputPer1M: 15, CachedPer1M: 0.25, ReasoningPer1M: 15, CacheCreationPer1M: 2.5},
 		// OpenAI Standard short-context pricing (developers.openai.com/api/docs/pricing).
-		// Long-context pricing is higher, but this table stores one rate per model.
+		"gpt-6.3-astra": astraStandardPricing,
+		"gpt-6.2-astra": astraStandardPricing,
+		"gpt-6.2-sol": {
+			InputPer1M: 2, OutputPer1M: 10, CachedPer1M: 0.10, ReasoningPer1M: 10, CacheCreationPer1M: 2.50,
+			longContextThreshold: 272000,
+			longContext:          &ModelPricing{InputPer1M: 4, OutputPer1M: 15, CachedPer1M: 0.20, ReasoningPer1M: 15, CacheCreationPer1M: 5},
+		},
 		"gpt-6-astra":               {InputPer1M: 10, OutputPer1M: 50, CachedPer1M: 1, ReasoningPer1M: 50, CacheCreationPer1M: 12.5},
 		"gpt-6.1-sol":               {InputPer1M: 2, OutputPer1M: 10, CachedPer1M: 0.1, ReasoningPer1M: 10, CacheCreationPer1M: 2.5},
 		"gpt-6.1-terra":             {InputPer1M: 1, OutputPer1M: 5, CachedPer1M: 0.05, ReasoningPer1M: 5, CacheCreationPer1M: 1.25},

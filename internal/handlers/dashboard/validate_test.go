@@ -1086,3 +1086,23 @@ func TestHandleValidateProvider_QoderTeamUsesCNHosts(t *testing.T) {
 		t.Errorf("model list url = %q", got)
 	}
 }
+
+func TestHandleValidateProvider_KimiPlatformUsesModelList(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusUnauthorized, http.StatusTooManyRequests} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			calls := staticProbeStub(t, status)
+			rec, out := postValidate(t, `{"provider":"kimi","apiKey":"fixture-platform"}`)
+			if rec.Code != http.StatusOK || out["valid"] != (status == http.StatusOK) {
+				t.Fatalf("unexpected validator response: %d %v", rec.Code, out)
+			}
+			if len(*calls) != 1 {
+				t.Fatalf("expected one model-list probe, got %d", len(*calls))
+			}
+			probe := (*calls)[0]
+			if probe.method != http.MethodGet || probe.url != "https://api.moonshot.ai/v1/models" ||
+				probe.headers.Get("Authorization") != "Bearer fixture-platform" {
+				t.Errorf("unexpected Platform probe: %s %s", probe.method, probe.url)
+			}
+		})
+	}
+}

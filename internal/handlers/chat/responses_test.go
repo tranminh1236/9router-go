@@ -768,3 +768,214 @@ func TestHandleResponses_AllowedToolsFailClosed(t *testing.T) {
 		t.Errorf("provider was contacted despite fail-closed filter: %s", capture.got())
 	}
 }
+
+func TestRelease062KimiPlatformBridgesK26Responses(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	seedConnDB(t, database, "kimi", "kimi-platform-fixture", "fixture-platform", "")
+	h := NewChatHandler(db.NewRepo(database))
+	h.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != "https://api.moonshot.ai/v1/chat/completions" || r.Method != http.MethodPost {
+			return nil, fmt.Errorf("unexpected upstream request %s %s", r.Method, r.URL)
+		}
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(raw, &payload); err != nil {
+			return nil, err
+		}
+		if payload["model"] != "kimi-k2.6" || payload["messages"] == nil || payload["input"] != nil {
+			return nil, fmt.Errorf("expected K2.6 Chat Completions request, got %s", raw)
+		}
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(rec, `{"id":"fixture","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"bridged fixture"},"finish_reason":"stop"}]}`)
+		return rec.Result(), nil
+	})}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(
+		`{"model":"kimi/kimi-k2.6","input":"fixture","stream":false}`))
+	h.HandleResponses(rec, req)
+	var result map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil ||
+		rec.Code != http.StatusOK || result["object"] != "response" || !strings.Contains(rec.Body.String(), "bridged fixture") {
+		t.Fatalf("want converted Responses JSON, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRelease062KimiPlatformNativeResponses(t *testing.T) {
+	for _, tt := range []struct {
+		model  string
+		stream bool
+		retry  bool
+	}{
+		{"kimi-k3", false, false},
+		{"kimi-k3.1-pro", true, true},
+	} {
+		t.Run(tt.model, func(t *testing.T) {
+			database, cleanup := setupChatTestDB(t)
+			defer cleanup()
+			seedConnDB(t, database, "kimi", "kimi-native", "fixture-platform", "")
+			if tt.retry {
+				seedConnDB(t, database, "kimi", "kimi-secondary", "fixture-secondary", "")
+				if _, err := database.Exec(`UPDATE providerConnections SET priority = 2 WHERE id = 'kimi-secondary'`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h := NewChatHandler(db.NewRepo(database))
+			calls := 0
+			h.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				calls++
+				expectedAuth := "Bearer fixture-platform"
+				if calls == 2 {
+					expectedAuth = "Bearer fixture-secondary"
+				}
+				if r.Method != http.MethodPost || r.URL.String() != "https://api.moonshot.ai/v1/responses" ||
+					r.Header.Get("Authorization") != expectedAuth {
+					t.Errorf("unexpected upstream route %s %s", r.Method, r.URL)
+				}
+				var body struct {
+					Model  string `json:"model"`
+					Stream bool   `json:"stream"`
+					Input  []struct {
+						Type string `json:"type"`
+						Role string `json:"role"`
+					} `json:"input"`
+					Tools []struct {
+						Type string `json:"type"`
+					} `json:"tools"`
+					Cache struct {
+						TTL string `json:"ttl"`
+					} `json:"prompt_cache_options"`
+					Messages      []any          `json:"messages"`
+					StreamOptions map[string]any `json:"stream_options"`
+				}
+				raw, err := io.ReadAll(r.Body)
+				if err != nil {
+					return nil, err
+				}
+				if err = json.Unmarshal(raw, &body); err != nil {
+					return nil, err
+				}
+				if body.Model != tt.model || body.Stream != tt.stream ||
+					len(body.Input) != 1 || body.Input[0].Type != "message" || body.Input[0].Role != "user" ||
+					!bytes.Contains(raw, []byte(`"text":"fixture input"`)) ||
+					len(body.Tools) != 1 || body.Tools[0].Type != "web_search" || body.Cache.TTL != "1h" ||
+					body.Messages != nil || body.StreamOptions != nil {
+					t.Errorf("unexpected native body: %s", raw)
+				}
+				const response = `{"id":"resp_fixture","object":"response","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"native fixture"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}`
+				rec := httptest.NewRecorder()
+				if tt.retry && calls == 1 {
+					rec.WriteHeader(http.StatusTooManyRequests)
+					fmt.Fprint(rec, `{"error":{"code":"insufficient_quota","message":"fixture account quota exhausted"}}`)
+					return rec.Result(), nil
+				}
+				if tt.stream {
+					rec.Header().Set("Content-Type", "text/event-stream")
+					fmt.Fprint(rec, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"native fixture\"}\n\n")
+					fmt.Fprintf(rec, "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":%s}\n\n", response)
+				} else {
+					rec.Header().Set("Content-Type", "application/json")
+					fmt.Fprint(rec, response)
+				}
+				return rec.Result(), nil
+			})}
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(fmt.Sprintf(
+				`{"model":"kimi/%s","stream":%t,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"fixture input"}]}],"tools":[{"type":"web_search"}],"prompt_cache_options":{"mode":"implicit","ttl":"1h"}}`, tt.model, tt.stream)))
+			h.HandleResponses(rec, req)
+			wantType := "application/json"
+			want := `"object":"response"`
+			if tt.stream {
+				wantType = "text/event-stream"
+				want = "event: response.completed"
+			}
+			wantCalls := 1
+			if tt.retry {
+				wantCalls = 2
+			}
+			if calls != wantCalls || rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), wantType) ||
+				!strings.Contains(rec.Body.String(), want) || !strings.Contains(rec.Body.String(), "native fixture") {
+				t.Fatalf("calls=%d HTTP %d %s: %s", calls, rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestRelease062KimiResponsesChoosesWirePerAccount(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	seedConnDB(t, database, "kimi", "platform-first", "fixture-platform", "")
+	seedConnDB(t, database, "kimi", "code-second", "sk-kimi-fixture", "")
+	if _, err := database.Exec(`UPDATE providerConnections SET priority = 2 WHERE id = 'code-second'`); err != nil {
+		t.Fatal(err)
+	}
+	h := NewChatHandler(db.NewRepo(database))
+	var attempts []string
+	h.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		attempts = append(attempts, r.URL.String())
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		rec := httptest.NewRecorder()
+		switch r.URL.String() {
+		case "https://api.moonshot.ai/v1/chat/completions":
+			if !bytes.Contains(raw, []byte(`"messages"`)) || bytes.Contains(raw, []byte(`"input"`)) {
+				t.Errorf("Platform K2.6 should get Chat: %s", raw)
+			}
+			rec.WriteHeader(http.StatusTooManyRequests)
+			fmt.Fprint(rec, `{"error":{"code":"insufficient_quota","message":"fixture account quota exhausted"}}`)
+		case "https://api.kimi.com/coding/v1/responses":
+			if !bytes.Contains(raw, []byte(`"input":"keep original"`)) || bytes.Contains(raw, []byte(`"messages"`)) {
+				t.Errorf("Kimi Code should get original Responses input after failover: %s", raw)
+			}
+			rec.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(rec, "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"fallback fixture\"}\n\n")
+			fmt.Fprint(rec, "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"fixture\",\"object\":\"response\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"fallback fixture\"}]}]}}\n\n")
+		default:
+			t.Errorf("unexpected route: %s", r.URL)
+			rec.WriteHeader(http.StatusBadRequest)
+		}
+		return rec.Result(), nil
+	})}
+	rec := httptest.NewRecorder()
+	h.HandleResponses(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(
+		`{"model":"kimi/kimi-k2.6","input":"keep original","stream":true}`)))
+	if len(attempts) != 2 || attempts[0] != "https://api.moonshot.ai/v1/chat/completions" ||
+		attempts[1] != "https://api.kimi.com/coding/v1/responses" ||
+		rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "fallback fixture") {
+		t.Fatalf("attempts=%v, HTTP %d: %s", attempts, rec.Code, rec.Body.String())
+	}
+}
+
+func TestRelease062KimiPlatformRejectsUnbridgeableFields(t *testing.T) {
+	for _, tt := range []struct{ name, fields, message string }{
+		{"hosted tool", `"input":"fixture","tools":[{"type":"web_search"}]`, "web_search"},
+		{"cache options", `"input":"fixture","prompt_cache_options":{"ttl":"1h"}`, "prompt_cache_options"},
+		{"previous response", `"input":"fixture","previous_response_id":"fixture"`, "previous_response_id"},
+		{"hosted tool history", `"input":[{"type":"web_search_call","id":"fixture"}]`, "web_search_call"},
+		{"wrong wire", `"messages":[{"role":"user","content":"fixture"}]`, "cannot be converted"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			database, cleanup := setupChatTestDB(t)
+			defer cleanup()
+			seedConnDB(t, database, "kimi", "kimi-bridge", "fixture-platform", "")
+			h := NewChatHandler(db.NewRepo(database))
+			h.Client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				t.Errorf("local rejection should not call %s", r.URL)
+				return nil, fmt.Errorf("unexpected upstream request")
+			})}
+			rec := httptest.NewRecorder()
+			h.HandleResponses(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(
+				`{"model":"kimi/kimi-k2.6",`+tt.fields+`}`)))
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "unsupported_model_endpoint") ||
+				!strings.Contains(rec.Body.String(), tt.message) {
+				t.Fatalf("expected local model endpoint error, got HTTP %d: %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

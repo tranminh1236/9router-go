@@ -9,6 +9,10 @@ type ModelPricing struct {
 	CachedPer1M        float64
 	ReasoningPer1M     float64
 	CacheCreationPer1M float64
+
+	// Above this input threshold, longContext rates apply to the full request.
+	longContextThreshold int
+	longContext          *ModelPricing
 }
 
 // TokenCounts is what the cost formula reads. PromptTokens is cache-INCLUSIVE:
@@ -100,6 +104,11 @@ func GetPricingForModel(provider, model string) (ModelPricing, bool) {
 	if p, ok := modelPricing[model]; ok {
 		return p, true
 	}
+	if id, extended := strings.CutSuffix(base, "[1m]"); extended {
+		if p, ok := modelPricing[id]; ok && p.longContext != nil {
+			return p, true
+		}
+	}
 
 	for _, row := range patternPricing {
 		if matchPricingPattern(row.pattern, base) || matchPricingPattern(row.pattern, model) {
@@ -179,6 +188,9 @@ func indexFold(s, substr string) int {
 // table falls back the way upstream does (cached → input, reasoning → output,
 // cache_creation → input).
 func CalculateCost(tokens TokenCounts, p ModelPricing) float64 {
+	if p.longContext != nil && tokens.PromptTokens > p.longContextThreshold {
+		p = *p.longContext
+	}
 	nonCachedInput := tokens.PromptTokens - tokens.CachedTokens - tokens.CacheCreationTokens
 	if nonCachedInput < 0 {
 		nonCachedInput = 0

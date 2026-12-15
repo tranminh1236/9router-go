@@ -213,6 +213,7 @@ func TestGetGPTTokenWindows(t *testing.T) {
 		{provider: "github", model: "gpt-6-luna", wantCW: apiWindow},
 		{provider: "azure", model: "gpt-6-luna", wantCW: apiWindow},
 		{provider: "openai", model: "gpt-6-astra", wantCW: apiWindow},
+		{provider: "openai", model: "gpt-6.3-astra", wantCW: apiWindow},
 		{provider: "openai", model: "gpt-5.4", wantCW: apiWindow},
 		{provider: "openai", model: "gpt-5.4-pro", wantCW: apiWindow},
 		{provider: "openai", model: "gpt-5.5", wantCW: apiWindow},
