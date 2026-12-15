@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../../lib/i18n.svelte'
   import { RefreshCw, X } from 'lucide-svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
@@ -10,6 +11,7 @@
   import { copyToClipboard } from '../../lib/clipboard'
   import {
     cachedTokensFor,
+    REQUEST_DETAILS_PAGE_SIZE,
     calculateTPS,
     getInputTokens,
     getOutputTokens,
@@ -28,6 +30,7 @@
     details?: RequestDetailItem[]
     detailsTotal?: number
     detailsPage?: number
+    detailsPeriodLabel: string
     detailsLoading?: boolean
     onPageChange: (page: number) => void
     /** Set when the read failed, so the table below is not read as current. */
@@ -42,6 +45,7 @@
     details = [],
     detailsTotal = 0,
     detailsPage = 1,
+    detailsPeriodLabel,
     detailsLoading = false,
     detailsError = '',
     onPageChange,
@@ -131,8 +135,8 @@
 <Card padding="none" class="overflow-hidden border border-border">
   <div class="px-5 py-3 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-surface-2">
     <div>
-      <h2 class="font-headline text-sm font-bold text-text-main">Recent Request Details</h2>
-      <p class="font-body text-xs text-text-muted">Total recorded: {detailsTotal.toLocaleString()} requests</p>
+      <h2 class="font-headline text-sm font-bold text-text-main">{t('Recent Request Details')}</h2>
+      <p class="font-body text-xs text-text-muted">{t('Total recorded: {count} requests', { count: detailsTotal.toLocaleString(locale()) })}</p>
     </div>
 
     <div class="flex items-center gap-2">
@@ -143,16 +147,19 @@
         </span>
         <input
           type="text"
-          placeholder="Filter model, account, provider..."
+          placeholder={t('Filter model, account, provider...')}
+          aria-label={t('Filter model, account, provider...')}
           bind:value={searchFilter}
           class="w-44 sm:w-56 rounded-xl border border-border bg-surface pl-8 pr-3 py-1 text-xs text-text-main focus:outline-none focus:border-brand-500"
         />
       </div>
 
-      <Button variant="secondary" size="sm" onclick={onRefresh} disabled={detailsLoading}>
-        <RefreshCw class="w-3.5 h-3.5 mr-1 {detailsLoading ? 'animate-spin' : ''}" />
-        Refresh
-      </Button>
+      {#if !detailsError}
+        <Button variant="secondary" size="sm" onclick={onRefresh} disabled={detailsLoading}>
+          <RefreshCw class="w-3.5 h-3.5 mr-1 {detailsLoading ? 'animate-spin' : ''}" />
+          {t('Refresh')}
+        </Button>
+      {/if}
     </div>
   </div>
 
@@ -160,25 +167,33 @@
     <div role="alert" class="flex items-start gap-2 border-b border-red-500/30 px-5 py-3 bg-red-500/5">
       <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
       <div class="min-w-0 flex-1">
-        <p class="font-headline text-xs font-semibold text-red-600 dark:text-red-400">Failed to load request history</p>
+        <p class="font-headline text-xs font-semibold text-red-600 dark:text-red-400">
+          {t('Failed to load request history for {period}, page {page}.', { period: detailsPeriodLabel, page: detailsPage.toLocaleString(locale()) })}
+        </p>
         <p class="mt-0.5 break-words font-body text-[11px] text-text-muted">{detailsError}</p>
       </div>
+    </div>
+    <div class="flex flex-wrap gap-2 px-5 py-3">
+      <Button variant="secondary" size="sm" onclick={onRefresh}>{t('Retry')}</Button>
+      {#if detailsPage > 1}
+        <Button variant="secondary" size="sm" onclick={() => onPageChange(detailsPage - 1)}>{t('Previous page')}</Button>
+      {/if}
     </div>
   {/if}
 
   {#if detailsLoading}
-    <div class="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
+    <div role="status" class="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
       <RefreshCw class="w-4 h-4 animate-spin" />
-      Loading request history...
+      {t('Loading request history for {period}, page {page}…', { period: detailsPeriodLabel, page: detailsPage.toLocaleString(locale()) })}
     </div>
   {:else if displayDetails.length === 0}
     <div class="p-12 text-center text-text-muted text-sm font-body">
       {#if detailsError}
-        Nothing to show: the read failed, so the request history is unknown.
+        {t('Request history is unavailable.')}
       {:else if searchFilter}
-        No requests match filter "{searchFilter}".
+        {t('No requests match filter "{query}".', { query: searchFilter })}
       {:else}
-        No request details recorded yet.
+        {t('No request details recorded yet.')}
       {/if}
     </div>
   {:else}
@@ -187,17 +202,17 @@
         <thead class="bg-surface-2 border-b border-border text-text-muted uppercase text-[10px] font-semibold tracking-wider">
           <tr>
             <th class="py-3 px-4 w-2"></th>
-            <th class="py-3 px-4">Time</th>
+            <th class="py-3 px-4">{t('Time')}</th>
             <th class="py-3 px-4">Account</th>
-            <th class="py-3 px-4">Provider</th>
-            <th class="py-3 px-4">Model</th>
+            <th class="py-3 px-4">{t('Provider')}</th>
+            <th class="py-3 px-4">{t('Model')}</th>
             <th class="py-3 px-4 text-right">TTFT</th>
             <th class="py-3 px-4 text-right">Duration</th>
             <th class="py-3 px-4 text-right">Prompt</th>
             <th class="py-3 px-4 text-right">Completion</th>
             <th class="py-3 px-4 text-right">Cached</th>
-            <th class="py-3 px-4 text-right">Cost</th>
-            <th class="py-3 px-4 text-right">Actions</th>
+            <th class="py-3 px-4 text-right">{t('Cost')}</th>
+            <th class="py-3 px-4 text-right">{t('Actions')}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-border/60 font-code text-[11px]">
@@ -215,7 +230,7 @@
                 ></span>
               </td>
               <td class="py-3 px-4 text-text-muted whitespace-nowrap text-[11px]">
-                {timeAgo(item.timestamp)}
+                {timeAgo(item.timestamp, locale())}
               </td>
               <td class="py-3 px-4">
                 <div class="flex items-center gap-1.5 max-w-[130px] truncate" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>
@@ -253,21 +268,21 @@
               </td>
               <td class="py-3 px-4 text-right">
                 <div class="flex flex-col items-end">
-                  <span>{fmt(getInputTokens(item.tokens))}</span>
+                  <span>{fmt(getInputTokens(item.tokens), locale())}</span>
                   {#if item.tokens?.saved_tokens}
-                    <span title={`Saved ${fmt(item.tokens.saved_tokens)} tokens`}>
+                    <span title={`Saved ${fmt(item.tokens.saved_tokens, locale())} tokens`}>
                       <Badge variant="success" size="sm" class="text-[10px] px-1.5 py-0 font-semibold">
-                        {item.tokens.saved_percent ? `-${item.tokens.saved_percent}% RTK` : `saved ${fmt(item.tokens.saved_tokens)}`}
+                        {item.tokens.saved_percent ? `-${item.tokens.saved_percent}% RTK` : `saved ${fmt(item.tokens.saved_tokens, locale())}`}
                       </Badge>
                     </span>
                   {/if}
                 </div>
               </td>
               <td class="py-3 px-4 text-right text-success">
-                {fmt(getOutputTokens(item.tokens))}
+                {fmt(getOutputTokens(item.tokens), locale())}
               </td>
               <td class="py-3 px-4 text-right text-info">
-                {fmt(cachedTokensFor(item))}
+                {fmt(cachedTokensFor(item), locale())}
               </td>
               <td class="py-3 px-4 text-right font-mono text-emerald-500 text-[11px]">
                 {item.cost ? costIn(item.cost, 4) : '—'}
@@ -282,7 +297,7 @@
                   }}
                   class="text-xs text-brand-500 hover:underline font-semibold cursor-pointer"
                 >
-                  View
+                  {t('View')}
                 </button>
               </td>
               {/if}
@@ -293,10 +308,10 @@
     </div>
 
     <!-- Pagination -->
-    {#if detailsTotal > 50}
+    {#if detailsTotal > REQUEST_DETAILS_PAGE_SIZE}
       <div class="px-4 py-3 border-t border-border flex items-center justify-between text-xs text-text-muted bg-surface-2 font-body">
         <div>
-          Showing {details.length} of {detailsTotal.toLocaleString()} requests (Page {detailsPage})
+          {t('Showing {shown} of {total} requests (Page {page})', { shown: details.length, total: detailsTotal.toLocaleString(locale()), page: detailsPage })}
         </div>
         <div class="flex items-center gap-1.5">
           <Button
@@ -305,15 +320,15 @@
             disabled={detailsPage <= 1}
             onclick={() => onPageChange(detailsPage - 1)}
           >
-            Previous
+            {t('Previous')}
           </Button>
           <Button
             variant="secondary"
             size="sm"
-            disabled={detailsPage * 50 >= detailsTotal}
+            disabled={detailsPage * REQUEST_DETAILS_PAGE_SIZE >= detailsTotal}
             onclick={() => onPageChange(detailsPage + 1)}
           >
-            Next
+            {t('Next')}
           </Button>
         </div>
       </div>
@@ -359,7 +374,7 @@
           type="button"
           onclick={closeDetail}
           class="p-1 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-3 transition-colors cursor-pointer"
-          aria-label="Close"
+          aria-label={t('Close')}
         >
           <X class="w-5 h-5" />
         </button>
@@ -388,7 +403,7 @@
             </div>
           </div>
           <div class="p-3 rounded-lg bg-surface-2 border border-border">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Status</div>
+            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">{t('Status')}</div>
             <div class="font-code text-sm font-bold {selectedDetail.status === 'success' || selectedDetail.status === 'ok' ? 'text-success' : 'text-danger'} mt-1">
               {formatDetailStatus(selectedDetail)}
             </div>
@@ -475,27 +490,27 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 font-code">
               <span class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-bold">
-                Total In: {fmt(promptTokens)}
+                Total In: {fmt(promptTokens, locale())}
               </span>
               {#if cacheRead > 0}
                 <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-xs font-bold">
-                  Cache Read: {fmt(cacheRead)}
+                  Cache Read: {fmt(cacheRead, locale())}
                   {#if promptTokens > 0}
                     <span class="font-normal opacity-85 font-sans text-[11px]">({Math.min(100, Math.round((cacheRead / promptTokens) * 100))}%)</span>
                   {/if}
                 </span>
               {/if}
               <span class="px-2 py-0.5 rounded bg-surface-3 text-text-muted text-xs">
-                Cache Write: {selectedDetail.tokens.cache_creation_input_tokens ? fmt(selectedDetail.tokens.cache_creation_input_tokens) : 'N/A'}
+                Cache Write: {selectedDetail.tokens.cache_creation_input_tokens ? fmt(selectedDetail.tokens.cache_creation_input_tokens, locale()) : 'N/A'}
                 {#if cacheWrite5m > 0 || cacheWrite1h > 0}
                   <span class="font-normal opacity-85 font-sans text-[11px]">
-                    (5m: {fmt(cacheWrite5m)} &middot; 1h: {fmt(cacheWrite1h)})
+                    (5m: {fmt(cacheWrite5m, locale())} &middot; 1h: {fmt(cacheWrite1h, locale())})
                   </span>
                 {/if}
               </span>
               {#if savedTokens > 0}
                 <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs font-bold">
-                  Compressed: {fmt(fromTokens)} &rarr; {fmt(promptTokens)} ({savedPct}% saved)
+                  Compressed: {fmt(fromTokens, locale())} &rarr; {fmt(promptTokens, locale())} ({savedPct}% saved)
                 </span>
               {/if}
             </div>
@@ -508,11 +523,11 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 font-code">
               <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
-                Total Out: {fmt(compTokens)}
+                Total Out: {fmt(compTokens, locale())}
               </span>
               {#if reasoningTokens > 0}
                 <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold">
-                  Reasoning: {fmt(reasoningTokens)}
+                  Reasoning: {fmt(reasoningTokens, locale())}
                 </span>
               {/if}
             </div>
@@ -551,13 +566,13 @@
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
             <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Started At</div>
             <div class="font-code text-xs text-text-main font-medium">
-              {formatLocalTimestamp(selectedDetail.startedAt || selectedDetail.timestamp)}
+              {formatLocalTimestamp(selectedDetail.startedAt || selectedDetail.timestamp, locale())}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
             <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">Ended At</div>
             <div class="font-code text-xs text-text-main font-medium">
-              {formatLocalTimestamp(selectedDetail.endedAt)}
+              {formatLocalTimestamp(selectedDetail.endedAt, locale())}
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
@@ -595,7 +610,7 @@
             </div>
           </div>
           <div class="p-3 rounded-xl bg-surface-2 border border-border space-y-1">
-            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">API Key</div>
+            <div class="text-text-muted text-[10px] uppercase font-bold tracking-wider">{t('API Key')}</div>
             <div class="font-code text-xs text-text-main break-all font-mono" title={selectedDetail.apiKey || 'Default'}>
               {selectedDetail.apiKey || 'Default'}
             </div>
@@ -662,7 +677,7 @@
       <!-- Modal Footer -->
       <div class="px-6 py-3 border-t border-border bg-surface-2 flex justify-end">
         <Button variant="secondary" size="sm" onclick={closeDetail}>
-          Close
+          {t('Close')}
         </Button>
       </div>
     </div>

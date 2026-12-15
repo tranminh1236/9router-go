@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { api, getStoredAPIKey, type APIKey, type ProviderConnection, type Settings } from '../../api/client'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
@@ -724,7 +725,7 @@
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
         <h2 class="text-lg font-semibold text-text-main">Connections</h2>
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs text-text-muted font-medium">Round Robin</span>
+          <span class="text-xs text-text-muted font-medium">{t('Round Robin')}</span>
           <div class="flex items-center gap-3">
             <button
               type="button"
@@ -760,7 +761,7 @@
             class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary text-white font-medium hover:bg-primary/90 transition-colors cursor-pointer"
           >
             <span class="material-symbols-outlined text-sm">add</span>
-            Add Connection
+            {t('Add Connection')}
           </button>
         </div>
       {:else}
@@ -810,7 +811,7 @@
                   class="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-border hover:bg-surface-2 text-text-main transition-colors cursor-pointer"
                 >
                   <span class="material-symbols-outlined text-sm">edit</span>
-                  Edit
+                  {t('Edit')}
                 </button>
                 <button
                   type="button"
@@ -818,7 +819,7 @@
                   class="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
                 >
                   <span class="material-symbols-outlined text-sm">delete</span>
-                  Delete
+                  {t('Delete')}
                 </button>
               </div>
             </div>
@@ -830,7 +831,7 @@
               class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors cursor-pointer"
             >
               <span class="material-symbols-outlined text-sm">add</span>
-              Add
+              {t('Add')}
             </button>
           </div>
         </div>
@@ -959,7 +960,7 @@
       <!-- Model selector (if media models exist) -->
       {#if mediaModels.length > 0}
         <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Model</span>
+          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">{t('Model')}</span>
           <div class="w-full min-w-0 flex-1">
             <select
               bind:value={selectedModelId}
@@ -975,7 +976,7 @@
 
       <!-- Endpoint -->
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Endpoint</span>
+        <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">{t('Endpoint')}</span>
         <div class="w-full min-w-0 flex-1">
           <span class="px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate block">
             {exampleEndpoint}
@@ -985,7 +986,7 @@
 
       <!-- API Key -->
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">API Key</span>
+        <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">{t('API Key')}</span>
         <div class="w-full min-w-0 flex-1">
           <span class="px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate block">
             {#if activeApiKey}
@@ -1084,7 +1085,7 @@
           </div>
         </div>
         <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Type</span>
+          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">{t('Type')}</span>
           <div class="w-full min-w-0 flex-1">
             <select
               bind:value={searchType}
@@ -1118,7 +1119,7 @@
           </div>
         </div>
         <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">Language</span>
+          <span class="w-full text-xs font-medium text-text-muted sm:w-20 sm:shrink-0">{t('Language')}</span>
           <div class="w-full min-w-0 flex-1">
             <input
               type="text"
@@ -1174,7 +1175,7 @@
               class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors cursor-pointer mr-2"
             >
               <span class="material-symbols-outlined text-[14px]">content_copy</span>
-              {copiedCurl ? 'Copied' : 'Copy'}
+              {copiedCurl ? t('Copied') : t('Copy')}
             </button>
             <button
               type="button"
@@ -1214,7 +1215,7 @@
     ></div>
     <div class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] p-6 z-10 flex flex-col gap-4">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-semibold text-text-main">Add {provider.name} Connection</h3>
+        <h3 class="text-base font-semibold text-text-main">{t('Add')} {provider.name} Connection</h3>
         <button
           type="button"
           onclick={() => (showAddConnModal = false)}
@@ -1252,7 +1253,7 @@
           onclick={() => (showAddConnModal = false)}
           class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
         >
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           type="button"
@@ -1260,7 +1261,7 @@
           disabled={isSavingConn}
           class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-50"
         >
-          {isSavingConn ? 'Saving...' : 'Add Connection'}
+          {isSavingConn ? t('Saving...') : t('Add Connection')}
         </button>
       </div>
     </div>
@@ -1295,7 +1296,7 @@
         />
       </div>
       <div class="flex items-center justify-between py-1">
-        <span class="text-xs font-medium text-text-muted">Active</span>
+        <span class="text-xs font-medium text-text-muted">{t('Active')}</span>
         <input type="checkbox" bind:checked={isEditingActive} class="size-4 rounded text-brand-500 focus:ring-brand-500" />
       </div>
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-border">
@@ -1304,14 +1305,14 @@
           onclick={() => (editingConn = null)}
           class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
         >
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           type="button"
           onclick={handleSaveEditedConn}
           class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-primary text-white hover:bg-primary/90 transition-colors cursor-pointer"
         >
-          Save
+          {t('Save')}
         </button>
       </div>
     </div>

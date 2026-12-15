@@ -18,6 +18,7 @@
   lib/ui/menuPosition instead (issue #224).
 -->
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { maxPanelWidth, placePanel, placementStyle } from '../../lib/ui/menuPosition'
   import { portal } from '../../lib/ui/portal'
   import {
@@ -54,7 +55,7 @@
   /** The panel's preferred width, capped against the viewport at placement. */
   const MIN_WIDTH = '16rem'
 
-  const selectedLabel = $derived(periodLabel(value))
+  const selectedLabel = $derived(periodLabel(value, t))
   const isPreset = $derived(options.some((o) => o.value === value))
 
   function select(next: Period) {
@@ -145,7 +146,7 @@
       use:portal
       bind:this={panel}
       role="listbox"
-      aria-label="Time window"
+      aria-label={t('Time window')}
       tabindex="-1"
       style={panelStyle}
       onkeydown={onKeydown}
@@ -159,7 +160,7 @@
           onclick={() => select(o.value)}
           class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-text-main transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 sm:text-sm"
         >
-          <span>{o.label}</span>
+          <span>{t(o.label)}</span>
           {#if value === o.value}
             <span class="material-symbols-outlined text-[16px] text-brand-500" aria-hidden="true">check</span>
           {/if}

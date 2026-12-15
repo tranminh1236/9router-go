@@ -87,18 +87,23 @@ export function formatPlanExpiry(
   const diffMs = date.getTime() - now
   return {
     absolute: date.toLocaleString(locale, { dateStyle: 'medium' }),
-    relative: diffMs > 0 ? formatDuration(diffMs) : null,
+    relative: diffMs > 0 ? formatDuration(diffMs, locale) : null,
     expired: diffMs <= 0,
   }
 }
 
 // formatDuration coarsens a positive millisecond span to the unit that fits.
-function formatDuration(diffMs: number): string {
+const relativeTimeVi = new Intl.RelativeTimeFormat('vi-VN')
+
+function formatDuration(diffMs: number, locale?: string): string {
   const minutes = Math.max(1, Math.ceil(diffMs / 60_000))
+  if (minutes < 60 && locale === 'vi-VN') return relativeTimeVi.format(minutes, 'minute')
   if (minutes < 60) return `${minutes}m`
   const hours = Math.ceil(minutes / 60)
+  if (hours < 24 && locale === 'vi-VN') return relativeTimeVi.format(hours, 'hour')
   if (hours < 24) return `${hours}h`
-  return `${Math.ceil(hours / 24)}d`
+  const days = Math.ceil(hours / 24)
+  return locale === 'vi-VN' ? relativeTimeVi.format(days, 'day') : `${days}d`
 }
 
 // getPlanBadge reads the tier off a usage response. Codex and Claude attach a

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { PanelLeft, Sliders } from 'lucide-svelte'
   import Card from '../../lib/ui/Card.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
@@ -212,7 +213,7 @@
             <div class="flex min-w-0 items-center gap-1.5">
               <span
                 class="material-symbols-outlined cursor-grab text-[14px] text-text-subtle active:cursor-grabbing"
-                title="Drag to reorder"
+                title={t('Drag to reorder')}
                 aria-hidden="true"
                 draggable="true"
                 ondragstart={(event) => startRowDrag(event, 'nav', entry.id)}
@@ -224,7 +225,7 @@
               <div class="flex items-center gap-0.5">
                 <button
                   type="button"
-                  title="Move up"
+                  title={t('Move up')}
                   aria-label="Move {entry.label} up"
                   disabled={index === 0}
                   onclick={() =>
@@ -235,7 +236,7 @@
                 </button>
                 <button
                   type="button"
-                  title="Move down"
+                  title={t('Move down')}
                   aria-label="Move {entry.label} down"
                   disabled={index === siblings.length - 1}
                   onclick={() =>
@@ -383,7 +384,7 @@
                   {#if grabbable}
                     <span
                       class="material-symbols-outlined cursor-grab text-[14px] text-text-subtle active:cursor-grabbing"
-                      title="Drag to reorder"
+                      title={t('Drag to reorder')}
                       aria-hidden="true"
                       draggable="true"
                       ondragstart={(event) => startRowDrag(event, 'panel', itemId, group.id)}

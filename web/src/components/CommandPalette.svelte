@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../lib/i18n.svelte'
   // Global search / command palette.
   //
   // The query is staged in the input and only run when the operator asks for
@@ -28,7 +29,7 @@
   let rows = $state<PaletteRow[]>([])
   let total = $state(0)
   let activeIndex = $state(0)
-  let inputEl = $state<HTMLInputElement | null>(null)
+  let resultList = $state<HTMLUListElement>()
 
   // Editing the query retires the results on screen: they answer the previous
   // question, and leaving them up reads as a search that ran on its own. The
@@ -57,16 +58,22 @@
     rows = []
     total = 0
     activeIndex = 0
-    // The input is already in the DOM — the modal renders it the moment it
-    // opens — so the focus is taken on the next frame rather than through
-    // onMount, which belongs to component init and not to a state change.
-    requestAnimationFrame(() => inputEl?.focus())
   })
+
+  function displayLabel(row: PaletteRow): string {
+    return row.group === 'nav' || row.group === 'settings' ? t(row.label) : row.label
+  }
+
+  function displayHint(row: PaletteRow): string {
+    if (row.group === 'nav' || row.group === 'settings') return t(row.hint)
+    if (row.group === 'provider') return t('Provider · {alias}', { alias: row.hint.slice('Provider · '.length) })
+    return row.hint
+  }
 
   function runSearch() {
     const text = draft.trim()
     if (!text) return
-    const result = searchPalette({ text })
+    const result = searchPalette({ text, localizedText: (row) => `${displayLabel(row)} ${displayHint(row)}` })
     applied = text
     rows = result.rows
     total = result.total
@@ -79,19 +86,10 @@
       runSearch()
       return
     }
-    if (rows.length === 0) return
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      activeIndex = (activeIndex + 1) % rows.length
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      activeIndex = (activeIndex - 1 + rows.length) % rows.length
-    } else if (event.key === 'Tab') {
-      // Tab walks the results rather than leaving the dialog, so the operator
-      // can reach a row without taking a hand off the keyboard.
-      event.preventDefault()
-      activeIndex = (activeIndex + (event.shiftKey ? -1 : 1) + rows.length) % rows.length
-    }
+    if (rows.length === 0 || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+    event.preventDefault()
+    const index = event.key === 'ArrowDown' ? 0 : rows.length - 1
+    resultList?.querySelectorAll<HTMLButtonElement>('[data-result]')[index]?.focus()
   }
 
   function openRow(row: PaletteRow) {
@@ -105,7 +103,7 @@
   }
 </script>
 
-<Modal {isOpen} {onClose} title="Search" icon="search" size="lg">
+<Modal {isOpen} {onClose} showLanguage initialFocus="input" title={t('Search')} icon="search" size="lg">
   <div class="space-y-3">
     <div class="flex items-center gap-2">
       <div class="relative flex-1">
@@ -114,12 +112,11 @@
           >search</span
         >
         <input
-          bind:this={inputEl}
           bind:value={draft}
           onkeydown={handleKeydown}
           type="text"
-          placeholder="Search models, providers, pages and settings…"
-          aria-label="Search query"
+          placeholder={t('Search models, providers, pages and settings…')}
+          aria-label={t('Search query')}
           class="w-full rounded-lg border border-border bg-bg pl-8 pr-3 py-2 text-sm text-text-main placeholder:text-text-subtle focus:border-brand-500 focus:outline-none"
         />
       </div>
@@ -130,28 +127,27 @@
         class="flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 py-2 text-xs font-bold text-white transition hover:bg-brand-600 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
       >
         <span class="material-symbols-outlined text-[16px]">search</span>
-        Search
+        {t('Search')}
       </button>
     </div>
 
     <p class="text-[11px] text-text-subtle">
-      Press <kbd class="rounded border border-border bg-surface-2 px-1 font-code text-[10px]">Enter</kbd>
-      or the Search button to run the query — typing alone does not, so a long model list never stalls the input.
+      {t('Press Enter or select Search to run the query.')}
     </p>
 
     {#if applied}
       <div class="flex items-center justify-between text-[11px] text-text-muted">
         <span>
-          {total} result{#if total === 1}{:else}s{/if} for “{applied}”
+          {t(total === 1 ? '{count} result for “{query}”' : '{count} results for “{query}”', { count: total.toLocaleString(locale()), query: applied })}
         </span>
         {#if total > rows.length}
-          <span>showing the first {rows.length}</span>
+          <span>{t('Showing the first {count}', { count: rows.length })}</span>
         {/if}
       </div>
     {/if}
 
     {#if rows.length > 0}
-      <ul class="max-h-80 space-y-0.5 overflow-y-auto custom-scrollbar" role="listbox">
+      <ul aria-label={t('Search results')} bind:this={resultList} class="max-h-80 space-y-0.5 overflow-y-auto custom-scrollbar">
         {#each rows as row, index (row.id)}
           <li>
             <div
@@ -162,6 +158,8 @@
             >
               <button
                 type="button"
+                data-result
+                onfocus={() => (activeIndex = index)}
                 onclick={() => openRow(row)}
                 class="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
               >
@@ -169,12 +167,12 @@
                   >{row.icon}</span
                 >
                 <span class="min-w-0 flex-1">
-                  <span class="block truncate text-xs font-medium">{row.label}</span>
-                  <span class="block truncate text-[11px] text-text-subtle">{row.hint}</span>
+                  <span class="block truncate text-xs font-medium">{displayLabel(row)}</span>
+                  <span class="block truncate text-[11px] text-text-subtle">{displayHint(row)}</span>
                 </span>
                 <span
                   class="shrink-0 rounded bg-surface-2 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-text-subtle"
-                  >{GROUP_LABELS[row.group]}</span
+                  >{t(GROUP_LABELS[row.group])}</span
                 >
               </button>
               {#if row.group === 'nav'}
@@ -182,8 +180,8 @@
                   type="button"
                   onclick={() => pinRow(row)}
                   title={isNavEntryPinned(row.id.slice('nav:'.length))
-                    ? 'Unpin from the sidebar'
-                    : 'Pin to the sidebar'}
+                    ? t('Unpin from the sidebar')
+                    : t('Pin to the sidebar')}
                   class="shrink-0 rounded p-1 text-text-subtle transition-colors hover:text-brand-500 cursor-pointer"
                 >
                   <span class="material-symbols-outlined text-[16px]"
@@ -197,7 +195,7 @@
       </ul>
     {:else if applied}
       <p class="py-6 text-center text-xs text-text-muted">
-        Nothing matches “{applied}”. Try a model id, a provider name, or a page.
+        {t('Nothing matches “{query}”. Try a model ID, a provider name, or a page.', { query: applied })}
       </p>
     {/if}
   </div>

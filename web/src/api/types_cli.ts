@@ -189,6 +189,8 @@ export interface CustomModelBatchEntry {
 
 export interface SystemVersionInfo {
   currentVersion: string
+  buildSha?: string
+  releaseTag?: string
   latestVersion?: string
   hasUpdate?: boolean
   downloadUrl?: string

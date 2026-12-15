@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../../lib/i18n.svelte'
   // Details-section dashboard (issue #280): activity heatmap and node health
   // above the request-details table.
   import { api, type UsageDashboardResponse, type UsageLifetime } from '../../api/client'
@@ -38,11 +39,11 @@
       // Lifetime scope, unlike the Overview KPI of the same name, which counts
       // the selected window only. The label says so, and the row's other cards
       // ("Lifetime Tokens", "Peak Day Tokens") are all-time too.
-      { label: 'Lifetime Requests', value: l.totalRequests.toLocaleString(), valueClass: 'text-text-main' },
-      { label: 'Lifetime Tokens', value: fmtTokens(l.totalTokens), valueClass: 'text-primary' },
+      { label: 'Lifetime Requests', value: l.totalRequests.toLocaleString(locale()), valueClass: 'text-text-main' },
+      { label: 'Lifetime Tokens', value: fmtTokens(l.totalTokens, locale()), valueClass: 'text-primary' },
       {
         label: 'Peak Day Tokens',
-        value: fmtTokens(l.peakTokens),
+        value: fmtTokens(l.peakTokens, locale()),
         sub: l.peakDate || undefined,
         valueClass: 'text-info',
       },
@@ -69,7 +70,7 @@
         label: 'Most Used Model',
         value: l.topModel?.model || '—',
         sub: l.topModel
-          ? `Last 7 days ${fmtTokens(l.topModel.tokens, 'en', true)}${l.topModel.provider ? ` · ${l.topModel.provider}` : ''}`
+          ? `${t('Last 7 days {tokens}', { tokens: fmtTokens(l.topModel.tokens, locale(), true) })}${l.topModel.provider ? ` · ${l.topModel.provider}` : ''}`
           : undefined,
         valueClass: 'text-warning',
         shrink: true,
@@ -152,12 +153,12 @@
     <Card padding="md">
       <div class="flex items-center justify-center gap-2 py-8 text-text-muted text-sm">
         <span class="material-symbols-outlined animate-spin text-[20px]" aria-hidden="true">progress_activity</span>
-        Loading dashboard...
+        {t('Loading dashboard...')}
       </div>
     </Card>
   {:else if failed || !data}
     <Card padding="md">
-      <p class="py-6 text-center text-sm text-text-muted">Failed to load usage dashboard</p>
+      <p class="py-6 text-center text-sm text-text-muted">{t('Failed to load usage dashboard')}</p>
     </Card>
   {:else}
     {#each detailBlocks as block (block.key)}
@@ -166,7 +167,7 @@
       <div class="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:gap-4">
         {#each cards as c (c.label)}
           <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] flex min-w-0 flex-col gap-1 px-4 py-3">
-            <span class="truncate text-text-muted text-sm uppercase font-semibold">{c.label}</span>
+            <span class="truncate text-text-muted text-sm uppercase font-semibold">{t(c.label)}</span>
             <div class="flex h-8 items-center min-w-0">
               <span
                 class="whitespace-nowrap font-bold truncate {c.shrink ? 'text-sm' : 'text-2xl'} {c.valueClass}"
@@ -191,8 +192,8 @@
           : ''}"
       >
         <div class="min-w-0">
-          <h2 class="font-headline text-sm font-bold text-text-main">Activity Heatmap</h2>
-          <p class="font-body text-xs text-text-muted">Requests per day</p>
+          <h2 class="font-headline text-sm font-bold text-text-main">{t('Activity Heatmap')}</h2>
+          <p class="font-body text-xs text-text-muted">{t('Requests per day')}</p>
         </div>
         {@render panelToggle(heatmapOpen, 'Activity Heatmap', () => (heatmapOpen = !heatmapOpen))}
       </div>
@@ -210,8 +211,8 @@
           : ''}"
       >
         <div class="min-w-0">
-          <h2 class="font-headline text-sm font-bold text-text-main">Node Health</h2>
-          <p class="font-body text-xs text-text-muted">Last 7 days (≥50 real requests)</p>
+          <h2 class="font-headline text-sm font-bold text-text-main">{t('Node Health')}</h2>
+          <p class="font-body text-xs text-text-muted">{t('Last 7 days (≥50 real requests)')}</p>
         </div>
         {@render panelToggle(healthOpen, 'Node Health', () => (healthOpen = !healthOpen))}
       </div>

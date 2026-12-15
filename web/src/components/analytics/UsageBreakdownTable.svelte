@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from '../../lib/i18n.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import ProviderArtwork from '../providers/ProviderArtwork.svelte'
@@ -186,7 +187,7 @@
           ? 'bg-brand-500 text-white shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        Tokens
+        {t('Tokens')}
       </button>
     </div>
   </div>
@@ -211,21 +212,21 @@
               {#if tableView !== 'provider'}
                 <th class="py-3 px-4" aria-sort={sortKey === 'provider' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('provider')} onclick={() => toggleSort('provider')}>
-                    Provider
+                    {t('Provider')}
                     <span class="text-[9px]">{arrow('provider')}</span>
                   </button>
                 </th>
               {/if}
               <th class="py-3 px-4" aria-sort={sortKey === 'requests' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                 <button type="button" class={headerClass('requests', 'right')} onclick={() => toggleSort('requests')}>
-                  Requests
+                  {t('Requests')}
                   <span class="text-[9px]">{arrow('requests')}</span>
                 </button>
               </th>
               {#if viewMode === 'costs'}
                 <th class="py-3 px-4" aria-sort={sortKey === 'cost' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" class={headerClass('cost', 'right')} onclick={() => toggleSort('cost')}>
-                    Total Cost
+                    {t('Total Cost')}
                     <span class="text-[9px]">{arrow('cost')}</span>
                   </button>
                 </th>
@@ -295,7 +296,7 @@
                   </td>
                 {/if}
                 <td class="py-3 px-4 text-right font-mono font-semibold text-text-main">
-                  {fmt(row.requests)}
+                  {fmt(row.requests, locale())}
                 </td>
                 {#if viewMode === 'costs'}
                   <td class="py-3 px-4 text-right font-mono font-bold text-warning">
@@ -303,13 +304,13 @@
                   </td>
                 {:else}
                   <td class="py-3 px-4 text-right font-mono text-brand-500">
-                    {fmt(row.promptTokens)}
+                    {fmt(row.promptTokens, locale())}
                   </td>
                   <td class="py-3 px-4 text-right font-mono text-success">
-                    {fmt(row.completionTokens)}
+                    {fmt(row.completionTokens, locale())}
                   </td>
                   <td class="py-3 px-4 text-right font-mono text-info">
-                    {fmt(row.cachedTokens)}
+                    {fmt(row.cachedTokens, locale())}
                   </td>
                 {/if}
                 {#if tableView === 'model'}
@@ -323,7 +324,7 @@
                   </td>
                 {/if}
                 <td class="py-3 px-4 text-right text-text-muted whitespace-nowrap text-[11px]">
-                  {timeAgo(row.lastUsed)}
+                  {timeAgo(row.lastUsed, locale())}
                 </td>
               </tr>
             {/each}

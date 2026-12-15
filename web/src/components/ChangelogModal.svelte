@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { api } from '../api/client'
   import { marked } from 'marked'
   import { pushEscapeHandler } from '../lib/ui/escapeStack'
@@ -63,7 +64,7 @@
       onkeydown={(e) => e.key === 'Escape' && onClose()}
       role="button"
       tabindex="-1"
-      aria-label="Close background"
+      aria-label={t('Close background')}
     ></div>
 
     <!-- Modal Card -->
@@ -74,7 +75,7 @@
       <div class="flex items-center justify-between px-6 py-4 border-b border-border-subtle shrink-0">
         <div class="flex items-center gap-2.5">
           <span class="material-symbols-outlined text-primary text-[22px]">history</span>
-          <h2 class="text-lg font-semibold text-text-main tracking-tight">Change Log</h2>
+          <h2 class="text-lg font-semibold text-text-main tracking-tight">{t('Change Log')}</h2>
         </div>
         <div class="flex items-center gap-2">
           <a
@@ -90,7 +91,7 @@
             type="button"
             onclick={onClose}
             class="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
-            aria-label="Close"
+            aria-label={t('Close')}
           >
             <span class="material-symbols-outlined text-[20px]">close</span>
           </button>
@@ -157,7 +158,7 @@
           onclick={onClose}
           class="px-4 py-1.5 text-xs font-medium rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main transition-colors cursor-pointer border border-border-subtle"
         >
-          Close
+          {t('Close')}
         </button>
       </div>
     </div>

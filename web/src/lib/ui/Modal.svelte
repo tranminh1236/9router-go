@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { t } from '../i18n.svelte'
   // Port of decolua/9router src/shared/components/Modal.js
   import type { Snippet } from 'svelte'
-  import { pushEscapeHandler } from './escapeStack'
+  import { modalFocus } from './modalFocus'
+  import LanguageSelect from './LanguageSelect.svelte'
+
+  const titleId = $props.id()
 
   let {
     isOpen = false,
@@ -11,6 +15,8 @@
     size = 'md',
     closeOnOverlay = true,
     showTrafficLights = true,
+    showLanguage = false,
+    initialFocus,
     class: klass = '',
     children,
     footer
@@ -22,6 +28,8 @@
     size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'
     closeOnOverlay?: boolean
     showTrafficLights?: boolean
+    showLanguage?: boolean
+    initialFocus?: string
     class?: string
     children?: Snippet
     footer?: Snippet
@@ -35,22 +43,6 @@
     full: 'max-w-4xl'
   }
 
-  // Lock background scroll while the modal is open.
-  $effect(() => {
-    if (!isOpen) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  })
-
-  // Escape closes only the topmost dialog, so a dialog opened over this one
-  // (a picker, a confirm) is dismissed without taking this one with it.
-  $effect(() => {
-    if (!isOpen) return
-    return pushEscapeHandler(() => onClose?.())
-  })
 </script>
 
 {#if isOpen}
@@ -59,23 +51,28 @@
     <div
       class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
       onclick={closeOnOverlay ? () => onClose?.() : undefined}
-      onkeydown={(e) => e.key === 'Escape' && onClose?.()}
       role="presentation"
     ></div>
 
     <div
-      class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in {sizes[size]} {klass}"
+      role="dialog"
+      tabindex="-1"
+      use:modalFocus={{ close: () => onClose?.(), initial: initialFocus }}
+      aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : t('Dialog')}
+      class="relative w-full bg-surface border border-border rounded-2xl shadow-[var(--shadow-elevated)] fade-in {sizes[size]} {klass}"
     >
-      {#if title || showTrafficLights}
-        <div class="flex items-center justify-between p-2 border-b border-border-subtle">
-          <div class="flex items-center">
+      {#if title || showTrafficLights || showLanguage}
+        <div class="dashboard-glass flex items-center justify-between gap-2 rounded-t-2xl p-2 border-b border-border-subtle">
+          <div class="flex min-w-0 items-center">
             {#if showTrafficLights}
               <div class="hidden md:flex items-center gap-2 mr-4 ml-2">
                 <button
                   type="button"
                   onclick={() => onClose?.()}
-                  aria-label="Close"
-                  title="Close"
+                  aria-label={t('Close')}
+                  title={t('Close')}
                   class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center"
                 >
                   <span class="text-[9px] font-bold text-white leading-none">✕</span>
@@ -85,7 +82,7 @@
               </div>
             {/if}
             {#if title}
-              <h2 class="flex items-center gap-2 text-lg font-semibold text-text-main">
+              <h2 id={titleId} class="flex min-w-0 items-center gap-2 break-all text-sm sm:text-lg font-semibold text-text-main">
                 {#if icon}
                   <span class="material-symbols-outlined text-[20px] text-brand-500">{icon}</span>
                 {/if}
@@ -93,10 +90,11 @@
               </h2>
             {/if}
           </div>
+          {#if showLanguage}<LanguageSelect />{/if}
           <button
             type="button"
             onclick={() => onClose?.()}
-            aria-label="Close"
+            aria-label={t('Close')}
             class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors"
           >
             <span class="material-symbols-outlined text-[20px]">close</span>
@@ -104,12 +102,12 @@
         </div>
       {/if}
 
-      <div class="p-6 max-h-[calc(85vh-100px)] overflow-y-auto custom-scrollbar">
+      <div class="p-4 sm:p-6 max-h-[calc(85dvh-100px)] overflow-y-auto custom-scrollbar">
         {@render children?.()}
       </div>
 
       {#if footer}
-        <div class="flex items-center justify-end gap-3 p-6 border-t border-border-subtle">
+        <div class="flex flex-wrap items-center justify-end gap-2 p-4 sm:p-6 border-t border-border-subtle">
           {@render footer()}
         </div>
       {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { Plus, Trash2 } from 'lucide-svelte'
   import { getAuthHeaders } from '../../api/client'
@@ -125,7 +126,7 @@
       {/each}
     </select>
     <button type="button" onclick={() => addModel(toAdd)} class="px-3 py-1.5 rounded-lg bg-brand-500 text-white text-xs font-semibold">
-      <Plus class="w-3.5 h-3.5 inline" /> Add
+      <Plus class="w-3.5 h-3.5 inline" /> {t('Add')}
     </button>
   </div>
 

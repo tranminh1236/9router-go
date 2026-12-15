@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount, tick } from 'svelte'
   import { api } from '../../api/client'
   import {
@@ -1152,7 +1153,7 @@
     <div class="relative w-full bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in max-w-lg p-6">
       <div class="flex items-center justify-between pb-3 border-b border-border-subtle mb-4">
         <h2 class="text-lg font-semibold text-text-main">
-          {reconnectConnectionId ? 'Reconnect' : 'Connect'} {providerName}
+          {reconnectConnectionId ? t('Reconnect') : 'Connect'} {providerName}
         </h2>
         <button
           type="button"
@@ -1290,7 +1291,7 @@
               class="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md border border-border bg-surface-2 hover:bg-surface-3 text-text-main cursor-pointer"
             >
               <span class="material-symbols-outlined text-sm">{copiedAuthUrl ? 'check' : 'content_copy'}</span>
-              {copiedAuthUrl ? 'Copied' : 'Copy'}
+              {copiedAuthUrl ? t('Copied') : t('Copy')}
             </button>
           </div>
         </div>
@@ -1366,14 +1367,14 @@
             disabled={isConnecting || isPollingDevice}
             class="flex-1 py-1.5 text-xs font-semibold rounded-[8px] bg-brand-500 hover:bg-brand-600 text-white shadow-sm disabled:opacity-50 cursor-pointer"
           >
-            {isConnecting || isPollingDevice ? 'Checking…' : deviceUserCode ? 'Check now' : providerId === 'freebuff' ? 'Check & Connect' : 'Connect'}
+            {isConnecting || isPollingDevice ? t('Checking…') : deviceUserCode ? 'Check now' : providerId === 'freebuff' ? 'Check & Connect' : 'Connect'}
           </button>
           <button
             type="button"
             onclick={closeOAuthModal}
             class="flex-1 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
           >
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
       </div>

@@ -11,6 +11,7 @@
   space below is short — the same mechanics as analytics/SectionMenu.
 -->
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { maxPanelWidth, placePanel, placementStyle } from '../../lib/ui/menuPosition'
   import { portal } from '../../lib/ui/portal'
   import type { Combo } from '../../api/client'
@@ -56,12 +57,21 @@
   }
 
   function run(action: () => void): void {
+    trigger?.focus()
     open = false
     action()
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (!open && event.key === 'ArrowDown' && event.currentTarget === trigger) {
+      event.preventDefault()
+      open = true
+      requestAnimationFrame(() => panel?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus())
+      return
+    }
     if (event.key === 'Escape') {
+      if (!open) return
+      event.preventDefault()
       open = false
       trigger?.focus()
       return
@@ -101,7 +111,7 @@
     type="button"
     aria-haspopup="menu"
     aria-expanded={open}
-    aria-label="Combo actions"
+    aria-label={t('Combo actions')}
     onclick={() => (open = !open)}
     onkeydown={onKeydown}
     class="inline-flex h-11 sm:h-8 w-11 sm:w-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-text-muted transition-colors hover:bg-surface-3 hover:text-text-main focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 cursor-pointer"
@@ -116,7 +126,7 @@
       use:portal
       bind:this={panel}
       role="menu"
-      aria-label="Combo actions"
+      aria-label={t('Combo actions')}
       tabindex="-1"
       style={panelStyle}
       onkeydown={onKeydown}
@@ -128,7 +138,7 @@
         disabled={isTesting || !hasModels}
         onclick={() => run(() => onTest?.(combo))}
         class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs text-text-main transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-40 disabled:cursor-not-allowed"
-        title={hasModels ? 'Test all models in combo (Dead/Alive check)' : 'No models to test'}
+        title={hasModels ? t('Test all models in combo (Dead/Alive check)') : t('No models to test')}
       >
         <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">science</span>
         <span>Test</span>
@@ -141,12 +151,12 @@
         class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 cursor-pointer {isCopied
           ? 'text-success font-medium'
           : 'text-text-main'}"
-        title="Copy combo name"
+        title={t('Copy combo name')}
       >
         <span class="material-symbols-outlined text-[18px] {isCopied ? 'text-success' : 'text-text-muted'}" aria-hidden="true">
           {isCopied ? 'check' : 'content_copy'}
         </span>
-        <span>{isCopied ? 'Copied' : 'Copy name'}</span>
+        <span>{isCopied ? t('Copied') : t('Copy name')}</span>
       </button>
 
       <button
@@ -156,7 +166,7 @@
         class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs text-text-main transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 cursor-pointer"
       >
         <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">edit</span>
-        <span>Edit</span>
+        <span>{t('Edit')}</span>
       </button>
 
       <div class="my-1 border-t border-border-subtle"></div>
@@ -168,7 +178,7 @@
         class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs text-red-500 transition-colors hover:bg-red-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 cursor-pointer"
       >
         <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
-        <span>Delete</span>
+        <span>{t('Delete')}</span>
       </button>
     </div>
   {/if}

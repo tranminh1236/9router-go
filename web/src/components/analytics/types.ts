@@ -77,6 +77,8 @@ export interface LoopFindingItem {
   count?: number
 }
 
+export const REQUEST_DETAILS_PAGE_SIZE = 20
+
 export interface RequestDetailItem {
   id?: string
   status?: string
@@ -168,12 +170,16 @@ const PERIOD_PATTERN = /^(\d{1,5})([dh])$/
 // periodLabel names any window the server accepts, including a custom one. A
 // value that is neither preset nor custom is still shown verbatim rather than
 // blank, so the control can never render an empty selection.
-export function periodLabel(period: Period): string {
+export function periodLabel(
+  period: Period,
+  translate: (message: string, values?: Record<string, string>) => string =
+    (message, values) => values ? message.replace('{count}', values.count) : message,
+): string {
   const preset = PERIODS.find((p) => p.value === period)
-  if (preset) return preset.label
+  if (preset) return translate(preset.label)
   const match = PERIOD_PATTERN.exec(period)
   if (!match) return period
-  return match[2] === 'd' ? `Last ${match[1]} days` : `Last ${match[1]} hours`
+  return translate(match[2] === 'd' ? 'Last {count} days' : 'Last {count} hours', { count: match[1] })
 }
 
 // normalizeCustomPeriod turns free text into the <n>d / <n>h form the server
@@ -218,8 +224,8 @@ export function providerDisplayName(
   return cat?.name || id
 }
 
-export function fmt(n?: number): string {
-  return (n || 0).toLocaleString()
+export function fmt(n?: number, locale?: string): string {
+  return (n || 0).toLocaleString(locale)
 }
 
 export function cachedTokensFor(detail: RequestDetailItem): number {
@@ -241,13 +247,16 @@ export function getOutputTokens(tokens?: RequestDetailItem['tokens']): number {
   return (tokens?.completion_tokens || tokens?.output_tokens) ?? 0
 }
 
-export function timeAgo(timestamp?: string): string {
-  if (!timestamp) return 'just now'
-  const diff = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000)
-  if (diff < 60) return `${Math.max(1, diff)}s ago`
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-  return `${Math.floor(diff / 86400)}d ago`
+const relativeTimeVi = new Intl.RelativeTimeFormat('vi-VN')
+
+export function timeAgo(timestamp?: string, language?: string): string {
+  const diff = Math.floor((Date.now() - new Date(timestamp ?? '').getTime()) / 1000)
+  const vietnamese = language === 'vi-VN'
+  if (!Number.isFinite(diff)) return vietnamese ? 'Vừa xong' : 'just now'
+  if (diff < 60) return vietnamese ? relativeTimeVi.format(-Math.max(1, diff), 'second') : `${Math.max(1, diff)}s ago`
+  if (diff < 3600) return vietnamese ? relativeTimeVi.format(-Math.floor(diff / 60), 'minute') : `${Math.floor(diff / 60)}m ago`
+  if (diff < 86400) return vietnamese ? relativeTimeVi.format(-Math.floor(diff / 3600), 'hour') : `${Math.floor(diff / 3600)}h ago`
+  return vietnamese ? relativeTimeVi.format(-Math.floor(diff / 86400), 'day') : `${Math.floor(diff / 86400)}d ago`
 }
 
 export function formatDuration(ms?: number | null): string {
@@ -268,13 +277,13 @@ export function calculateTPS(
   return `${tps} tps`
 }
 
-export function formatLocalTimestamp(ts?: string | null): string {
+export function formatLocalTimestamp(ts?: string | null, locale?: string): string {
   if (!ts) return '—'
   try {
     const d = new Date(ts)
     if (isNaN(d.getTime())) return ts
-    const dateStr = d.toLocaleDateString()
-    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    const dateStr = d.toLocaleDateString(locale)
+    const timeStr = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     return `${dateStr} ${timeStr}`
   } catch {
     return ts

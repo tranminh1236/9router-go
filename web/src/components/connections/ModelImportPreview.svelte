@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Staging panel for "Import from /models": fetches a provider's catalogue
   // without writing any rows, lets the operator search, filter, sort, select,
   // test and add or remove models, one chip at a time, or as a batch.
@@ -319,7 +320,7 @@
           : 'border-border bg-surface text-text-main hover:bg-surface-3'}"
       >
         <span class="material-symbols-outlined text-sm">{selection.allSelected ? 'check_box' : selection.indeterminate ? 'indeterminate_check_box' : 'check_box_outline_blank'}</span>
-        {selection.allSelected ? 'Deselect all' : 'Select all'}
+        {selection.allSelected ? 'Deselect all' : t('Select all')}
         <span class="tabular-nums opacity-60">{selection.selected > 0 ? `${selection.selected}/${filtered.length}` : `(${filtered.length})`}</span>
       </button>
 
@@ -332,7 +333,7 @@
           class="inline-flex h-7 items-center gap-1 rounded-md border border-brand-500/40 bg-brand-500/10 px-2.5 text-[11px] font-medium text-brand-600 transition-colors hover:bg-brand-500/20 disabled:opacity-50 cursor-pointer dark:text-brand-400"
         >
           <span class="material-symbols-outlined text-sm">library_add</span>
-          Add {hasSelection ? 'selected' : 'all'} ({bulkAddIds.length})
+          {t('Add')} {hasSelection ? t('selected') : 'all'} ({bulkAddIds.length})
         </button>
       {/if}
 
@@ -347,7 +348,7 @@
           <span class="material-symbols-outlined text-sm" style={testing ? 'animation: spin 1s linear infinite' : undefined}>
             {testing ? 'progress_activity' : 'science'}
           </span>
-          {testing ? 'Testing...' : `Test ${hasSelection ? 'selected' : 'all'} (${bulkTestIds.length})`}
+          {testing ? t('Testing...') : `Test ${hasSelection ? 'selected' : 'all'} (${bulkTestIds.length})`}
         </button>
       {/if}
 
@@ -360,7 +361,7 @@
           class="inline-flex h-7 items-center gap-1 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 text-[11px] font-medium text-red-600 transition-colors hover:bg-red-500/20 disabled:opacity-50 cursor-pointer dark:text-red-400"
         >
           <span class="material-symbols-outlined text-sm">delete_sweep</span>
-          Remove {hasSelection ? 'selected' : 'all'} ({bulkRemoveIds.length})
+          {t('Remove')} {hasSelection ? t('selected') : 'all'} ({bulkRemoveIds.length})
         </button>
       {/if}
 
@@ -372,7 +373,7 @@
           title="Clear the selection"
         >
           <span class="material-symbols-outlined text-sm">deselect</span>
-          Clear
+          {t('Clear')}
         </button>
       {/if}
     </div>
@@ -404,7 +405,7 @@
       {:else if filtered.length === 0}
         <div class="flex flex-col items-center gap-1 py-12 text-center">
           <span class="material-symbols-outlined text-2xl text-text-subtle">search_off</span>
-          <p class="text-xs text-text-muted">No models found</p>
+          <p class="text-xs text-text-muted">{t('No models found')}</p>
           {#if search.trim() || stateFilter !== 'all'}
             <button
               type="button"
@@ -516,8 +517,8 @@
             type="button"
             onclick={() => (page = Math.max(1, page - 1))}
             disabled={page <= 1}
-            title="Previous page"
-            aria-label="Previous page"
+            title={t('Previous page')}
+            aria-label={t('Previous page')}
             class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border bg-surface px-2 text-[11px] font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
             <span class="material-symbols-outlined text-sm">chevron_left</span>
@@ -547,11 +548,11 @@
             type="button"
             onclick={() => (page = Math.min(pageCount, page + 1))}
             disabled={page >= pageCount}
-            title="Next page"
-            aria-label="Next page"
+            title={t('Next page')}
+            aria-label={t('Next page')}
             class="inline-flex h-7 items-center gap-0.5 rounded-md border border-border bg-surface px-2 text-[11px] font-medium text-text-main transition-colors hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
           >
-            Next
+            {t('Next')}
             <span class="material-symbols-outlined text-sm">chevron_right</span>
           </button>
 

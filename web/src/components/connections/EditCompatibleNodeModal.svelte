@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Port of upstream EditCompatibleNodeModal.js (dashboard/providers/[id]).
   import Badge from '../../lib/ui/Badge.svelte'
   import Button from '../../lib/ui/Button.svelte'
@@ -144,7 +145,7 @@
 <Modal {isOpen} title={`Edit ${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible`} {onClose}>
   <div class="flex flex-col gap-4">
     <Input
-      label="Name"
+      label={t('Name')}
       bind:value={formName}
       placeholder={`${isAnthropic ? 'Anthropic' : 'OpenAI'} Compatible (Prod)`}
       hint="Required. A friendly label for this node."
@@ -230,9 +231,9 @@
     {/if}
     <div class="flex gap-2">
       <Button onclick={handleSubmit} fullWidth disabled={saveDisabled}>
-        {saving ? 'Saving...' : 'Save'}
+        {saving ? t('Saving...') : t('Save')}
       </Button>
-      <Button onclick={onClose} variant="ghost" fullWidth>Cancel</Button>
+      <Button onclick={onClose} variant="ghost" fullWidth>{t('Cancel')}</Button>
     </div>
   </div>
 </Modal>

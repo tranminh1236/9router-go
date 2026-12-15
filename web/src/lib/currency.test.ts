@@ -104,6 +104,15 @@ describe('conversion and formatting', () => {
     expect(text).toContain('($1.23)')
   })
 
+  it('formats Vietnamese decimals while preserving the chosen currencies and rates', () => {
+    const euro = normalizeDisplayCurrency({ code: 'EUR', rates: { EUR: 0.5 }, showBoth: true })
+    const text = formatCost(2468.5, euro, 2, 'vi-VN')
+    expect(text).toContain('1.234,25')
+    expect(text).toContain('2.468,50')
+    expect(text).toContain('€')
+    expect(text).toContain('US$')
+  })
+
   it('falls back to USD when the selected currency has no usable rate', () => {
     const unknown = normalizeDisplayCurrency({ code: 'ZZZ', rates: {}, showBoth: false })
     expect(convertFromUsd(2, unknown)).toBeNull()

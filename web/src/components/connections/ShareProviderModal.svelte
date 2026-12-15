@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Share a provider as one link. The codec is web/src/lib/providerShare.ts; the
   // parameter contract is docs/superpowers/specs/2026-11-01-provider-share-url-design.md §5.
   //
@@ -385,7 +386,7 @@
 
         <!-- Models -->
         <div class="flex flex-col gap-1.5">
-          <span class="text-sm font-medium text-text-main">Models</span>
+          <span class="text-sm font-medium text-text-main">{t('Models')}</span>
           <div class="flex flex-wrap gap-2">
             {#each [{ v: 'auto', l: 'Auto-fetch' }, { v: 'ask', l: 'Ask receiver' }, { v: 'none', l: 'None' }, { v: 'free', l: 'Free only' }, { v: 'filter', l: 'Filter…' }, { v: 'specified', l: 'Specified…' }] as opt (opt.v)}
               <button
@@ -573,7 +574,7 @@
           {#if outputFormat === 'file'}
             <Button variant="secondary" onclick={downloadFile}>
               <span class="material-symbols-outlined text-[16px]">download</span>
-              Download
+              {t('Download')}
             </Button>
           {/if}
         </div>
@@ -614,7 +615,7 @@
         onclick={copyLink}
       >
         <span class="material-symbols-outlined text-[16px]">{copied ? 'check' : 'content_copy'}</span>
-        {copied ? 'Copied' : 'Copy link'}
+        {copied ? t('Copied') : 'Copy link'}
       </Button>
     </div>
   {/snippet}

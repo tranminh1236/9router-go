@@ -70,6 +70,10 @@ const VENDORED = [
     to: 'inter-latin-ext-wght-normal.woff2',
   },
   {
+    from: '@fontsource-variable/inter/files/inter-vietnamese-wght-normal.woff2',
+    to: 'inter-vietnamese-wght-normal.woff2',
+  },
+  {
     from: '@fontsource-variable/inter/LICENSE',
     to: 'LICENSE-Inter.txt',
   },

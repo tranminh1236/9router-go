@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { parseSearchQuery } from '../../lib/modelSearchFilter'
 
   interface Props {
@@ -38,7 +39,7 @@
       <button
         type="button"
         onclick={clear}
-        aria-label="Clear search"
+        aria-label={t('Clear search')}
         class="p-1 rounded text-text-muted hover:text-text-main hover:bg-surface-2 transition-colors cursor-pointer"
       >
         <span class="material-symbols-outlined text-[14px]">close</span>

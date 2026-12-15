@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Port of upstream src/app/(dashboard)/dashboard/providers/[id]/AddApiKeyModal.js
   // Single/Bulk add, credential label per provider, Check (validate) button,
   // Priority + Proxy Pool, provider-specific sub-forms (Azure, Cloudflare
@@ -517,8 +518,8 @@
             <button
               type="button"
               onclick={onClose}
-              aria-label="Close"
-              title="Close"
+              aria-label={t('Close')}
+              title={t('Close')}
               class="w-4 h-4 rounded-full bg-[#FF5F56] hover:brightness-90 transition-all cursor-pointer flex items-center justify-center group/dot"
             >
               <span class="text-[9px] font-bold text-white opacity-0 group-hover/dot:opacity-100 transition-opacity leading-none">✕</span>
@@ -533,7 +534,7 @@
         <button
           type="button"
           onclick={onClose}
-          aria-label="Close"
+          aria-label={t('Close')}
           class="md:hidden p-1.5 rounded-[10px] text-text-muted hover:bg-surface-2 hover:text-text-main transition-colors cursor-pointer"
         >
           <span class="material-symbols-outlined text-[20px]">close</span>
@@ -587,7 +588,7 @@
               <Button onclick={handleBulkSubmit} fullWidth disabled={saving || !bulkText.trim()}>
                 {saving ? 'Adding...' : 'Add All Keys'}
               </Button>
-              <Button onclick={onClose} variant="ghost" fullWidth>Cancel</Button>
+              <Button onclick={onClose} variant="ghost" fullWidth>{t('Cancel')}</Button>
             </div>
           </div>
         {:else}
@@ -637,14 +638,14 @@
 
             <div>
               <label for="connName" class={labelCls}>
-                Name <span class="text-red-500">*</span>
+                {t('Name')} <span class="text-red-500">*</span>
               </label>
               <input
                 id="connName"
                 type="text"
                 required
                 bind:value={formName}
-                placeholder={isOllamaLocal ? 'Ollama Local' : 'Production Key'}
+                placeholder={isOllamaLocal ? 'Ollama Local' : t('Production Key')}
                 class={inputCls}
               />
             </div>
@@ -741,7 +742,7 @@
                   />
                 </div>
                 <div>
-                  <label for="awsProfile" class={labelCls}>Profile</label>
+                  <label for="awsProfile" class={labelCls}>{t('Profile')}</label>
                   <input
                     id="awsProfile"
                     type="text"
@@ -1153,9 +1154,9 @@
 
             <div class="flex gap-2">
               <Button type="submit" fullWidth disabled={saveDisabled}>
-                {saving ? 'Saving...' : 'Save'}
+                {saving ? t('Saving...') : t('Save')}
               </Button>
-              <Button onclick={onClose} variant="ghost" fullWidth>Cancel</Button>
+              <Button onclick={onClose} variant="ghost" fullWidth>{t('Cancel')}</Button>
             </div>
           </form>
         {/if}

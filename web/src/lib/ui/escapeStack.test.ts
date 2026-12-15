@@ -10,7 +10,9 @@ function fakeTarget() {
     addEventListener: (_: 'keydown', l: Listener) => void listeners.add(l),
     removeEventListener: (_: 'keydown', l: Listener) => void listeners.delete(l),
     press(key: string) {
-      for (const l of [...listeners]) l({ key } as KeyboardEvent)
+      const event = new Event('keydown', { cancelable: true })
+      Object.defineProperty(event, 'key', { value: key })
+      for (const l of [...listeners]) l(event as KeyboardEvent)
     },
   }
 }

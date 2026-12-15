@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import {
     AlertCircle,
@@ -382,7 +383,7 @@
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="text-[10px] font-semibold px-2 py-0.5 rounded border {has9Router ? 'bg-success/10 text-success border-success/20' : installed ? 'bg-warning/10 text-warning border-warning/20' : 'bg-surface-2 text-text-subtle border-border'}">
-              {has9Router ? 'Connected' : installed ? 'Not configured' : 'Not installed'}
+              {has9Router ? t('Connected') : installed ? t('Not configured') : t('Not installed')}
             </span>
             <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface border border-border text-text-subtle">
               {targetFiles[0].format}
@@ -545,7 +546,7 @@
                     onclick={() => (autoCompactWindow = opt)}
                   >
                     {opt === 'default'
-                      ? 'Default'
+                      ? t('Default')
                       : opt === '100000'
                         ? '100k'
                         : opt === '180000'
@@ -554,7 +555,7 @@
                             ? '200k'
                             : opt === '330000'
                               ? '330k'
-                              : 'Custom'}
+                              : t('Custom')}
                   </button>
                 {/each}
               </div>
@@ -644,7 +645,7 @@
       {#if envVars}
         <div class="space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-bold text-text-main">One-Click Environment Setup</span>
+            <span class="text-xs font-bold text-text-main">{t('One-Click Environment Setup')}</span>
             <button
               type="button"
               onclick={() => {
@@ -657,7 +658,7 @@
             >
               {#if copiedSnippetId === 'all-env'}
                 <Check class="w-3.5 h-3.5 text-success" />
-                <span>Copied!</span>
+                <span>{t('Copied!')}</span>
               {:else}
                 <Copy class="w-3.5 h-3.5" />
                 <span>Copy Export Commands</span>

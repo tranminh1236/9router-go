@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import {
     Check,
@@ -582,10 +583,10 @@
         </div>
         <div>
           <h1 class="font-headline text-2xl sm:text-3xl font-bold text-text-main tracking-tight flex items-center gap-2">
-            CLI & IDE Tools
+            {t('CLI & IDE Tools')}
           </h1>
           <p class="font-body text-xs sm:text-sm text-text-muted">
-            Configure Cursor, Claude Code, Cline, and terminal agents to connect to 9router-go
+            {t('Configure Cursor, Claude Code, Cline, and terminal agents to connect to 9router-go')}
           </p>
         </div>
       </div>
@@ -598,7 +599,7 @@
       class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs border border-border transition cursor-pointer self-start sm:self-auto"
     >
       <RefreshCw class="w-3.5 h-3.5 {isLoading ? 'animate-spin text-brand-500' : 'text-text-muted'}" />
-      <span>Scan Installed Tools</span>
+      <span>{t('Scan Installed Tools')}</span>
     </button>
   </div>
 
@@ -613,7 +614,7 @@
           ? 'bg-surface text-brand-500 shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        All Tools ({toolsCatalog.length})
+        {t('All Tools ({count})', { count: toolsCatalog.length })}
       </button>
       <button
         type="button"
@@ -622,7 +623,7 @@
           ? 'bg-surface text-brand-500 shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        CLI Agents
+        {t('CLI Agents')}
       </button>
       <button
         type="button"
@@ -631,7 +632,7 @@
           ? 'bg-surface text-brand-500 shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        IDE & Editors
+        {t('IDE & Editors')}
       </button>
       <button
         type="button"
@@ -640,7 +641,7 @@
           ? 'bg-surface text-brand-500 shadow-sm'
           : 'text-text-muted hover:text-text-main'}"
       >
-        MITM Proxies
+        {t('MITM Proxies')}
       </button>
     </div>
 
@@ -650,14 +651,14 @@
       <input
         type="text"
         bind:value={searchQuery}
-        placeholder="Filter tools..."
+        placeholder={t('Filter tools...')} aria-label={t('Filter tools...')}
         class="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface-2 border border-border text-xs text-text-main focus:outline-none focus:border-brand-500"
       />
     </div>
   </div>
 
   <!-- TOOLS GRID -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+  <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3.5">
     {#each filteredTools as tool (tool.id)}
       {@const status = getToolStatus(tool.id)}
       <div
@@ -715,8 +716,8 @@
               </div>
             </div>
 
-            <span class="text-[10px] font-semibold px-2 py-0.5 rounded border shrink-0 {status.cls}">
-              {status.label}
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded border max-w-[45%] break-words {status.cls}">
+              {t(status.label)}
             </span>
           </div>
 
@@ -731,7 +732,7 @@
             onclick={() => (selectedTool = tool)}
             class="inline-flex h-10 sm:h-7 items-center gap-1.5 px-3 rounded-lg border border-brand-500/40 bg-brand-500/10 text-[11px] font-semibold text-brand-600 transition-colors hover:bg-brand-500/20 dark:text-brand-400 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
           >
-            <span>Configure</span>
+            <span>{t('Configure')}</span>
             <ExternalLink class="w-3 h-3" />
           </button>
 
@@ -795,7 +796,7 @@
             <h3 class="text-base font-bold text-text-main flex items-center gap-2">
               <span>{selectedTool.name}</span>
               <span class="text-[10px] font-semibold px-2 py-0.5 rounded border {status.cls}">
-                {status.label}
+                {t(status.label)}
               </span>
             </h3>
             <p class="text-xs text-text-muted">{selectedTool.description}</p>
@@ -830,7 +831,7 @@
         {#if selectedTool.envVars}
           <div class="space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-text-main">One-Click Environment Setup</span>
+              <span class="text-xs font-bold text-text-main">{t('One-Click Environment Setup')}</span>
               <button
                 type="button"
                 onclick={() => {
@@ -843,7 +844,7 @@
               >
                 {#if copiedSnippetId === 'all-env'}
                   <Check class="w-3.5 h-3.5 text-success" />
-                  <span>Copied!</span>
+                  <span>{t('Copied!')}</span>
                 {:else}
                   <Copy class="w-3.5 h-3.5" />
                   <span>Copy Export Commands</span>
@@ -876,7 +877,7 @@
         <!-- Step-by-Step Instructions -->
         {#if selectedTool.instructions}
           <div class="space-y-2">
-            <span class="text-xs font-bold text-text-main">Setup Instructions</span>
+            <span class="text-xs font-bold text-text-main">{t('Setup Instructions')}</span>
             <div class="space-y-2 text-xs">
               {#each selectedTool.instructions as step, idx}
                 <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-surface-2 border border-border/60">
@@ -905,7 +906,7 @@
           onclick={() => (selectedTool = null)}
           class="py-2 px-5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer"
         >
-          Done
+          {t('Done')}
         </button>
       </div>
     </div>

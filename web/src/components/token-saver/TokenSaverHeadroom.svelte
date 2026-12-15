@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount, onDestroy } from 'svelte'
   import { api, type Settings } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -378,7 +379,7 @@
       <div class="flex items-center justify-between gap-4">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <p class="font-medium">
-            Compress context{' '}
+            {t('Compress context')}{' '}
             <a
               href="https://github.com/chopratejas/headroom"
               target="_blank"
@@ -391,14 +392,14 @@
           <span
             class="text-xs px-2 py-0.5 rounded {headroomActive ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'}"
           >
-            {headroomStatusLabel}
+            {t(headroomStatusLabel)}
           </span>
           <button
             type="button"
             onclick={() => (isHeadroomModalOpen = true)}
             class="text-xs text-primary underline hover:opacity-80 cursor-pointer"
           >
-            {headroomActive ? 'Manage' : 'Setup'}
+            {headroomActive ? t('Manage') : t('Setup')}
           </button>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -407,8 +408,8 @@
               type="button"
               onclick={() => (headroomExpanded = !headroomExpanded)}
               class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
-              title={headroomExpanded ? 'Hide settings' : 'Configure'}
-              aria-label={headroomExpanded ? 'Hide Headroom settings' : 'Configure Headroom'}
+              title={headroomExpanded ? t('Hide settings') : t('Configure')}
+              aria-label={headroomExpanded ? t('Hide Headroom settings') : t('Configure Headroom')}
               aria-expanded={headroomExpanded}
             >
               <span class="material-symbols-outlined text-base transition-transform {headroomExpanded ? 'rotate-180' : ''}">
@@ -423,7 +424,7 @@
         </div>
       </div>
       <p class="text-sm text-text-muted mt-1">
-        Compress prompts via /v1/compress before routing to the model
+        {t('Compress prompts via /v1/compress before routing to the model')}
       </p>
     </div>
 
@@ -432,8 +433,8 @@
         <!-- Autostart with 9router -->
         <div class="flex items-center justify-between gap-4 py-2 border-b border-border/50 mb-3 max-w-lg">
           <div>
-            <p class="text-xs font-medium text-text-main">Autostart with 9router</p>
-            <p class="text-[11px] text-text-muted">Automatically launch local Headroom proxy when 9router-go boots</p>
+            <p class="text-xs font-medium text-text-main">{t('Autostart with 9router')}</p>
+            <p class="text-[11px] text-text-muted">{t('Automatically launch local Headroom proxy when 9router-go boots')}</p>
           </div>
           <Toggle
             size="sm"
@@ -443,7 +444,7 @@
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <span class="text-xs text-text-muted">
-            Compression extras{headroomExtras.version ? ` · v${headroomExtras.version}` : ''}:
+            {t('Compression extras')}{headroomExtras.version ? ` · v${headroomExtras.version}` : ''}:
           </span>
           {#each headroomExtras.available as extra (extra)}
             {@const installed = !!headroomExtras.extras[extra as 'code' | 'ml']}
@@ -473,7 +474,7 @@
                   class="ml-1 text-red-600 dark:text-red-400 underline hover:opacity-80 disabled:opacity-50 cursor-pointer"
                   title={`Uninstall [${extra}]`}
                 >
-                  {removingExtra === extra ? 'Uninstalling…' : 'Uninstall'}
+                  {removingExtra === extra ? t('Uninstalling…') : t('Uninstall')}
                 </button>
               </div>
             {:else}
@@ -501,7 +502,7 @@
               disabled={extrasActionLoading}
               class="px-2.5 py-1 rounded text-xs font-medium bg-primary text-white hover:bg-primary/90 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {extrasActionLoading ? 'Installing…' : `Install (${pendingExtras.length})`}
+              {extrasActionLoading ? t('Installing…') : `Install (${pendingExtras.length})`}
             </button>
           {/if}
         </div>
@@ -526,14 +527,15 @@
 <!-- MODAL: Headroom Setup & Configuration -->
 <Modal
   isOpen={isHeadroomModalOpen}
-  title={headroomRunning ? 'Headroom' : 'Setup Headroom'}
+  showLanguage
+  title={headroomRunning ? 'Headroom' : t('Setup Headroom')}
   onClose={() => (isHeadroomModalOpen = false)}
 >
   <div class="flex flex-col gap-4">
     <div class="flex items-center justify-between text-sm">
-      <span>Status</span>
+      <span>{t('Status')}</span>
       <span class={headroomActive ? 'text-success font-medium' : 'text-warning font-medium'}>
-        {headroomStatusLabel}
+        {t(headroomStatusLabel)}
       </span>
     </div>
 
@@ -544,13 +546,13 @@
         rel="noreferrer"
         class="w-full rounded border border-border px-4 py-2 text-center text-sm hover:bg-surface-2 transition-colors text-text-main block font-medium"
       >
-        Open Headroom Dashboard
+        {t('Open Headroom Dashboard')}
       </a>
     {/if}
 
     <div class="flex flex-col gap-1">
-      <p class="text-sm font-medium">Compression engine</p>
-      <div class="flex gap-2" role="group" aria-label="Compression engine">
+      <p class="text-sm font-medium">{t('Compression engine')}</p>
+      <div class="flex gap-2" role="group" aria-label={t('Compression engine')}>
         <button
           type="button"
           onclick={() => handleHeadroomEngineChange('builtin')}
@@ -559,8 +561,8 @@
             ? 'border-primary bg-primary/10 text-text-main'
             : 'border-border bg-surface-2 text-text-muted hover:bg-surface-3'}"
         >
-          <span class="font-medium block">Built-in</span>
-          <span class="text-xs text-text-muted">In-process, no install</span>
+          <span class="font-medium block">{t('Built-in')}</span>
+          <span class="text-xs text-text-muted">{t('In-process, no install')}</span>
         </button>
         <button
           type="button"
@@ -570,8 +572,8 @@
             ? 'border-primary bg-primary/10 text-text-main'
             : 'border-border bg-surface-2 text-text-muted hover:bg-surface-3'}"
         >
-          <span class="font-medium block">External proxy</span>
-          <span class="text-xs text-text-muted">Needs headroom-ai + URL</span>
+          <span class="font-medium block">{t('External proxy')}</span>
+          <span class="text-xs text-text-muted">{t('Needs headroom-ai + URL')}</span>
         </button>
       </div>
       <p class="text-xs text-text-muted">
@@ -580,7 +582,7 @@
       </p>
     </div>
     <div class="flex flex-col gap-1">
-      <p class="text-sm font-medium">Proxy URL</p>
+      <p class="text-sm font-medium">{t('Proxy URL')}</p>
       <input
         type="text"
         bind:value={headroomUrl}
@@ -589,7 +591,7 @@
         class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border font-mono text-sm focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
       />
       <p class="text-xs text-text-muted">
-        Use a local proxy for Start/Stop, or an external Docker sidecar like http://headroom:8787.
+        {t('Use a local proxy for Start/Stop, or an external Docker sidecar like http://headroom:8787.')}
       </p>
     </div>
 
@@ -603,23 +605,23 @@
         class="w-full px-3 py-2 rounded-lg bg-surface-2 border border-border font-mono text-sm focus:outline-none focus:ring-1 focus:ring-primary text-text-main"
       />
       <p class="text-xs text-text-muted">
-        Request timeout in milliseconds. Defaults to 3000 ms.
+        {t('Request timeout in milliseconds. Defaults to 3000 ms.')}
       </p>
     </div>
 
     <div class="flex items-center justify-between py-2 border-t border-border">
       <div>
-        <p class="text-sm font-medium text-text-main">Autostart with 9router</p>
+        <p class="text-sm font-medium text-text-main">{t('Autostart with 9router')}</p>
         <p class="text-xs text-text-muted">
           {!headroomStatus?.installed
-            ? 'Requires Headroom to be installed first'
+            ? t('Requires Headroom to be installed first')
             : 'Launch local Headroom proxy on 9router-go startup'}
         </p>
       </div>
       <Toggle
         checked={headroomAutostart}
         disabled={!headroomStatus?.installed}
-        title={!headroomStatus?.installed ? 'Install Headroom first to enable autostart' : ''}
+        title={!headroomStatus?.installed ? t('Install Headroom first to enable autostart') : ''}
         onChange={() => handleToggleHeadroomAutostart(!headroomAutostart)}
       />
     </div>
@@ -631,11 +633,11 @@
         fullWidth
         disabled={headroomActionLoading}
       >
-        {headroomActionLoading ? 'Stopping…' : 'Stop Headroom'}
+        {headroomActionLoading ? t('Stopping…') : t('Stop Headroom')}
       </Button>
     {:else if headroomRunning}
       <p class="text-sm text-success">
-        Headroom proxy is reachable. You can enable the token saver.
+        {t('Headroom proxy is reachable. You can enable the token saver.')}
       </p>
     {:else if headroomCanStart}
       <Button
@@ -643,19 +645,19 @@
         fullWidth
         disabled={headroomActionLoading}
       >
-        {headroomActionLoading ? 'Starting…' : 'Start Headroom'}
+        {headroomActionLoading ? t('Starting…') : t('Start Headroom')}
       </Button>
     {:else if !headroomLocalUrl}
       <p class="text-sm text-warning">
-        Start Headroom separately at the configured URL, then recheck.
+        {t('Start Headroom separately at the configured URL, then recheck.')}
       </p>
     {:else if !headroomStatus.python}
       <p class="text-sm text-warning">
-        Python ≥ 3.10 required for local managed mode. Install Python first, or use an external proxy URL.
+        {t('Python ≥ 3.10 required for local managed mode. Install Python first, or use an external proxy URL.')}
       </p>
     {:else}
       <div class="flex flex-col gap-1">
-        <p class="text-sm font-medium">Install then click Start:</p>
+        <p class="text-sm font-medium">{t('Install then click Start:')}</p>
         <div class="flex items-center gap-2">
           <pre
             class="flex-1 rounded bg-black/5 dark:bg-white/5 p-2 text-xs font-mono overflow-x-auto text-text-main"
@@ -665,7 +667,7 @@
             variant="ghost"
             onclick={copyInstallCommand}
           >
-            {copiedInstallCmd ? 'Copied' : 'Copy'}
+            {copiedInstallCmd ? t('Copied') : t('Copy')}
           </Button>
         </div>
       </div>
@@ -681,13 +683,13 @@
         variant="ghost"
         fullWidth
       >
-        Recheck
+        {t('Recheck')}
       </Button>
       <Button
         onclick={() => (isHeadroomModalOpen = false)}
         fullWidth
       >
-        Done
+        {t('Done')}
       </Button>
     </div>
   </div>
@@ -712,7 +714,7 @@
           onclick={() => (extrasConfirm = null)}
           class="px-4 py-2 rounded-lg border border-border text-text-main hover:bg-surface-2 transition-colors text-sm font-medium cursor-pointer"
         >
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           type="button"

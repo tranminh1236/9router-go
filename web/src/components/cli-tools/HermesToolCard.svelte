@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   /**
    * Hermes per-profile configuration card.
    *
@@ -288,7 +289,7 @@
       {#if profiles.length > 1}
         <div class="flex flex-col gap-1.5">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-xs font-semibold text-text-main mr-1">Profile</span>
+            <span class="text-xs font-semibold text-text-main mr-1">{t('Profile')}</span>
             {#each profiles as p (p.name)}
               {@const status = profileStatus(p, endpointContext)}
               <button
@@ -324,7 +325,7 @@
 
       <div class="flex flex-col gap-2">
         <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">Endpoint</span>
+          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">{t('Endpoint')}</span>
           <input
             type="text"
             bind:value={endpoint}
@@ -335,13 +336,13 @@
 
         {#if currentBaseUrl}
           <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-            <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">Current</span>
+            <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">{t('Current')}</span>
             <span class="flex-1 min-w-0 truncate rounded bg-surface-2 px-2 py-1.5 text-xs text-text-muted">{currentBaseUrl}</span>
           </div>
         {/if}
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">API Key</span>
+          <span class="text-xs font-semibold text-text-main sm:w-32 sm:text-right sm:text-sm">{t('API Key')}</span>
           <select
             bind:value={selectedApiKey}
             class="flex-1 min-w-0 px-2 py-1.5 rounded bg-surface border border-border text-xs text-text-main focus:outline-none focus:ring-1 focus:ring-brand-500/50"
@@ -414,7 +415,7 @@
           disabled={!selectedModel.trim() || applying}
           class="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs disabled:opacity-50 cursor-pointer"
         >
-          <Save class="w-3.5 h-3.5" />Apply
+          <Save class="w-3.5 h-3.5" />{t('Apply')}
         </button>
         {#if profiles.length > 1}
           <button
@@ -433,7 +434,7 @@
           disabled={!settings.has9Router || resetting}
           class="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] border border-border text-text-main font-semibold text-xs disabled:opacity-50 cursor-pointer"
         >
-          <RotateCcw class="w-3.5 h-3.5" />Reset
+          <RotateCcw class="w-3.5 h-3.5" />{t('Reset')}
         </button>
         <button
           type="button"
@@ -459,7 +460,7 @@
           <h3 class="text-base font-bold text-text-main">Hermes Agent — Manual Configuration</h3>
           <p class="text-xs text-text-muted">Write these into {hermesHomeDir(activeProfile)} when you prefer to edit the files yourself.</p>
         </div>
-        <button type="button" onclick={() => (showManualConfig = false)} class="text-text-muted hover:text-text-main cursor-pointer" title="Close">
+        <button type="button" onclick={() => (showManualConfig = false)} class="text-text-muted hover:text-text-main cursor-pointer" title={t('Close')}>
           <X class="w-4 h-4" />
         </button>
       </div>
@@ -468,7 +469,7 @@
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-text-main font-mono">{cfg.filename}</span>
             <button type="button" onclick={() => copyToClipboard(cfg.content)} class="flex items-center gap-1 text-xs font-semibold text-brand-500 hover:opacity-80 cursor-pointer">
-              <Copy class="w-3.5 h-3.5" />Copy
+              <Copy class="w-3.5 h-3.5" />{t('Copy')}
             </button>
           </div>
           <pre class="p-3 rounded-xl bg-bg border border-border font-mono text-xs text-text-main whitespace-pre-wrap select-all">{cfg.content}</pre>

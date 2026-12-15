@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { untrack, type Snippet } from 'svelte'
   import {
     api,
@@ -1532,7 +1533,7 @@
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-3">
-          <h2 class="text-lg font-semibold">Available Models</h2>
+          <h2 class="text-lg font-semibold">{t('Available Models')}</h2>
           {#if providerThinkingLevels}
             <select
               aria-label="Provider thinking mode"
@@ -1549,7 +1550,7 @@
         </div>
       </div>
       <p class="text-sm text-text-muted">
-        Add {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
+        {t('Add')} {isAnthropicCompatibleNode ? 'Anthropic' : 'OpenAI'}-compatible models manually or import them from the /models endpoint.
       </p>
       <!-- Row 1: the field and its own button. Row 2: the bulk actions, which
            are a different kind of thing — they act on the whole list, not on
@@ -1561,7 +1562,7 @@
       <div class="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-2/40 p-2.5">
         <div class="flex flex-wrap items-end gap-2">
           <div class="min-w-[200px] flex-1">
-            <label for="new-compatible-model-input" class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">Model ID</label>
+            <label for="new-compatible-model-input" class="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-text-muted/70">{t('Model ID')}</label>
             <input
               id="new-compatible-model-input"
               type="text"
@@ -1589,7 +1590,7 @@
             class="inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] bg-brand-500 px-3 text-xs font-semibold text-white shadow-sm transition-all duration-150 ease-out hover:bg-brand-600 active:scale-[0.97] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
           >
             <span class="material-symbols-outlined text-[16px]">add</span>
-            {isAddingCompatibleModel ? 'Adding...' : 'Add'}
+            {isAddingCompatibleModel ? 'Adding...' : t('Add')}
           </button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -1743,7 +1744,7 @@
                       <span class="material-symbols-outlined text-sm">{copiedModelId === row.id ? 'check' : 'content_copy'}</span>
                     </button>
                     <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                      {copiedModelId === row.id ? 'Copied!' : 'Copy'}
+                      {copiedModelId === row.id ? t('Copied!') : t('Copy')}
                     </span>
                   </div>
                   {#if providerConnections.length > 0}
@@ -1759,7 +1760,7 @@
                         </span>
                       </button>
                       <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                        {isTestingRow ? 'Testing...' : 'Test'}
+                        {isTestingRow ? t('Testing...') : 'Test'}
                       </span>
                     </div>
                   {/if}
@@ -1781,7 +1782,7 @@
                       <span class="material-symbols-outlined text-sm">{row.disabled ? 'visibility_off' : 'visibility'}</span>
                     </button>
                     <span class="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                      {row.disabled ? 'Disabled — enable' : 'Disable'}
+                      {row.disabled ? 'Disabled — enable' : t('Disable')}
                     </span>
                   </div>
                 </div>
@@ -1802,7 +1803,7 @@
                 type="button"
                 onclick={() => handleDeleteCompatibleModel(row)}
                 class="p-1 hover:bg-red-50 rounded text-red-500 cursor-pointer"
-                title="Remove model"
+                title={t('Remove model')}
               >
                 <span class="material-symbols-outlined text-sm">delete</span>
               </button>
@@ -1817,7 +1818,7 @@
     <!-- Header -->
     <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-3">
-        <h2 class="text-lg font-semibold">Available Models</h2>
+        <h2 class="text-lg font-semibold">{t('Available Models')}</h2>
         {#if modelDeprecationCount > 0}
           <span
             class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"
@@ -2014,7 +2015,7 @@
                 </button>
                 <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity z-20 bg-surface-2 px-1 rounded shadow border border-border">
                   {#if isTestingThis}
-                    Testing...
+                    {t('Testing...')}
                   {:else if testStatus === 'ok'}
                     Passed
                   {:else if testStatus === 'blocked'}
@@ -2040,7 +2041,7 @@
                   {/if}
                 </button>
                 <span class="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-text-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                  Copy
+                  {t('Copy')}
                 </span>
               </div>
 
@@ -2110,7 +2111,7 @@
         class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/40 px-3 py-2 text-xs text-primary transition-colors hover:border-primary hover:bg-primary/5 sm:w-auto cursor-pointer"
       >
         <span class="material-symbols-outlined text-sm">add</span>
-        Add Model
+        {t('Add Model')}
       </button>
 
       {#if (providerId === 'cline' || providerId === 'clinepass' || providerId === 'qoder' || providerId === 'qoder-cn' || providerId === 'qoder-team' || providerId === 'commandcode' || providerId === 'commandcode-goat' || providerId === 'vercel-ai-gateway' || providerId === 'chutes' || providerId === 'nvidia' || providerId === 'ollama' || providerId === 'openrouter') && providerConnections.some((c) => c.isActive !== 0)}
@@ -2199,7 +2200,7 @@
                   class="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-primary hover:bg-primary/10 border border-primary/40 cursor-pointer"
                 >
                   <span class="material-symbols-outlined text-[13px]">add</span>
-                  Add
+                  {t('Add')}
                 </button>
               </div>
             {/each}

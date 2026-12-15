@@ -1,4 +1,5 @@
 import { DEFAULT_DISPLAY_CURRENCY, formatCost, normalizeDisplayCurrency, type DisplayCurrency } from './currency'
+import { language, locale } from './i18n.svelte'
 
 /**
  * The dashboard's display currency, in one place: App.svelte pushes the stored
@@ -24,5 +25,5 @@ export function setDisplayCurrency(value: unknown): void {
 
 /** Formats a USD cost for display: the one call every cost surface makes. */
 export function costIn(usd: number, decimals = 2): string {
-  return formatCost(usd, current, decimals)
+  return formatCost(usd, current, decimals, language() === 'vi' ? locale() : undefined)
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { api, type APIKey, type Combo, type ProviderConnection, type ProviderNode, type Settings } from '../../api/client'
   import { getProvidersByKind, type ProviderCatalogItem } from '../../lib/providers'
@@ -154,7 +155,7 @@
             class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-surface border border-border hover:bg-surface-2 text-text-main text-xs font-medium transition-colors cursor-pointer shadow-sm"
           >
             <span class="material-symbols-outlined text-sm">add</span>
-            Create Combo
+            {t('Create Combo')}
           </button>
         {/if}
         {#if isEmbedding}
@@ -172,7 +173,7 @@
 
     {#if supportsCombo && kindCombos.length > 0}
       <div class="flex flex-col gap-2">
-        <h2 class="text-xs font-semibold text-text-muted uppercase tracking-wider">Combos</h2>
+        <h2 class="text-xs font-semibold text-text-muted uppercase tracking-wider">{t('Combos')}</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {#each kindCombos as combo (combo.id)}
             <a href={`/dashboard/media-providers/combo/${combo.id}`}>
@@ -184,7 +185,7 @@
                   <div class="min-w-0 flex-1">
                     <h3 class="font-semibold text-sm truncate">{combo.name}</h3>
                     <div class="flex items-center gap-2 mt-0.5">
-                      <Badge variant="default" size="sm">{combo.models?.length ?? 0} models</Badge>
+                      <Badge variant="default" size="sm">{combo.models?.length ?? 0} {t('models')}</Badge>
                     </div>
                   </div>
                 </div>

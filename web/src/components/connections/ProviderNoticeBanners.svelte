@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   interface Props {
     hasRiskNotice: boolean
     providerNoticeText?: string
@@ -12,7 +13,7 @@
   <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-yellow-500/10 border border-yellow-500/30">
     <span class="material-symbols-outlined text-[16px] text-yellow-500 mt-0.5 shrink-0">warning</span>
     <p class="text-xs text-red-600 dark:text-yellow-400 leading-relaxed">
-      ⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.
+      {t('⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.')}
     </p>
   </div>
 {/if}
@@ -28,7 +29,7 @@
         rel="noopener noreferrer"
         class="inline-flex justify-center rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-600 sm:py-0.5"
       >
-        Get API Key →
+        {t('Get API Key →')}
       </a>
     {/if}
   </div>

@@ -20,9 +20,11 @@ export interface BulkKeyProblem {
   /** 1-based line number in the pasted block, for the operator to find it. */
   line: number
   reason: string
+  name?: string
 }
 export interface PlanBulkKeysResult {
   entries: BulkKeyEntry[]
+  entryLines: number[]
   problems: BulkKeyProblem[]
 }
 
@@ -46,6 +48,7 @@ export interface PlanBulkKeysResult {
  */
 export function planBulkKeys(text: string): PlanBulkKeysResult {
   const entries: BulkKeyEntry[] = []
+  const entryLines: number[] = []
   const problems: BulkKeyProblem[] = []
   const lines = typeof text === 'string' ? text.split(/\r?\n/) : []
 
@@ -70,8 +73,9 @@ export function planBulkKeys(text: string): PlanBulkKeysResult {
       continue
     }
     entries.push({ name, machineId, nameWasBlank: name === '' })
+    entryLines.push(lineNo)
   }
-  return { entries, problems }
+  return { entries, entryLines, problems }
 }
 
 /**
@@ -104,7 +108,8 @@ export function fillBatchKeyNames(entries: BulkKeyEntry[]): BulkKeyEntry[] {
  */
 export function duplicateBatchKeyNames(
   entries: BulkKeyEntry[],
-  existingNames: string[] = []
+  existingNames: string[] = [],
+  entryLines: number[] = [],
 ): BulkKeyProblem[] {
   const problems: BulkKeyProblem[] = []
   const seen = new Map<string, number>()
@@ -115,12 +120,12 @@ export function duplicateBatchKeyNames(
     const key = e.name.trim().toLowerCase()
     if (!key) return
     if (taken.has(key)) {
-      problems.push({ line: idx + 1, reason: `"${e.name}" is already the name of an existing key` })
+      problems.push({ line: entryLines[idx] ?? idx + 1, reason: '“{name}” is already the name of an existing key', name: e.name })
       return
     }
     const firstAt = seen.get(key)
     if (firstAt !== undefined) {
-      problems.push({ line: idx + 1, reason: `"${e.name}" is used twice in this batch` })
+      problems.push({ line: entryLines[idx] ?? idx + 1, reason: '“{name}” is used twice in this batch', name: e.name })
       return
     }
     seen.set(key, idx)

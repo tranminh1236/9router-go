@@ -43,30 +43,30 @@ describe('Search palette', () => {
     await queryInput().fill('quota')
     // No result list: the pass has not happened.
     await page.waitForTimeout(400)
-    expect(await page.locator('ul[role="listbox"] li').count()).toBe(0)
+    expect(await page.locator('ul[aria-label="Search results"] li').count()).toBe(0)
 
     // Enter runs it.
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
-    expect(await page.locator('ul[role="listbox"] li').count()).toBeGreaterThan(0)
+    expect(await page.locator('ul[aria-label="Search results"] li').count()).toBeGreaterThan(0)
   }, SLOW)
 
   test('the Search button runs the query too', async () => {
     // A fresh query, so the previous test's results are not what is on screen.
     await queryInput().fill('anthropic')
     await page.waitForTimeout(300)
-    expect(await page.locator('ul[role="listbox"] li').count()).toBe(0)
+    expect(await page.locator('ul[aria-label="Search results"] li').count()).toBe(0)
 
     await page.locator('.fixed.inset-0.z-50 button:has-text("Search")').click()
     await page.waitForTimeout(400)
-    expect(await page.locator('ul[role="listbox"] li').count()).toBeGreaterThan(0)
+    expect(await page.locator('ul[aria-label="Search results"] li').count()).toBeGreaterThan(0)
   }, SLOW)
 
   test('a model query finds models and a page query finds the page first', async () => {
     await queryInput().fill('claude sonnet')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(500)
-    const rows = page.locator('ul[role="listbox"] li')
+    const rows = page.locator('ul[aria-label="Search results"] li')
     expect(await rows.count()).toBeGreaterThan(0)
     // The first row is a model, because no page or settings row matches.
     expect(await rows.first().innerText()).toContain('MODELS')
@@ -83,7 +83,7 @@ describe('Search palette', () => {
     await queryInput().fill('quota tracker')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
-    await page.locator('ul[role="listbox"] li button').first().click()
+    await page.locator('ul[aria-label="Search results"] li button').first().click()
     await page.waitForURL('**/dashboard/quota', { timeout: 10_000 })
     expect(await page.getByRole('heading', { name: 'Search' }).count()).toBe(0)
   }, SLOW)
@@ -96,7 +96,7 @@ describe('Pinned entries', () => {
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
 
-    await page.locator('ul[role="listbox"] li button[title*="Pin"]').first().click()
+    await page.locator('ul[aria-label="Search results"] li button[title*="Pin"]').first().click()
     await page.waitForTimeout(300)
     expect(await page.evaluate(() => localStorage.getItem('9router-nav-pinned'))).toContain(
       'analytics'
@@ -116,7 +116,7 @@ describe('Pinned entries', () => {
     await queryInput().fill('usage')
     await page.keyboard.press('Enter')
     await page.waitForTimeout(400)
-    await page.locator('ul[role="listbox"] li button[title*="Unpin"]').first().click()
+    await page.locator('ul[aria-label="Search results"] li button[title*="Unpin"]').first().click()
     await page.waitForTimeout(300)
     await page.keyboard.press('Escape')
     await page.waitForTimeout(500)

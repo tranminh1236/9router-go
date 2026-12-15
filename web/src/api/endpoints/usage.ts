@@ -1,5 +1,6 @@
 import type { CodexResetCreditConsumeResponse, CodexResetCreditListResponse, ConnectionUsageResponse, GLMResetCardRedeemResponse, GLMResetCardsResponse, ProviderConnection, UsageByAPIKeyResponse, UsageDashboardResponse } from '../types'
 import { normalizeConnection, request } from '../runtime'
+import type { RequestDetailItem } from '../../components/analytics/types'
 import connectionsEndpoints from './connections.ts'
 
 const usageEndpoints = {
@@ -31,7 +32,7 @@ const usageEndpoints = {
     request<UsageByAPIKeyResponse>(`/api/usage/api-keys?period=${encodeURIComponent(period)}`),
   /** Paged request rows; period windows the server query (?period=<preset|n>d|n>h). */
   getRequestDetails: (limit = 50, offset = 0, period = '') =>
-    request<any>(
+    request<{ details: RequestDetailItem[]; total: number }>(
       `/api/usage/request-details?limit=${limit}&offset=${offset}${period ? `&period=${encodeURIComponent(period)}` : ''}`
     ),
   /** Full stored payload for one request; the list omits request/response bodies. */
@@ -62,20 +63,14 @@ const usageEndpoints = {
     pagination?: { page: number; pageSize: number; total: number; totalPages: number }
     totals?: { eligibleConnections: number; providerFilteredConnections: number }
   }> => {
-    try {
-      const res = await request<{
-        connections: ProviderConnection[]
-        providerOptions?: string[]
-        pagination?: { page: number; pageSize: number; total: number; totalPages: number }
-        totals?: { eligibleConnections: number; providerFilteredConnections: number }
-      }>(`/api/providers/client${query ? `?${query}` : ''}`, { signal })
-      if (res && res.connections) {
-        return { ...res, connections: res.connections.map(normalizeConnection) }
-      }
-    } catch {}
-    signal?.throwIfAborted()
-    const fallback = await usageEndpoints.getProvidersClient(signal)
-    return { connections: fallback.connections }
+    const res = await request<{
+      connections: ProviderConnection[]
+      providerOptions?: string[]
+      pagination?: { page: number; pageSize: number; total: number; totalPages: number }
+      totals?: { eligibleConnections: number; providerFilteredConnections: number }
+    }>(`/api/providers/client${query ? `?${query}` : ''}`, { signal })
+    if (!Array.isArray(res?.connections)) throw new Error('Invalid quota account list')
+    return { ...res, connections: res.connections.map(normalizeConnection) }
   },
   // The quota tracker cancels a superseded pass with `signal`: the reading it
   // would receive belongs to a page the user has already navigated away from.
@@ -86,7 +81,7 @@ const usageEndpoints = {
   ): Promise<ConnectionUsageResponse> => {
     return request<ConnectionUsageResponse>(
       `/api/usage/${encodeURIComponent(connectionId)}${force ? '?force=1' : ''}`,
-      { signal },
+      { signal, verifySessionOn401: true },
     )
   },
   // Codex reset credits. The list is fetched when the user opens the chooser

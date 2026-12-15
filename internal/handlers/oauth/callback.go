@@ -131,7 +131,7 @@ func extractCallbackRaw(q url.Values, rawQuery string) string {
 // Served without API key (browsers carry none). All DOM writes use
 // textContent — query values are never injected as HTML (XSS-safe).
 const callbackPage = `<!DOCTYPE html>
-<html lang="id">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -158,8 +158,8 @@ ol li{margin:4px 0}
 </head>
 <body>
 <div class="card">
-<h1>9router — OAuth callback</h1>
-<p class="sub" id="status">Memproses…</p>
+<h1 id="heading">9router — Phản hồi OAuth</h1>
+<p class="sub" id="status" role="alert">Đang xử lý…</p>
 <textarea id="code" readonly placeholder="(no code in URL)"></textarea>
 <div class="row">
 <button class="primary" id="copy">Copy</button>
@@ -167,16 +167,31 @@ ol li{margin:4px 0}
 </div>
 <div id="meta"></div>
 <ol>
-<li>Click Log in on the dashboard — the connection completes <b>automatically</b> and this tab closes itself.</li>
-<li>If auto-submit fails: click <b>Copy</b>, paste into the callback field in the provider modal, then click <b>Connect</b>.</li>
-<li>This tab can be closed once Connect succeeds.</li>
+<li id="automatic">Bấm Đăng nhập trong bảng điều khiển. Kết nối sẽ hoàn tất và tab này sẽ tự đóng.</li>
+<li id="manual">Nếu gửi tự động thất bại, sao chép mã, dán vào ô phản hồi của nhà cung cấp rồi bấm Kết nối.</li>
+<li id="when-close">Bạn có thể đóng tab sau khi kết nối thành công.</li>
 </ol>
-<p class="hint">The token in this URL is a credential — do not share it with anyone.</p>
+<p class="hint" id="credential">Token trong URL là thông tin xác thực. Hãy giữ bí mật.</p>
 </div>
 <script>
 (function(){
   function $(id){return document.getElementById(id)}
+  var english=false;
+  try{english=localStorage.getItem("9router-language")==="en"}catch(e){}
+  function text(en,vi){return english?en:vi}
   var statusEl=$("status"), codeEl=$("code"), metaEl=$("meta");
+  document.documentElement.lang=text("en","vi");
+  document.title=$("heading").textContent=text("9router — OAuth callback","9router — Phản hồi OAuth");
+  codeEl.placeholder=text("(no code in URL)","(URL thiếu mã)");
+  codeEl.setAttribute("aria-label",text("Callback code","Mã phản hồi"));
+  $("copy").textContent=text("Copy","Sao chép");
+  $("copied-url").textContent=text("Copy full URL","Sao chép URL đầy đủ");
+  if(english){
+    $("automatic").textContent="Click Log in on the dashboard. The connection completes automatically and this tab closes.";
+    $("manual").textContent="If auto-submit fails, copy the code, paste it into the provider callback field and click Connect.";
+    $("when-close").textContent="You can close this tab when the connection succeeds.";
+    $("credential").textContent="Keep the token in this URL private.";
+  }
   var CB_KEY="9router.oauth.callback.v1", CB_CHANNEL="9router-oauth";
   var q=new URLSearchParams(location.search);
   var h=new URLSearchParams(location.hash.replace(/^#/,""));
@@ -202,10 +217,10 @@ ol li{margin:4px 0}
     }catch(e){}
   }
   if(err){
-    setStatus(false,"Login failed: "+err+(errDesc?" — "+errDesc:""));
+    setStatus(false,text("Login failed: ","Đăng nhập thất bại: ")+err+(errDesc?" — "+errDesc:""));
     handOff({state:state,raw:"",error:err,errorDesc:errDesc,at:Date.now()});
   }else if(code){
-    setStatus(true,"Login successful! Sending to the dashboard — this tab closes automatically…");
+    setStatus(true,text("Login successful! Sending to the dashboard…","Đăng nhập thành công! Đang gửi đến bảng điều khiển…"));
     codeEl.value=code;
     var extra=[];
     if(state)extra.push("state: "+state);
@@ -214,38 +229,39 @@ ol li{margin:4px 0}
       while(padded.length%4)padded+="=";
       var obj=JSON.parse(atob(padded));
       if(obj&&obj.accessToken){
-        extra.push("terdeteksi token Cline"+(obj.email?" ("+obj.email+")":""));
+        extra.push(text("Cline token detected","Đã nhận diện token Cline")+(obj.email?" ("+obj.email+")":""));
       }
     }catch(e){}
     handOff({state:state,raw:code,at:Date.now()});
     // Auto-handoff: the dashboard tab auto-submits; this tab then closes (only
     // reliable when it was opened via window.open — otherwise the user closes it).
     var n=3;
-    metaEl.textContent=(extra.length?extra.join(" · ")+" · ":"")+"Closing in "+n+"…";
+    function closing(seconds){return text("Closing in ","Đóng sau ")+seconds+"…"}
+    metaEl.textContent=(extra.length?extra.join(" · ")+" · ":"")+closing(n);
     var timer=setInterval(function(){
       n-=1;
       if(n<=0){
         clearInterval(timer);
         try{window.close()}catch(e){}
-        metaEl.textContent=(extra.length?extra.join(" · ")+" · ":"")+"Koneksi diproses di tab dashboard — tab ini boleh ditutup.";
+        metaEl.textContent=(extra.length?extra.join(" · ")+" · ":"")+text("The dashboard is processing the connection. You can close this tab.","Bảng điều khiển đang xử lý kết nối. Bạn có thể đóng tab này.");
       }else{
-        metaEl.textContent=(extra.length?extra.join(" · ")+" · ":"")+"Closing in "+n+"…";
+        metaEl.textContent=(extra.length?extra.join(" · ")+" · ":"")+closing(n);
       }
     },1000);
   }else{
-    setStatus(false,"No code in this URL. Repeat the login from the dashboard and make sure you paste the full URL.");
+    setStatus(false,text("No code in this URL. Sign in again from the dashboard and paste the full URL.","URL thiếu mã đăng nhập. Hãy đăng nhập lại từ bảng điều khiển và dán URL đầy đủ."));
   }
   function flash(btn,txt){var o=btn.textContent;btn.textContent=txt;setTimeout(function(){btn.textContent=o},1500)}
   $("copy").addEventListener("click",function(){
     if(!codeEl.value)return;
     navigator.clipboard.writeText(codeEl.value).then(
-      function(){flash($("copy"),"Tersalin!")},
-      function(){codeEl.select();document.execCommand("copy");flash($("copy"),"Tersalin!")});
+      function(){flash($("copy"),text("Copied!","Đã sao chép!"))},
+      function(){codeEl.select();document.execCommand("copy");flash($("copy"),text("Copied!","Đã sao chép!"))});
   });
   $("copied-url").addEventListener("click",function(){
     navigator.clipboard.writeText(location.href).then(
-      function(){flash($("copied-url"),"URL tersalin!")},
-      function(){flash($("copied-url"),"Gagal — copy manual dari address bar")});
+      function(){flash($("copied-url"),text("URL copied!","Đã sao chép URL!"))},
+      function(){flash($("copied-url"),text("Copy the URL from the address bar","Sao chép URL từ thanh địa chỉ"))});
   });
 })();
 </script>

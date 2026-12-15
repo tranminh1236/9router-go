@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { t } from './lib/i18n.svelte'
   import { onMount } from 'svelte'
+  import { modalFocus } from './lib/ui/modalFocus'
   import { Loader2 } from 'lucide-svelte'
   import {
     api,
@@ -104,6 +106,17 @@
   let requireLogin = $state(false)
   let isCreateComboOpen = $state(false)
   let isMobileMenuOpen = $state(false)
+
+  function closeMobileMenu() {
+    isMobileMenuOpen = false
+  }
+
+  $effect(() => {
+    const desktop = matchMedia('(min-width: 64rem)')
+    const closeOnDesktop = () => { if (desktop.matches) closeMobileMenu() }
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
+  })
   // The global search palette. Ctrl+K / Cmd+K anywhere in the dashboard opens
   // it, which is why the listener lives here rather than in a component that
   // would have to be mounted first.
@@ -406,7 +419,7 @@
   <div class="min-h-screen flex items-center justify-center bg-bg p-4">
     <div class="text-center">
       <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      <p class="text-text-muted mt-4">Loading...</p>
+      <p class="text-text-muted mt-4">{t('Loading...')}</p>
     </div>
   </div>
 {:else if (requireLogin && !isAuthenticatedState) || activeTab === 'login'}
@@ -420,7 +433,7 @@
     }}
   />
 {:else}
-  <div class="flex h-screen w-full overflow-hidden bg-bg text-text-main font-body transition-colors duration-300">
+  <div class="dashboard-shell flex h-dvh w-full overflow-hidden bg-bg text-text-main font-body">
     <Toasts />
     {#if isImportOpen}
       <ImportProviderModal
@@ -461,11 +474,10 @@
     {#if isMobileMenuOpen}
       <div
         class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
-        onclick={() => (isMobileMenuOpen = false)}
-        onkeydown={(e) => e.key === 'Escape' && (isMobileMenuOpen = false)}
+        onclick={closeMobileMenu}
         role="button"
         tabindex="-1"
-        aria-label="Close menu backdrop"
+        aria-label={t('Close menu backdrop')}
       ></div>
     {/if}
 
@@ -477,9 +489,13 @@
          lost its left edge (issue #729). lg:z-auto drops the index exactly
          where the drawer becomes the static column. -->
     <div
-      class="fixed inset-y-0 left-0 z-50 lg:static lg:z-auto transition-transform duration-300 transform lg:transform-none {isMobileMenuOpen
-        ? 'translate-x-0'
-        : '-translate-x-full lg:translate-x-0 pointer-events-none lg:pointer-events-auto'}"
+      id="dashboard-sidebar"
+      role={isMobileMenuOpen ? 'dialog' : undefined}
+      aria-modal={isMobileMenuOpen || undefined}
+      aria-label={isMobileMenuOpen ? t('Main navigation') : undefined}
+      tabindex={isMobileMenuOpen ? -1 : undefined}
+      use:modalFocus={isMobileMenuOpen ? { close: closeMobileMenu, initial: 'nav a[href]' } : null}
+      class="fixed inset-y-0 left-0 z-50 lg:static lg:z-auto {isMobileMenuOpen ? 'block' : 'hidden lg:block'}"
     >
       <Sidebar
         bind:activeTab
@@ -491,7 +507,7 @@
         comboCount={combos.length}
         apiKeyCount={apiKeys.length}
         failingConnections={failingConnections}
-        onClose={() => (isMobileMenuOpen = false)}
+        onClose={closeMobileMenu}
         bind:showUpdateModal={isUpdateModalOpen}
         bind:updateInfo={systemUpdateInfo}
         hiddenNav={hiddenNav}
@@ -534,6 +550,7 @@
         selectedProvider={selectedProviderMeta}
         onBackToProviders={() => navigate('connections', false, null)}
         onMenuClick={() => (isMobileMenuOpen = !isMobileMenuOpen)}
+        menuOpen={isMobileMenuOpen}
         onLogout={() => {
           isAuthenticatedState = false
           navigate('login')
@@ -546,7 +563,7 @@
            register, a 390px viewport gets half of it, and the bottom inset
            keeps the iOS home indicator off the last control. -->
       <main
-        class="flex-1 overflow-y-auto custom-scrollbar px-4 py-4 sm:p-6 lg:p-10 pb-safe {activeTab === 'models'
+        class="flex-1 min-w-0 overflow-x-hidden overflow-y-auto custom-scrollbar px-4 py-4 sm:p-6 lg:p-8 pb-safe {activeTab === 'models'
           ? 'flex flex-col overflow-hidden'
           : ''}"
       >
@@ -554,7 +571,7 @@
           {#if isLoading}
             <div class="flex flex-col items-center justify-center h-[70vh] gap-3 text-text-muted">
               <Loader2 class="w-7 h-7 animate-spin text-brand-500" />
-              <span class="font-code text-xs">Connecting to 9router-go Localhost Gateway (:20130)...</span>
+              <span class="font-code text-xs">{t('Connecting to 9router-go Localhost Gateway (:20130)...')}</span>
             </div>
           {:else}
             {#if activeTab === 'endpoint'}

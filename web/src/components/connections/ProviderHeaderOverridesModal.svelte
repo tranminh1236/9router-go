@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Per-provider outbound header overrides (issue #101 part 4, upstream
   // decolua/9router v0.5.95 b3cf3fde). Upstream calls this CustomConfigCard.
   import { api } from '../../api/client'
@@ -132,7 +133,7 @@
     >
       <div class="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 id="provider-overrides-title" class="text-sm font-semibold text-text-main">Custom headers</h3>
+          <h3 id="provider-overrides-title" class="text-sm font-semibold text-text-main">{t('Custom headers')}</h3>
           <p class="mt-0.5 text-xs text-text-muted">
             Added to every request this provider receives. An override replaces what the gateway
             sends.
@@ -141,7 +142,7 @@
         <button
           type="button"
           onclick={onClose}
-          aria-label="Close"
+          aria-label={t('Close')}
           class="shrink-0 rounded-md p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
         >
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
@@ -149,7 +150,7 @@
       </div>
 
       {#if loading}
-        <p class="py-6 text-center text-sm text-text-muted">Loading…</p>
+        <p class="py-6 text-center text-sm text-text-muted">{t('Loading…')}</p>
       {:else}
         {#if Object.keys(builtin).length > 0}
           <details class="mb-4 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2">
@@ -239,7 +240,7 @@
           onclick={onClose}
           class="rounded-lg px-3 py-1.5 text-xs font-semibold text-text-muted hover:bg-surface-2"
         >
-          Close
+          {t('Close')}
         </button>
         <button
           type="button"
@@ -247,7 +248,7 @@
           disabled={saving || loading || tooMany || anyRowError || (!hasRows && saved)}
           class="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
         >
-          {saving ? 'Saving…' : 'Save headers'}
+          {saving ? t('Saving…') : 'Save headers'}
         </button>
       </div>
     </div>

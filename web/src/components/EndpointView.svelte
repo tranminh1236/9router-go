@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { Radio } from 'lucide-svelte'
   import { api, type APIKey, type Settings } from '../api/client'
@@ -95,19 +96,19 @@
        already had. -->
   <Menu label="Local actions" hideLabel iconOnly align="right" minWidth="12rem">
     <MenuItem
-      label={showLocalUrl ? 'Hide URL' : 'Show URL'}
+      label={showLocalUrl ? t('Hide URL') : t('Show URL')}
       icon={showLocalUrl ? 'visibility_off' : 'visibility'}
       checkbox
       pressed={showLocalUrl}
       onSelect={() => (showLocalUrl = !showLocalUrl)}
     />
-    <MenuItem label="Copy URL" icon="content_copy" onSelect={() => copy(localEndpoint)} />
+    <MenuItem label={t('Copy URL')} icon="content_copy" onSelect={() => copy(localEndpoint)} />
     <!-- Local is the only row that is not a tunnel, so it has no tunnel of its
          own to configure — but it is the row an operator lands on first, and
          the Global tab is where both tunnels' behaviour and dashboard access
          live. Without this entry the only way in was the gear on a row that
          might not be connected at all. -->
-    <MenuItem label="Settings" icon="tune" onSelect={() => (tunnelSettingsRequest += 1)} />
+    <MenuItem label={t('Settings')} icon="tune" onSelect={() => (tunnelSettingsRequest += 1)} />
   </Menu>
 {/snippet}
 
@@ -120,9 +121,9 @@
       </div>
       <div class="min-w-0 flex-1">
         <h2 class="text-lg font-semibold text-text-main flex items-center gap-2">
-          API Endpoint
+          {t('API Endpoint')}
         </h2>
-        <p class="text-xs text-text-muted">Direct, secure connection points to your local AI router</p>
+        <p class="text-xs text-text-muted">{t('Direct, secure connection points to your local AI router')}</p>
       </div>
     </div>
 

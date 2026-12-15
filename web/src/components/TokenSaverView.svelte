@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import Card from '../lib/ui/Card.svelte'
   import Toggle from '../lib/ui/Toggle.svelte'
@@ -241,13 +242,13 @@
           <span class="material-symbols-outlined text-sm">
             {recommendedApplied ? 'check' : 'auto_fix_high'}
           </span>
-          {recommendedApplied ? 'Applied!' : 'Apply Recommended'}
+          {recommendedApplied ? 'Applied!' : t('Apply Recommended')}
         </button>
         <button
           type="button"
           class="inline-flex items-center justify-center h-9 w-9 shrink-0 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-3 transition-colors cursor-pointer"
           onclick={() => showRecommendedGuide = !showRecommendedGuide}
-          aria-label="Toggle details"
+          aria-label={t('Toggle details')}
         >
           <span class="material-symbols-outlined text-lg transition-transform {showRecommendedGuide ? 'rotate-180' : ''}">
             expand_more
@@ -311,7 +312,7 @@
     <div class="flex items-center gap-2 pb-1">
       <span class="material-symbols-outlined text-sm text-primary">terminal</span>
       <span class="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
-        >Tool output</span
+        >{t('Tool output')}</span
       >
       <span class="h-px flex-1 bg-border"></span>
     </div>
@@ -323,7 +324,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <p class="font-medium">
-            Deduplicate repeated tool output{' '}
+            {t('Deduplicate repeated tool output')}{' '}
             <a
               href="https://github.com/lw-xiong"
               target="_blank"
@@ -334,7 +335,7 @@
             </a>
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {toolDedupEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {toolDedupEnabled ? 'Active' : 'Disabled'}
+            {toolDedupEnabled ? t('Active') : t('Disabled')}
           </span>
         </div>
         <p class="text-sm text-text-muted mt-1">
@@ -343,7 +344,7 @@
       </div>
       <Toggle
         checked={toolDedupEnabled}
-        label="Deduplicate repeated tool output"
+        label={t('Deduplicate repeated tool output')}
         onChange={() => handleToggleToolDedup(!toolDedupEnabled)}
       />
     </div>
@@ -353,7 +354,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <p class="font-medium">
-            Compact aged tool output{' '}
+            {t('Compact aged tool output')}{' '}
             <a
               href="https://github.com/lw-xiong"
               target="_blank"
@@ -364,7 +365,7 @@
             </a>
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {compactEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {compactEnabled ? 'Active' : 'Disabled'}
+            {compactEnabled ? t('Active') : t('Disabled')}
           </span>
         </div>
         <p class="text-sm text-text-muted mt-1">
@@ -373,7 +374,7 @@
       </div>
       <Toggle
         checked={compactEnabled}
-        label="Compact aged tool output"
+        label={t('Compact aged tool output')}
         onChange={() => handleToggleCompact(!compactEnabled)}
       />
     </div>
@@ -383,7 +384,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <p class="font-medium">
-            Safe whitespace cleanup{' '}
+            {t('Safe whitespace cleanup')}{' '}
             <a
               href="https://github.com/lw-xiong"
               target="_blank"
@@ -394,7 +395,7 @@
             </a>
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {safeCleanupEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {safeCleanupEnabled ? 'Active' : 'Disabled'}
+            {safeCleanupEnabled ? t('Active') : t('Disabled')}
           </span>
         </div>
         <p class="text-sm text-text-muted mt-1">
@@ -403,7 +404,7 @@
       </div>
       <Toggle
         checked={safeCleanupEnabled}
-        label="Safe whitespace cleanup"
+        label={t('Safe whitespace cleanup')}
         onChange={() => handleToggleSafeCleanup(!safeCleanupEnabled)}
       />
     </div>
@@ -412,7 +413,7 @@
     <div class="flex items-center gap-2 pt-4 pb-1">
       <span class="material-symbols-outlined text-sm text-primary">compress</span>
       <span class="text-[11px] font-semibold uppercase tracking-wider text-text-muted"
-        >Context & prompt</span
+        >{t('Context & prompt')}</span
       >
       <span class="h-px flex-1 bg-border"></span>
     </div>
@@ -431,7 +432,7 @@
       <div class="flex items-center justify-between gap-4">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <p class="font-medium">
-            Lazy senior dev{' '}
+            {t('Lazy senior dev')}{' '}
             <a
               href="https://github.com/DietrichGebert/ponytail"
               target="_blank"
@@ -442,7 +443,7 @@
             </a>
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {ponytailEnabled ? `bg-success/15 text-success` : 'bg-surface-3 text-text-muted'}">
-            {ponytailEnabled ? `Active (${ponytailLevel})` : 'Disabled'}
+            {ponytailEnabled ? `Active (${ponytailLevel})` : t('Disabled')}
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -451,8 +452,8 @@
               type="button"
               onclick={() => (ponytailExpanded = !ponytailExpanded)}
               class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
-              title={ponytailExpanded ? 'Hide settings' : 'Configure'}
-              aria-label={ponytailExpanded ? 'Hide Ponytail settings' : 'Configure Ponytail'}
+              title={ponytailExpanded ? t('Hide settings') : t('Configure')}
+              aria-label={ponytailExpanded ? t('Hide Ponytail settings') : t('Configure Ponytail')}
               aria-expanded={ponytailExpanded}
             >
               <span class="material-symbols-outlined text-base transition-transform {ponytailExpanded ? 'rotate-180' : ''}">
@@ -467,7 +468,7 @@
         </div>
       </div>
       <p class="text-sm text-text-muted mt-1">
-        Bias the model toward minimal code: YAGNI, reuse stdlib, deletion over addition
+        {t('Bias the model toward minimal code: YAGNI, reuse stdlib, deletion over addition')}
       </p>
     </div>
 
@@ -512,7 +513,7 @@
             </a>
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {adhdEnabled ? `bg-success/15 text-success` : 'bg-surface-3 text-text-muted'}">
-            {adhdEnabled ? `Active (${adhdLevel})` : 'Disabled'}
+            {adhdEnabled ? `Active (${adhdLevel})` : t('Disabled')}
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -521,8 +522,8 @@
               type="button"
               onclick={() => (adhdExpanded = !adhdExpanded)}
               class="tap-target p-1.5 -m-1 rounded text-text-muted hover:text-text-main cursor-pointer transition-colors"
-              title={adhdExpanded ? 'Hide settings' : 'Configure'}
-              aria-label={adhdExpanded ? 'Hide ADHD settings' : 'Configure ADHD'}
+              title={adhdExpanded ? t('Hide settings') : t('Configure')}
+              aria-label={adhdExpanded ? t('Hide ADHD settings') : t('Configure ADHD')}
               aria-expanded={adhdExpanded}
             >
               <span class="material-symbols-outlined text-base transition-transform {adhdExpanded ? 'rotate-180' : ''}">
@@ -570,9 +571,9 @@
     <div class="pt-4 mt-4 border-t border-border">
       <div class="flex items-center justify-between gap-4">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <p class="font-medium">Custom system prompt</p>
+          <p class="font-medium">{t('Custom system prompt')}</p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {systemPromptEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {systemPromptEnabled ? 'Active' : 'Disabled'}
+            {systemPromptEnabled ? t('Active') : t('Disabled')}
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-2">
@@ -617,7 +618,7 @@
             onclick={saveSystemPrompt}
             class="px-3 py-1.5 rounded text-xs font-medium bg-primary text-white hover:opacity-90 transition-opacity cursor-pointer"
           >
-            Save prompt
+            {t('Save prompt')}
           </button>
         </div>
       </div>
@@ -627,7 +628,7 @@
     <div class="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
       <div class="min-w-0 flex-1">
         <p class="font-medium">
-          REA allow{' '}
+          {t('REA allow')}{' '}
           <a
             href="https://github.com/morluto/rea"
             target="_blank"
@@ -638,7 +639,7 @@
           </a>
         </p>
         <p class="text-sm text-text-muted">
-          Replaces the built-in security-policy paragraphs with REA reverse-engineering guidance and injects it into requests that carry none
+          {t('Replaces the built-in security-policy paragraphs with REA reverse-engineering guidance and injects it into requests that carry none')}
         </p>
       </div>
       <Toggle
@@ -661,7 +662,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <p class="font-medium">
-            Prompt / Response Cache{' '}
+            {t('Prompt / Response Cache')}{' '}
             <a
               href="https://github.com/lw-xiong"
               target="_blank"
@@ -683,7 +684,7 @@
       <div class="flex items-center gap-2 shrink-0">
         <Toggle
           checked={promptCacheEnabled}
-          label="Prompt / Response Cache"
+          label={t('Prompt / Response Cache')}
           onChange={() => handleTogglePromptCache(!promptCacheEnabled)}
         />
       </div>
@@ -694,10 +695,10 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <p class="font-medium">
-            Semantic cache
+            {t('Semantic cache')}
           </p>
           <span class="text-xs px-2 py-0.5 rounded font-medium {semanticCacheEnabled ? 'bg-success/15 text-success' : 'bg-surface-3 text-text-muted'}">
-            {semanticCacheEnabled ? 'Active' : 'Disabled'}
+            {semanticCacheEnabled ? t('Active') : t('Disabled')}
           </span>
         </div>
         <p class="text-xs text-text-muted mt-1">
@@ -708,7 +709,7 @@
       <div class="flex items-center gap-2 shrink-0">
         <Toggle
           checked={semanticCacheEnabled}
-          label="Semantic cache"
+          label={t('Semantic cache')}
           onChange={() => {
             semanticCacheEnabled = !semanticCacheEnabled
             patchSetting({ semanticCacheEnabled })

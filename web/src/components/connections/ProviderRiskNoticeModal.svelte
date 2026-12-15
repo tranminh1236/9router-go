@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   interface Props {
     isOpen: boolean
     onClose: () => void
@@ -27,7 +28,7 @@
         </button>
       </div>
       <p class="text-xs text-red-600 dark:text-yellow-400 leading-relaxed mb-6">
-        ⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.
+        {t('⚠️ Risk Notice: This provider uses a subscription/OAuth session not officially licensed for proxy/router use. Account may be restricted or banned. Use at your own risk.')}
       </p>
       <div class="flex gap-2 justify-end">
         <button
@@ -35,7 +36,7 @@
           onclick={onClose}
           class="px-3 py-1.5 text-xs font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border cursor-pointer"
         >
-          Cancel
+          {t('Cancel')}
         </button>
         <button
           type="button"

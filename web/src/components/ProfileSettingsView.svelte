@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AboutBuild from './settings/AboutBuild.svelte'
+  import { t } from '../lib/i18n.svelte'
   import { onDestroy, onMount } from 'svelte'
   import { Check, Download, Laptop, Loader2, RefreshCw, Save, Shield, Sliders, Upload, User, Zap } from 'lucide-svelte'
   import Card from '../lib/ui/Card.svelte'
@@ -710,7 +712,7 @@
             Settings & Profile
           </h1>
           <p class="font-body text-xs sm:text-sm text-text-muted">
-            System configuration, authentication credentials, and local data storage
+            {t('System configuration, authentication credentials, and local data storage')}
           </p>
         </div>
       </div>
@@ -724,13 +726,13 @@
     >
       {#if isSavingSettings}
         <Loader2 class="w-3.5 h-3.5 animate-spin" />
-        <span>Saving...</span>
+        <span>{t('Saving...')}</span>
       {:else if saveSuccess}
         <Check class="w-3.5 h-3.5" />
-        <span>Settings Saved!</span>
+        <span>{t('Settings Saved!')}</span>
       {:else}
         <Save class="w-3.5 h-3.5" />
-        <span>Save Changes</span>
+        <span>{t('Save Changes')}</span>
       {/if}
     </button>
   </div>
@@ -742,12 +744,14 @@
     onclick={handleSettingsInput}
   >
 
+    <AboutBuild />
+
     <!-- SECTION 1: Runtime Storage -->
     <Card padding="md" class="space-y-4">
       <div class="flex items-center justify-between pb-2 border-b border-border">
         <div class="flex items-center gap-2">
           <Laptop class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Runtime Storage</h2>
+          <h2 class="text-sm font-bold text-text-main">{t('Runtime Storage')}</h2>
         </div>
         <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-success/10 text-success border border-success/20">
           Server managed
@@ -781,7 +785,7 @@
             class="flex-1 py-2 px-3 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs font-semibold text-text-main transition cursor-pointer flex items-center justify-center gap-1.5"
           >
             <Download class="w-3.5 h-3.5 text-brand-500" />
-            <span>Download Backup</span>
+            <span>{t('Download Backup')}</span>
           </button>
 
           <input
@@ -800,7 +804,7 @@
             class="flex-1 py-2 px-3 rounded-lg bg-surface-2 hover:bg-surface-3 border border-border text-xs font-semibold text-text-main transition cursor-pointer flex items-center justify-center gap-1.5"
           >
             <Upload class="w-3.5 h-3.5 text-text-muted" />
-            <span>Import Backup</span>
+            <span>{t('Import Backup')}</span>
           </button>
         </div>
       </div>
@@ -811,7 +815,7 @@
       <div class="flex items-center justify-between pb-2 border-b border-border">
         <div class="flex items-center gap-2">
           <Shield class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Security & Password</h2>
+          <h2 class="text-sm font-bold text-text-main">{t('Security & Password')}</h2>
         </div>
       </div>
 
@@ -873,7 +877,7 @@
               {/if}
 
               <div class="space-y-1">
-                <label for="curr-pwd" class="block text-[11px] font-semibold text-text-muted">Current Password</label>
+                <label for="curr-pwd" class="block text-[11px] font-semibold text-text-muted">{t('Current Password')}</label>
                 <div class="relative">
                 <input
                   id="curr-pwd"
@@ -888,7 +892,7 @@
                   type="button"
                   onclick={() => (showCurrPwd = !showCurrPwd)}
                   class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                  aria-label={showCurrPwd ? "Hide password" : "Show password"}
+                  aria-label={showCurrPwd ? t('Hide password') : t('Show password')}
                 >
                   <span class="material-symbols-outlined text-[18px]">
                     {showCurrPwd ? "visibility_off" : "visibility"}
@@ -898,7 +902,7 @@
               </div>
 
               <div class="space-y-1">
-                <label for="new-pwd" class="block text-[11px] font-semibold text-text-muted">New Password</label>
+                <label for="new-pwd" class="block text-[11px] font-semibold text-text-muted">{t('New Password')}</label>
                 <div class="relative">
                 <input
                   id="new-pwd"
@@ -913,7 +917,7 @@
                   type="button"
                   onclick={() => (showNewPwd = !showNewPwd)}
                   class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                  aria-label={showNewPwd ? "Hide password" : "Show password"}
+                  aria-label={showNewPwd ? t('Hide password') : t('Show password')}
                 >
                   <span class="material-symbols-outlined text-[18px]">
                     {showNewPwd ? "visibility_off" : "visibility"}
@@ -923,7 +927,7 @@
               </div>
 
               <div class="space-y-1">
-                <label for="confirm-pwd" class="block text-[11px] font-semibold text-text-muted">Confirm New Password</label>
+                <label for="confirm-pwd" class="block text-[11px] font-semibold text-text-muted">{t('Confirm New Password')}</label>
                 <div class="relative">
                 <input
                   id="confirm-pwd"
@@ -938,7 +942,7 @@
                   type="button"
                   onclick={() => (showConfirmPwd = !showConfirmPwd)}
                   class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted hover:text-text-main transition-colors cursor-pointer"
-                  aria-label={showConfirmPwd ? "Hide password" : "Show password"}
+                  aria-label={showConfirmPwd ? t('Hide password') : t('Show password')}
                 >
                   <span class="material-symbols-outlined text-[18px]">
                     {showConfirmPwd ? "visibility_off" : "visibility"}
@@ -952,7 +956,7 @@
                 disabled={isUpdatingPassword}
                 class="w-full py-2 px-3 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer"
               >
-                {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                {isUpdatingPassword ? 'Updating...' : t('Update Password')}
               </button>
             </form>
           {/if}
@@ -993,7 +997,7 @@
         <Toggle
           checked={observabilityMode !== 'off'}
           size="sm"
-          label="Enable Observability"
+          label={t('Enable Observability')}
           onChange={(val) => (observabilityMode = val ? (observabilityMode === 'off' ? 'full' : observabilityMode) : 'off')}
         />
       </div>
@@ -1242,7 +1246,7 @@
       <div class="flex items-center justify-between pb-2 border-b border-border">
         <div class="flex items-center gap-2">
           <Sliders class="w-4 h-4 text-brand-500" />
-          <h2 class="text-sm font-bold text-text-main">Display</h2>
+          <h2 class="text-sm font-bold text-text-main">{t('Display')}</h2>
         </div>
       </div>
 
@@ -1264,7 +1268,7 @@
 
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
-          <p class="text-xs font-semibold text-text-main">Advanced settings</p>
+          <p class="text-xs font-semibold text-text-main">{t('Advanced settings')}</p>
           <p class="text-[11px] text-text-subtle">
             Unfolds the currency rates, the Sidebar card and the per-panel Usage list below. Folding
             them back changes nothing about what they do.
@@ -1273,7 +1277,7 @@
         <Toggle
           checked={advancedSettings}
           size="sm"
-          label="Advanced settings"
+          label={t('Advanced settings')}
           onChange={(val: boolean) => {
             setAdvancedSettingsVisible(val)
             advancedSettings = isAdvancedSettingsVisible()
@@ -1362,7 +1366,7 @@
 
         <div class="space-y-3">
           <div class="space-y-1">
-            <label for="currency-code" class="text-xs font-semibold text-text-main">Display currency</label>
+            <label for="currency-code" class="text-xs font-semibold text-text-main">{t('Display currency')}</label>
             <select
               id="currency-code"
               bind:value={currencyCode}
@@ -1441,7 +1445,7 @@
         <span class="text-xs text-text-muted">Unsaved changes</span>
         <Button variant="primary" onclick={handleSaveAll} loading={isSavingSettings}>
           <Save class="w-3.5 h-3.5" />
-          <span>Save</span>
+          <span>{t('Save')}</span>
         </Button>
       </div>
     {/if}
@@ -1467,14 +1471,14 @@
       </div>
       {#snippet footer()}
         <Button variant="ghost" onclick={closeDbAuth} disabled={isImportingBackup || isDownloadingBackup}>
-          Cancel
+          {t('Cancel')}
         </Button>
         <Button
           variant="primary"
           onclick={() => (pendingImportFile ? runImportBackup() : runDownloadBackup())}
           loading={isImportingBackup || isDownloadingBackup}
         >
-          {pendingImportFile ? 'Import' : 'Download'}
+          {pendingImportFile ? t('Import') : t('Download')}
         </Button>
       {/snippet}
     </Modal>

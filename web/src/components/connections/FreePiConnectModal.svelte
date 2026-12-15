@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Free-pi sign-in.
   //
   // This is deliberately not wired into the generic device-code flow. free-pi's
@@ -272,7 +273,7 @@
         <button
           type="button"
           onclick={cancel}
-          aria-label="Close"
+          aria-label={t('Close')}
           class="shrink-0 rounded-md p-1 text-text-muted hover:bg-surface-2 hover:text-text-main"
         >
           <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
@@ -321,7 +322,7 @@
               disabled={!accepted || busy}
               class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {busy ? 'Starting…' : 'Accept and sign in'}
+              {busy ? t('Starting…') : 'Accept and sign in'}
             </button>
           </div>
         {/if}
@@ -338,7 +339,7 @@
               onclick={copyCode}
               class="rounded-md border border-border px-2 py-0.5 text-[10px] font-medium text-text-muted hover:bg-surface-3"
             >
-              {codeCopied ? 'Copied' : 'Copy'}
+              {codeCopied ? t('Copied') : t('Copy')}
             </button>
           </div>
           <!-- The href carries verification_uri_complete (code pre-filled): a
@@ -372,7 +373,7 @@
         <div class="space-y-3">
           <p class="flex items-center gap-2 text-sm font-medium text-text-main">
             <span class="material-symbols-outlined text-[18px] text-emerald-500" aria-hidden="true">check_circle</span>
-            Connected
+            {t('Connected')}
           </p>
           <p class="text-xs text-text-muted">
             The connection appears below. Free Pi allows a few concurrent sessions per account; the
@@ -385,7 +386,7 @@
               onclick={cancel}
               class="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
             >
-              Done
+              {t('Done')}
             </button>
           </div>
         </div>

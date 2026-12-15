@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
@@ -69,7 +70,7 @@
     {
       id: 'custom',
       title: 'Custom Threshold',
-      badge: `Adaptive ≥${threshold}%`,
+      badge: t('Adaptive ≥{percent}%', { percent: threshold }),
       badgeVariant: 'default',
       icon: 'tune',
       desc: 'Configure your own confidence threshold required to trigger a model switch.',
@@ -77,10 +78,10 @@
   ])
 </script>
 
-<Modal {isOpen} {onClose} title="Router Policy — {comboName || 'Combo'}" size="lg">
+<Modal {isOpen} {onClose} showLanguage title={t('Router Policy — {name}', { name: comboName || 'Combo' })} size="lg">
   <div class="flex flex-col gap-4">
     <p class="text-xs text-text-muted">
-      Choose how the System One router manages model selection across conversation turns:
+      {t('Choose how the System One router manages model selection across conversation turns:')}
     </p>
 
     <div class="flex flex-col gap-2.5">
@@ -115,17 +116,17 @@
               <span class="size-5 rounded flex items-center justify-center shrink-0 text-text-muted">
                 <span class="material-symbols-outlined text-[15px] leading-none select-none inline-block">{p.icon}</span>
               </span>
-              <span class="text-sm font-medium text-text-main">{p.title}</span>
+              <span class="text-sm font-medium text-text-main">{t(p.title)}</span>
               {#if p.recommended}
                 <span class="text-[10px] uppercase tracking-wide font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">
-                  Recommended
+                  {t('Recommended')}
                 </span>
               {/if}
             </div>
-            <Badge variant={p.badgeVariant as 'success' | 'default'} size="sm">{p.badge}</Badge>
+            <Badge variant={p.badgeVariant as 'success' | 'default'} size="sm">{t(p.badge)}</Badge>
           </div>
 
-          <p class="text-xs text-text-muted mt-1.5 pl-6 leading-relaxed">{p.desc}</p>
+          <p class="text-xs text-text-muted mt-1.5 pl-6 leading-relaxed">{t(p.desc)}</p>
 
           {#if p.id === 'custom' && isSelected}
             <div
@@ -134,7 +135,7 @@
               onkeydown={(e) => e.stopPropagation()}
             >
               <div class="flex items-center justify-between text-xs">
-                <span class="font-medium text-text-muted">Switch Confidence Threshold:</span>
+                <span class="font-medium text-text-muted">{t('Switch Confidence Threshold:')}</span>
                 <span class="font-mono font-semibold text-primary text-sm">{threshold}%</span>
               </div>
 
@@ -145,11 +146,11 @@
                 step="1"
                 bind:value={threshold}
                 class="w-full accent-primary cursor-pointer h-1.5 bg-black/10 dark:bg-white/10 rounded-lg appearance-none"
-                aria-label="Switch confidence threshold percent"
+                aria-label={t('Switch confidence threshold percent')}
               />
 
               <div class="flex items-center gap-1.5 pt-1">
-                <span class="text-[10px] text-text-muted mr-1">Presets:</span>
+                <span class="text-[10px] text-text-muted mr-1">{t('Presets:')}</span>
                 {#each QUICK_THRESHOLDS as pct (pct)}
                   <button
                     type="button"
@@ -173,16 +174,14 @@
     <div class="rounded-xl border border-primary/20 bg-primary/[0.03] p-3 text-xs flex items-start gap-2.5">
       <span class="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">bolt</span>
       <div class="text-text-muted leading-relaxed">
-        <span class="font-medium text-text-main">Prompt Cache Benefits: </span>
-        Retaining the same model across session turns keeps upstream prompt caches warm, reducing
-        input token costs by up to <strong class="text-text-main">90%</strong> and cutting latency
-        in half (Claude Prompt Cache, DeepSeek KV-cache, Gemini Implicit Cache).
+        <span class="font-medium text-text-main">{t('Prompt Cache Benefits:')} </span>
+        {t('Retaining the same model across session turns keeps upstream prompt caches warm, reducing input token costs by up to')} <strong class="text-text-main">90%</strong> {t('and cutting latency in half (Claude Prompt Cache, DeepSeek KV-cache, Gemini Implicit Cache).')}
       </div>
     </div>
 
     <div class="flex items-center justify-end gap-2 pt-2 border-t border-border/40">
-      <Button variant="ghost" size="sm" onclick={onClose}>Cancel</Button>
-      <Button variant="primary" size="sm" onclick={handleSave}>Save Policy</Button>
+      <Button variant="ghost" size="sm" onclick={onClose}>{t('Cancel')}</Button>
+      <Button variant="primary" size="sm" onclick={handleSave}>{t('Save Policy')}</Button>
     </div>
   </div>
 </Modal>

@@ -151,7 +151,20 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+type DashboardRequest = RequestInit & { verifySessionOn401?: boolean }
+
+async function dashboardSessionExpired(): Promise<boolean> {
+  try {
+    const status = await fetch('/api/auth/status', { cache: 'no-store' })
+    if (!status.ok) return false
+    const { requireLogin, authenticated } = await status.json()
+    return requireLogin === true && authenticated === false
+  } catch {
+    return false
+  }
+}
+
+export async function request<T>(path: string, { verifySessionOn401, ...options }: DashboardRequest = {}): Promise<T> {
   const headers: Record<string, string> = { ...getAuthHeaders() }
   // A FormData body must carry its own boundary. Forcing application/json here
   // makes the server fail to parse the upload, so the header is dropped for
@@ -159,7 +172,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   if (options.body instanceof FormData) delete headers['Content-Type']
   Object.assign(headers, (options.headers as Record<string, string>) || {})
   const res = await fetch(path, { ...options, headers })
-  if (res.status === 401) {
+  if (res.status === 401 && (!verifySessionOn401 || await dashboardSessionExpired()) && !options.signal?.aborted) {
     handleUnauthorized(path)
   }
   if (!res.ok) throw new ApiError(await responseErrorMessage(res), res.status)

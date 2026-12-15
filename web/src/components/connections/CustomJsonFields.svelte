@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Port of upstream CustomJsonFields.js (decolua/9router#4929): the request
   // and response mapping of a custom JSON node, shared by the add and edit
   // dialogs.
@@ -86,7 +87,7 @@
         <div class="flex flex-col gap-3 rounded-[10px] border border-border-subtle p-3">
           <div class="flex items-center justify-between gap-3">
             <span class="text-sm text-text-main">Extra field {index + 1} <span class="text-text-muted">(optional)</span></span>
-            <Button size="sm" variant="ghost" onclick={() => removeField(field.id)}>Delete</Button>
+            <Button size="sm" variant="ghost" onclick={() => removeField(field.id)}>{t('Delete')}</Button>
           </div>
           <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label="Field name" bind:value={field.name} placeholder="e.g. project_id" inputClass="font-mono" />

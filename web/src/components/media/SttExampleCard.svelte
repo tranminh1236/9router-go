@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { onMount } from 'svelte'
   import { api, getStoredAPIKey, type APIKey, type ProviderConnection } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -187,7 +188,7 @@
     <!-- Model Row -->
     {#if sttModels.length > 0}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Model</span>
+        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">{t('Model')}</span>
         <div class="w-full min-w-0 flex-1">
           <select
             bind:value={selectedModel}
@@ -201,7 +202,7 @@
       </div>
     {:else}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Model</span>
+        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">{t('Model')}</span>
         <div class="w-full min-w-0 flex-1">
           <input
             bind:value={selectedModel}
@@ -214,7 +215,7 @@
 
     <!-- Endpoint Row -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Endpoint</span>
+      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">{t('Endpoint')}</span>
       <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-1 sm:flex-row sm:items-center">
         <span class="w-full min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate">
           {effectiveEndpoint}/v1/audio/transcriptions
@@ -235,7 +236,7 @@
 
     <!-- API Key Row -->
     <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">API Key</span>
+      <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">{t('API Key')}</span>
       <div class="w-full min-w-0 flex-1">
         <span class="px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate block">
           {#if activeApiKey}
@@ -273,7 +274,7 @@
     <!-- Language (if model supports) -->
     {#if allowedParams.includes('language')}
       <div class="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">Language</span>
+        <span class="w-full text-xs font-medium text-text-muted sm:w-24 sm:shrink-0">{t('Language')}</span>
         <div class="w-full min-w-0 flex-1">
           <input
             bind:value={language}
@@ -414,7 +415,7 @@
             class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px]">{copiedCurl ? 'check' : 'content_copy'}</span>
-            {copiedCurl ? 'Copied' : 'Copy'}
+            {copiedCurl ? t('Copied') : t('Copy')}
           </button>
           <button
             type="button"
@@ -449,7 +450,7 @@
             class="inline-flex items-center gap-1 text-xs text-text-muted hover:text-primary transition-colors cursor-pointer"
           >
             <span class="material-symbols-outlined text-[14px]">{copiedRes ? 'check' : 'content_copy'}</span>
-            {copiedRes ? 'Copied' : 'Copy'}
+            {copiedRes ? t('Copied') : t('Copy')}
           </button>
         {/if}
       </div>

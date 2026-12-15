@@ -14,9 +14,12 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, constants, copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { once } from 'node:events'
+import { createHmac, randomBytes } from 'node:crypto'
+import { createServer } from 'node:net'
 
 import { chromium, type Browser, type Page } from '@playwright/test'
 
@@ -32,9 +35,12 @@ const REPO_ROOT = resolve(import.meta.dirname, '..', '..')
 // so one missing file used to read as six failures.
 const BINARY = join(REPO_ROOT, process.platform === 'win32' ? '9router-go.exe' : '9router-go')
 
+const LOOPBACK = '127.0.0.1'
+
 export interface Dashboard {
   page: Page
   baseURL: string
+  sqlitePath: string
   /** Closes the browser and deletes the throwaway SQLite database. */
   stop: () => Promise<void>
 }
@@ -47,27 +53,53 @@ export interface Dashboard {
  * `config.ResolveDataDir` and ignores `HOME_DIR`, so a test that set it would
  * boot against the developer's real database.
  *
- * `port` is a parameter rather than a shared constant because `bun test` runs
- * each file in its own process: two suites booting on one port would race, and
- * the loser's `afterAll` would close a browser the winner was still driving.
+ * Pass 0 to allocate an ephemeral port, or a fixed port that must be free.
+ * The probe below also verifies ownership after the socket is handed to Go.
  */
 export async function startDashboard(
   port: number,
-  { binary = BINARY, env = {} }: { binary?: string; env?: Record<string, string> } = {},
+  {
+    binary = BINARY,
+    antigravityPort,
+    language = 'en',
+    wizard = false,
+  }: { binary?: string; antigravityPort?: number; language?: 'en' | 'default'; wizard?: boolean } = {},
 ): Promise<Dashboard> {
   if (!existsSync(binary)) {
     throw new Error(`gateway binary not found at ${binary}; build it before running the e2e suite`)
   }
 
+  const listenPort = await availablePort(port)
+  const sessionSecret = randomBytes(32).toString('hex')
   const dataDir = mkdtempSync(join(tmpdir(), '9router-e2e-'))
-  const server = spawn(binary, [], {
-    cwd: REPO_ROOT,
+  const sqlitePath = join(dataDir, 'data.sqlite')
+  const executable = join(dataDir, process.platform === 'win32' ? 'fixture.exe' : 'fixture')
+  // The gateway reads .env from both cwd and the executable's directory.
+  try {
+    copyFileSync(resolve(binary), executable, constants.COPYFILE_FICLONE)
+    if (process.platform !== 'win32') chmodSync(executable, 0o700)
+  } catch (error) {
+    rmSync(dataDir, { recursive: true, force: true })
+    throw error
+  }
+  const windows = process.platform === 'win32' ? process.env.SystemRoot : undefined
+  const server = spawn(executable, [], {
+    cwd: dataDir,
     env: {
-      ...process.env,
-      ...env,
+      ...(windows ? { SystemRoot: windows } : {}),
+      PATH: windows ? join(windows, 'System32') : '/usr/bin:/bin',
+      HOME: dataDir,
+      USERPROFILE: dataDir,
+      XDG_CONFIG_HOME: join(dataDir, 'config'),
+      TMPDIR: dataDir,
+      TEMP: dataDir,
+      ...(antigravityPort ? { E2E_ANTIGRAVITY_PORT: String(antigravityPort) } : {}),
       DATA_DIR: dataDir,
-      PORT: String(port),
-      INITIAL_PASSWORD: PASSWORD,
+      DB_PATH: sqlitePath,
+      HOST: LOOPBACK,
+      PORT: String(listenPort),
+      JWT_SECRET: sessionSecret,
+      ...(wizard ? {} : { INITIAL_PASSWORD: PASSWORD }),
       // Token savers rewrite the prompt upstream, which would make byte-level
       // assertions on proxied bodies fail for reasons unrelated to this suite.
       RTK_ENABLED: 'false',
@@ -77,50 +109,81 @@ export async function startDashboard(
     stdio: 'ignore',
   })
 
-  const baseURL = `http://127.0.0.1:${port}`
-  await waitForServer(baseURL, server)
-
-  const browser: Browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-
-  await page.goto(`${baseURL}/login`)
-  // getByLabel('Password') also matches the "Show password" toggle button, so
-  // the field is addressed by its id instead.
-  await page.locator('#login-password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Login', exact: true }).click()
-  await page.waitForURL('**/dashboard/**')
-
-  return {
-    page,
-    baseURL,
-    stop: async () => {
-      await browser.close()
+  const baseURL = `http://${LOOPBACK}:${listenPort}`
+  const stopped = once(server, 'close').catch(() => undefined)
+  let browser: Browser | undefined
+  async function stop() {
+    try {
+      await browser?.close()
+    } finally {
       server.kill()
-      // Windows keeps the SQLite file locked briefly after the process exits,
-      // so the delete is best-effort: a leftover temp dir is not a test failure.
-      try {
-        rmSync(dataDir, { recursive: true, force: true })
-      } catch {}
-    },
+      await stopped
+      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    }
+  }
+
+  try {
+    await waitForServer(baseURL, server, sessionSecret)
+    browser = await chromium.launch()
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    if (language === 'en') {
+      await page.addInitScript(() => {
+        if (localStorage.getItem('9router-language') === null) {
+          localStorage.setItem('9router-language', 'en')
+        }
+      })
+    }
+
+    await page.goto(`${baseURL}/login`)
+    if (wizard) return { page, baseURL, sqlitePath, stop }
+    await page.locator('#login-password').fill(PASSWORD)
+    await page.getByRole('button', { name: /^(Login|Đăng nhập)$/ }).click()
+    await page.waitForURL('**/dashboard/**')
+    return { page, baseURL, sqlitePath, stop }
+  } catch (error) {
+    await stop()
+    throw error
   }
 }
 
-/** Resolves once the gateway answers, and fails fast if the process died. */
-async function waitForServer(baseURL: string, server: ChildProcess): Promise<void> {
+async function availablePort(port: number): Promise<number> {
+  const listener = createServer()
+  listener.listen({ host: LOOPBACK, port, exclusive: true })
+  try {
+    await once(listener, 'listening')
+  } catch (error) {
+    throw new Error(`Fixture cannot bind ${LOOPBACK}:${port}: ${String(error)}`, { cause: error })
+  }
+  const address = listener.address()
+  await new Promise<void>((resolve, reject) => listener.close((err) => err ? reject(err) : resolve()))
+  if (!address || typeof address === 'string') throw new Error('Fixture has no TCP address')
+  return address.port
+}
+
+/** Authenticate a read-only probe using the secret given only to this child. */
+async function waitForServer(baseURL: string, server: ChildProcess, secret: string): Promise<void> {
   const deadline = Date.now() + 30_000
+  const iat = Math.floor(Date.now() / 1000)
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+  const payload = Buffer.from(JSON.stringify({ authenticated: true, iat, exp: iat + 60 })).toString('base64url')
+  const signature = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url')
+  const headers = { Cookie: `auth_token=${header}.${payload}.${signature}` }
   while (Date.now() < deadline) {
-    if (server.exitCode !== null) {
-      throw new Error(`gateway exited during boot with code ${server.exitCode}`)
+    if (server.exitCode !== null || server.signalCode !== null) {
+      throw new Error(`Fixture gateway at ${baseURL} exited during boot: ${server.exitCode ?? server.signalCode}`)
     }
-    try {
-      const res = await fetch(`${baseURL}/api/version`)
-      if (res.ok) return
-    } catch {
-      // Not listening yet.
+    const status = await fetch(`${baseURL}/api/auth/status`, {
+      headers, redirect: 'error', signal: AbortSignal.timeout(1_000),
+    }).catch(() => null)
+    if (status?.ok) {
+      const body = await status.json().catch(() => null)
+      if (body?.authenticated === true) return
+      throw new Error(`Fixture gateway at ${baseURL} did not recognize its bootstrap session`)
     }
+    await status?.body?.cancel()
     await delay(200)
   }
-  throw new Error('gateway did not start listening within 30s')
+  throw new Error(`Fixture gateway at ${baseURL} did not start listening within 30s`)
 }
 
 /** Sleeps between gateway boot polls. */

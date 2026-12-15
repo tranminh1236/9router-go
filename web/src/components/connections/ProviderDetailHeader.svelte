@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import ProviderIcon from './ProviderIcon.svelte'
   import Badge from '../../lib/ui/Badge.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
@@ -40,7 +41,7 @@
     class="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary transition-colors mb-4 cursor-pointer"
   >
     <span class="material-symbols-outlined text-lg">arrow_back</span>
-    Back to Providers
+    {t('Back to Providers')}
   </button>
 
   <div class="flex min-w-0 items-center justify-between gap-3 sm:gap-4">
@@ -76,13 +77,13 @@
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <p class="text-text-muted">
-            {connectionCount} connection{connectionCount === 1 ? '' : 's'}
+            {t(connectionCount === 1 ? '{count} connection' : '{count} connections', { count: connectionCount })}
           </p>
           {#if isProviderAllDisabled}
             <Badge variant="default" size="sm">
               <span class="flex items-center gap-1">
                 <PauseCircle class="w-3 h-3" />
-                Disabled
+                {t('Disabled')}
               </span>
             </Badge>
           {/if}
@@ -96,7 +97,7 @@
           size="sm"
           checked={isProviderActive}
           onChange={onToggleProvider}
-          title={isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider'}
+          title={t(isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider')}
         />
       </div>
     {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   // Capacity limits, as a section inside the OpenAI/Anthropic-compatible node
   // dialogs — not a card of its own: the fields use the same Input as Name, Prefix
   // and Base URL, separated from them by a rule, and collapsed to one header line
@@ -148,7 +149,7 @@
             </p>
             <div class="flex gap-2">
               <Button variant="danger" size="sm" loading={resetting} onclick={handleReset}>Yes, reset the count</Button>
-              <Button variant="ghost" size="sm" onclick={() => (confirmingReset = false)}>Cancel</Button>
+              <Button variant="ghost" size="sm" onclick={() => (confirmingReset = false)}>{t('Cancel')}</Button>
             </div>
           {:else}
             <div class="flex flex-wrap items-center justify-between gap-2">

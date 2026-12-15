@@ -31,12 +31,12 @@ afterAll(async () => {
   // A timed-out beforeAll leaves app undefined; without the guard the
   // afterAll TypeError would bury the real hook timeout.
   await app?.stop()
-})
+}, SLOW)
 
 describe('api key row menu', () => {
   beforeAll(async () => {
     await page.getByRole('button', { name: 'Create Key' }).waitFor()
-  })
+  }, SLOW)
 
   test('dismissing the delete dialog leaves the key intact', async () => {
     const key = await createKey(page, 'E2E Delete Guard')

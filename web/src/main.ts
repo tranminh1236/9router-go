@@ -7,7 +7,9 @@ import { mount } from 'svelte'
 import App from './App.svelte'
 import './index.css'
 import { registerServiceWorker, selfHealStaleChunks } from './lib/pwa'
+import { applyLanguage } from './lib/i18n.svelte'
 
+applyLanguage()
 selfHealStaleChunks()
 registerServiceWorker()
 const app = mount(App, {
