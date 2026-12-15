@@ -93,6 +93,7 @@ test('Usage Details ignores late 200 and 503 responses from earlier periods and 
     await expect(page.getByRole('textbox', { name: 'Filter model, account, provider...' })).toBeVisible()
     await expect(alert).toContainText('Failed to load request history')
     await expect(alert).toContainText('fixture-current-detail')
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
   } finally {
     releaseToday.resolve()
     releaseSecondPage.resolve()
