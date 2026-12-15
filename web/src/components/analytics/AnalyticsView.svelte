@@ -768,12 +768,12 @@
     style="height: 480px"
   >
     <div class="px-1 py-2 border-b border-border shrink-0">
-      <span class="text-xs font-semibold text-text-muted uppercase tracking-wide">Recent Requests</span>
+      <span class="text-xs font-semibold text-text-muted uppercase tracking-wide">{t('Recent Requests')}</span>
     </div>
 
     {#if !stats.recentRequests || stats.recentRequests.length === 0}
       <div class="flex-1 flex items-center justify-center text-text-muted text-xs">
-        No requests recorded yet.
+        {t('No requests recorded yet.')}
       </div>
     {:else}
       <div class="flex-1 overflow-y-auto">
@@ -782,14 +782,14 @@
             <col class="w-[20px]" />
             <col />
             <col class="w-[96px]" />
-            <col class="w-[56px]" />
+            <col class="w-[96px]" />
           </colgroup>
           <thead class="sticky top-0 bg-bg z-10">
             <tr class="border-b border-border">
               <th class="py-1.5 pl-3 text-left font-semibold text-text-muted"></th>
               <th class="py-1.5 text-left font-semibold text-text-muted">{t('Model')}</th>
-              <th class="py-1.5 text-right font-semibold text-text-muted whitespace-nowrap">In / Out</th>
-              <th class="py-1.5 pr-3 text-right font-semibold text-text-muted whitespace-nowrap">When</th>
+              <th class="py-1.5 text-right font-semibold text-text-muted whitespace-nowrap">{t('In / Out')}</th>
+              <th class="py-1.5 pr-3 text-right font-semibold text-text-muted whitespace-nowrap">{t('When')}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border/50 font-mono text-[11px]">

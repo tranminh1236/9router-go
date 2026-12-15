@@ -257,6 +257,7 @@ for (const [index, variant] of ([
     })
     try {
       const { page, baseURL } = fixture
+      await page.setViewportSize({ width: 390, height: 850 })
       await page.goto(baseURL + '/dashboard/keys')
       const opener = page.getByRole('button', { name: 'Tạo khóa', exact: true })
       await browserExpect(page.getByText('Chưa có khóa API', { exact: true })).toBeVisible()
@@ -285,7 +286,7 @@ for (const [index, variant] of ([
       if (variant.escape) await page.keyboard.press('Escape')
       else await result.getByRole('button', { name: 'Xong', exact: true }).click()
       await browserExpect(page.getByRole('dialog')).toHaveCount(0)
-      for (const name of names) await browserExpect(page.getByText(name, { exact: true })).toBeVisible()
+      for (const name of names) await browserExpect(page.getByText(name, { exact: true }).filter({ visible: true })).toBeVisible()
       await browserExpect(opener).toBeFocused()
     } finally {
       await fixture.stop()
@@ -422,6 +423,7 @@ test('quota list retry and provider 401 keep the dashboard signed in until its s
   await browserExpect(page.getByRole('status').filter({ hasText: 'Thông tin hạn mức từ nhà cung cấp' })).toBeVisible()
   await browserExpect(page.getByText('fixture provider message')).toBeVisible()
   await page.context().clearCookies()
+  await page.unroute(quotaUrl)
   await refresh.click()
   await page.waitForURL('**/login')
   await browserExpect(page.getByLabel('Mật khẩu', { exact: true })).toBeFocused()
@@ -432,7 +434,6 @@ test('quota list retry and provider 401 keep the dashboard signed in until its s
   await page.getByLabel('Mật khẩu', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   await page.waitForURL('**/dashboard/**')
-  await page.unroute(quotaUrl)
 }, timeout)
 
 test('the wizard focuses both steps and explains the setup modes in Vietnamese', async () => {
@@ -461,13 +462,21 @@ test('Usage numbers and key dates use the chosen locale across midnight in the s
   await session.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' })
   await page.setViewportSize({ width: 390, height: 850 })
   await page.evaluate(() => localStorage.setItem('compactUnits', '0'))
-  await page.route('**/api/usage/stats**', (route) => route.fulfill({ json: { totalPromptTokens: 13579, totalCost: 1234.56 } }))
+  await page.route('**/api/usage/stats**', (route) => route.fulfill({
+    json: {
+      totalPromptTokens: 13579,
+      totalCost: 1234.56,
+      recentRequests: [{ model: 'fixture/model', status: 'ok', timestamp: new Date(Date.now() - 125_000).toISOString() }],
+    },
+  }))
   await page.goto(baseURL + '/dashboard/usage')
   await browserExpect(page.getByText('13.579', { exact: true })).toBeVisible()
   await browserExpect(page.getByText(/1\.234,56.*US\$/)).toBeVisible()
+  await browserExpect(page.getByText('2 phút trước', { exact: true })).toBeVisible()
   await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
   await browserExpect(page.getByText('13,579', { exact: true })).toBeVisible()
   await browserExpect(page.getByText(/\$1234\.56/)).toBeVisible()
+  await browserExpect(page.getByText('2m ago', { exact: true })).toBeVisible()
   await page.route('**/api/keys', (route) => route.fulfill({
     json: [{ id: 'clock-fixture', name: 'Clock fixture', createdAt: '2027-01-12T18:01:00Z', usedCount: 13579 }],
   }))
@@ -502,4 +511,22 @@ test('search translates dashboard results without changing the query or its rout
   await browserExpect(search.getByText(/Không tìm thấy “fixture-missing-Z”/)).toBeVisible()
   await page.keyboard.press('Escape')
   await browserExpect(open).toBeFocused()
+}, timeout)
+
+test('Provider localizes counts and model controls without changing its route or sort value', async () => {
+  const { page, baseURL } = app
+  const provider = baseURL + '/dashboard/providers/deepseek'
+  await page.goto(provider)
+  await browserExpect(page.getByText('0 kết nối', { exact: true })).toBeVisible()
+  await browserExpect(page.getByRole('heading', { name: 'Kết nối', exact: true })).toBeVisible()
+  await browserExpect(page.getByText('Kiểm tra từng kết nối', { exact: true })).toBeVisible()
+  await browserExpect(page.getByRole('button', { name: 'Header tùy chỉnh', exact: true })).toBeVisible()
+  const viSort = page.getByRole('combobox', { name: 'Sắp xếp mô hình', exact: true })
+  await browserExpect(viSort.locator('option:checked')).toHaveText('Thứ tự danh mục')
+  await viSort.selectOption('az')
+  await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+  await browserExpect(page.getByText('0 connections', { exact: true })).toBeVisible()
+  await browserExpect(page.getByRole('combobox', { name: 'Sort models', exact: true })).toHaveValue('az')
+  expect(page.url()).toBe(provider)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
 }, timeout)

@@ -717,5 +717,9 @@
   "Web search": "Tìm trên web",
   "in {duration}": "sau {duration}",
   "{count} connection": "{count} kết nối",
-  "{count} connections": "{count} kết nối"
+  "{count} connections": "{count} kết nối",
+  "Recent Requests": "Yêu cầu gần đây",
+  "No requests recorded yet.": "Chưa ghi nhận yêu cầu nào.",
+  "In / Out": "Vào / Ra",
+  "When": "Thời điểm"
 }

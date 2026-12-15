@@ -45,6 +45,11 @@ describe('formatPlanExpiry', () => {
     expect(got.relative).toBe('14d')
   })
 
+  it('localizes the countdown for Vietnamese', () => {
+    const got = formatPlanExpiry('2026-12-09T15:04:05Z', 'vi-VN', NOW)
+    expect(got.relative).toBe('sau 14 ngày')
+  })
+
   it('reads a past date as ended instead of a negative countdown', () => {
     const got = formatPlanExpiry('2026-09-17T11:05:59Z', 'en-GB', NOW)
     expect(got.expired).toBe(true)
