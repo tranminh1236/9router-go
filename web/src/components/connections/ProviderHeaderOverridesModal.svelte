@@ -133,7 +133,7 @@
     >
       <div class="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 id="provider-overrides-title" class="text-sm font-semibold text-text-main">Custom headers</h3>
+          <h3 id="provider-overrides-title" class="text-sm font-semibold text-text-main">{t('Custom headers')}</h3>
           <p class="mt-0.5 text-xs text-text-muted">
             Added to every request this provider receives. An override replaces what the gateway
             sends.

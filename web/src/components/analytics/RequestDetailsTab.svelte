@@ -216,7 +216,7 @@
                 ></span>
               </td>
               <td class="py-3 px-4 text-text-muted whitespace-nowrap text-[11px]">
-                {timeAgo(item.timestamp)}
+                {timeAgo(item.timestamp, locale())}
               </td>
               <td class="py-3 px-4">
                 <div class="flex items-center gap-1.5 max-w-[130px] truncate" title={acc.email ? `${acc.name} (${acc.email})` : acc.name}>

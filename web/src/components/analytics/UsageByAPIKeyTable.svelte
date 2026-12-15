@@ -181,7 +181,7 @@
               </td>
               <td class="py-3 px-4 text-right font-mono text-text-muted">{tokenShare(item)}%</td>
               <td class="py-3 px-4 text-right text-text-muted whitespace-nowrap text-[11px]">
-                {timeAgo(item.lastUsed)}
+                {timeAgo(item.lastUsed, locale())}
               </td>
             </tr>
           {/each}

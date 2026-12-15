@@ -231,31 +231,36 @@
   }
 </script>
 
-<!-- MODAL: Create API Key -->
+{#snippet batchError(error: NonNullable<typeof bulkKeyError>)}
+  <div role="alert" class="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+    <p>{t('Created {created} of {total} keys.', { created: error.created, total: error.total })}</p>
+    <p>{error.missingSecretFor ? t('No secret was returned for “{name}”.', { name: error.missingSecretFor }) : error.detail}</p>
+  </div>
+{/snippet}
+
 {#if isOpen}
+  {@const hasBulkResult = bulkKeyResults.length > 0}
+  {@const hasResult = hasBulkResult || newlyCreatedKey !== null}
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-    onclick={(e) => {
-      // Clicking the backdrop closes, matching every other overlay on this
-      // dashboard (Tunnel Settings below). The handler sits on the backdrop
-      // and compares the event target against itself, so a click that starts
-      // inside the panel does not close the modal on its way out.
-      if (e.target === e.currentTarget) {
-        closeCreate()
-      }
-    }}
+    onclick={(event) => { if (event.target === event.currentTarget) closeCreate() }}
   >
     <div
       role="dialog"
       tabindex="-1"
       aria-modal="true"
-      aria-labelledby={`${modalId}-create`}
-      use:modalFocus={{ close: closeCreate, initial: '#key-name-input' }}
-      class="w-full max-h-[90dvh] overflow-y-auto {createKeyTab === 'bulk' ? 'max-w-lg' : 'max-w-md'} p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4"
+      aria-labelledby={modalId}
+      use:modalFocus={{ close: closeCreate, initial: hasResult ? '[data-result-title]' : '#key-name-input' }}
+      class="w-full max-h-[90dvh] overflow-y-auto {hasBulkResult || createKeyTab === 'bulk' ? 'max-w-lg' : 'max-w-md'} p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4"
     >
-      <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 id={`${modalId}-create`} class="text-base font-bold text-text-main">{t('Create API Key')}</h3>
+      <div class="flex items-center gap-3 justify-between pb-3 border-b border-border">
+        <h3 id={modalId} data-result-title tabindex="-1" class="text-base font-bold text-text-main">
+          {hasBulkResult
+            ? countText(bulkKeyResults.length, '{count} API Key Created', '{count} API Keys Created')
+            : t(newlyCreatedKey ? 'API Key Created' : 'Create API Key')}
+        </h3>
         <LanguageSelect />
+        {#if !hasResult}
         <button
           type="button"
           onclick={closeCreate}
@@ -264,7 +269,13 @@
         >
           <X class="w-4 h-4" />
         </button>
+        {/if}
       </div>
+      {#if hasBulkResult}
+        {@render bulkResult()}
+      {:else if newlyCreatedKey}
+        {@render singleResult()}
+      {:else}
       <!-- Single / Bulk. The same segmented control the Proxy Pools dialog
            uses, so the two "one by hand vs many at once" dialogs match. -->
       <div class="flex gap-1 rounded-lg border border-border bg-surface-2/50 p-1">
@@ -459,36 +470,12 @@
         </div>
       </div>
       {/if}
+      {/if}
     </div>
   </div>
 {/if}
-<!-- MODAL: Bulk Keys Created -->
-{#snippet batchError(error: NonNullable<typeof bulkKeyError>)}
-  <div role="alert" class="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-    <p>{t('Created {created} of {total} keys.', { created: error.created, total: error.total })}</p>
-    <p>{error.missingSecretFor ? t('No secret was returned for “{name}”.', { name: error.missingSecretFor }) : error.detail}</p>
-  </div>
-{/snippet}
 
-{#if bulkKeyResults.length > 0}
-  <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) {
-        closeCreate()
-      }
-    }}
-  >
-    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby={`${modalId}-results`}
-      use:modalFocus={{ close: closeCreate }}
-      class="w-full max-w-lg max-h-[90dvh] overflow-y-auto p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 id={`${modalId}-results`} class="text-base font-bold text-text-main">
-          {countText(bulkKeyResults.length, '{count} API Key Created', '{count} API Keys Created')}
-        </h3>
-        <LanguageSelect />
-      </div>
-
+{#snippet bulkResult()}
       <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 space-y-1 text-amber-700 dark:text-amber-300">
         <p class="text-sm font-bold">{t(bulkKeyResults.length === 1 ? 'Save this key now!' : 'Save these keys now!')}</p>
         <p class="text-xs leading-relaxed">
@@ -541,24 +528,9 @@
           {t('Done')}
         </button>
       </div>
-    </div>
-  </div>
-{/if}
+{/snippet}
 
-{#if newlyCreatedKey}
-  <div
-    class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) closeCreate()
-    }}
-  >
-    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby={`${modalId}-single-result`}
-      use:modalFocus={{ close: closeCreate }}
-      class="w-full max-w-md p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
-      <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 id={`${modalId}-single-result`} class="text-base font-bold text-text-main">{t('API Key Created')}</h3>
-      </div>
-
+{#snippet singleResult()}
       <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 space-y-1 text-amber-700 dark:text-amber-300">
         <p class="text-sm font-bold">{t('Save this key now!')}</p>
         <p class="text-xs leading-relaxed">
@@ -569,6 +541,7 @@
       <div class="flex items-center gap-2">
         <input
           type="text"
+          aria-label={t('API Key')}
           value={newlyCreatedKey}
           readonly
           class="flex-1 font-mono text-xs bg-bg border border-border rounded-lg px-3 py-2 text-text-main select-all"
@@ -597,6 +570,4 @@
           {t('Done')}
         </button>
       </div>
-    </div>
-  </div>
-{/if}
+{/snippet}

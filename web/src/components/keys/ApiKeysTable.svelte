@@ -380,10 +380,22 @@
     <div class="p-2 rounded-lg bg-brand-500/10 text-brand-500">
       <Key class="w-5 h-5" />
     </div>
-    <div>
+    <div class="min-w-0">
       <h2 class="text-lg font-semibold text-text-main">{t('API Keys')}</h2>
       <p class="text-xs text-text-muted">Manage Bearer tokens for clients connecting to this endpoint</p>
     </div>
+  <!-- Keep the opener mounted when the first key populates the list. -->
+    <button
+      type="button"
+      onclick={() => onCreate?.()}
+      aria-label={t('Create Key')}
+      class="ml-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
+    >
+      <Plus class="w-3.5 h-3.5" />
+      <!-- Keep the visible label compact at mobile widths. -->
+      <span class="hidden sm:inline">{t('Create Key')}</span>
+      <span class="sm:hidden" aria-hidden="true">{t('New')}</span>
+    </button>
   </div>
 
   {#if apiKeys.length === 0}
@@ -395,19 +407,6 @@
         <p class="text-text-main font-medium text-sm">{t('No API keys yet')}</p>
         <p class="text-xs text-text-muted">Create your first API key to get started</p>
       </div>
-      <!-- The action the empty state invites. It used to live only in the
-           populated branch, so an operator with no keys read "create your
-           first API key" with no button to do it from — the ribbon, the search
-           row and Create Key are all inside the {:else} below. -->
-      <button
-        type="button"
-        onclick={() => onCreate?.()}
-        aria-label={t('Create Key')}
-        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
-      >
-        <Plus class="w-3.5 h-3.5" />
-        <span>{t('Create Key')}</span>
-      </button>
     </div>
   {:else}
 
@@ -568,23 +567,6 @@
           {t('Clear')}
         </button>
       {/if}
-      <button
-        type="button"
-        onclick={() => onCreate?.()}
-        aria-label={t('Create Key')}
-        class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition cursor-pointer"
-      >
-        <Plus class="w-3.5 h-3.5" />
-        <!-- One label, not a responsive pair. "Create Key" on desktop and
-             "New" on a phone gave the same control two accessible names, so
-             getByRole('button', {name: 'Create Key'}) — what the e2e suite and
-             any screen-reader user addresses it by — matched nothing below sm.
-             aria-label pins one name at every width; the visible text is
-             shortened with CSS, which changes what is read off the screen
-             without changing what the control is called. -->
-        <span class="hidden sm:inline">{t('Create Key')}</span>
-        <span class="sm:hidden" aria-hidden="true">{t('New')}</span>
-      </button>
     </div>
 
     <!-- Batch bar. It sits directly under the search row, above the list it

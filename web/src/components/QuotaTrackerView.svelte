@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
+  import { locale, t } from '../lib/i18n.svelte'
   import { ApiError } from '../api/runtime'
   // Port of Next.js ProviderLimits page logic for the Go dashboard quota page.
   // Matches upstream behavior: paginated provider fetch, per-connection quota
@@ -951,6 +951,7 @@
         {@const hiddenQuotaRows = getHiddenQuotaRows(conn.provider, rawQuotas, quotaVisibility)}
 
         <div
+          data-quota-account={conn.id}
           class="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border-subtle bg-surface shadow-[var(--shadow-soft)] {isActive
             ? ''
             : 'opacity-60'}"
@@ -984,7 +985,7 @@
                   {#if conn.provider === 'codex' || conn.provider === 'claude' || conn.provider === 'antigravity' || conn.provider === 'agy-acp'}
                     {@const badge = planBadgeOf(conn.id)}
                     {@const tierLabel = planLabel(badge?.plan)}
-                    {@const expiry = formatPlanExpiry(badge?.expiresAt)}
+                    {@const expiry = formatPlanExpiry(badge?.expiresAt, locale())}
                     {@const tierAmbiguous = isAmbiguousPlan(quotaData[conn.id]?.raw)}
                     {#if tierLabel || expiry.absolute}
                       <p
@@ -1019,9 +1020,9 @@
                         {/if}
                         {#if expiry.absolute}
                           <span title={expiry.expired ? t('This plan has ended') : t('Plan end date')}>
-                            {expiry.expired ? 'Ended' : 'Renews by'} {expiry.absolute}
+                            {t(expiry.expired ? 'Ended {date}' : 'Renews by {date}', { date: expiry.absolute })}
                             {#if expiry.relative}
-                              <span class="text-text-muted/60">· in {expiry.relative}</span>
+                              <span class="text-text-muted/60">· {locale() === 'vi-VN' ? expiry.relative : t('in {duration}', { duration: expiry.relative })}</span>
                             {/if}
                           </span>
                         {/if}
@@ -1242,6 +1243,7 @@
               </div>
             {:else if quota?.message}
               <div class="py-5 text-center">
+                <p class="text-xs text-text-muted" role="status">{t('Quota information from the provider')}</p>
                 <p class="break-words text-xs text-text-muted">{quota.message}</p>
               </div>
             {:else}

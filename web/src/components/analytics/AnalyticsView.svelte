@@ -102,7 +102,8 @@
   // those read as live. Since #148 the server answers 500 instead of a zeroed
   // body, so the failure arrives here as a thrown error: keep the message, and
   // let the template show the stale data as stale rather than as current.
-  let statsError = $state('')
+  let failedStats = $state<{ period: Period; detail: string } | null>(null)
+  let statsError = $derived(failedStats?.period === period ? failedStats.detail : '')
   // Combo definitions for the live map. The SSE already reports which combo a
   // request asked for (requestedModel); these supply the members it resolved
   // to, so the card can list models and providers instead of guessing.
@@ -160,7 +161,7 @@
       const res = await api.getUsageStats(targetPeriod, views)
       if (request !== statsRequest || targetPeriod !== period) return
       if (res) {
-        statsError = ''
+        failedStats = null
         // A totals-only poll carries empty breakdown maps, so only the fields
         // it actually fills are merged. A plain spread would blank the
         // breakdown table for four seconds out of every five.
@@ -203,7 +204,7 @@
       // "no traffic this period". The server now answers 500, so the failure
       // has to be named here or it vanishes into the console while the
       // previous period's numbers keep being read as current.
-      statsError = normalizeLastError(err) || 'Usage could not be loaded'
+      failedStats = { period: targetPeriod, detail: normalizeLastError(err) || 'Usage could not be loaded' }
       console.error('Failed to load usage stats:', err)
     } finally {
       if (request === statsRequest) isFetching = false
@@ -816,7 +817,7 @@
                   <span class="text-success">{fmt(req.completionTokens, locale())}↓</span>
                 </td>
                 <td class="py-1.5 pr-3 text-right text-text-muted whitespace-nowrap text-[10px]">
-                  {timeAgo(req.timestamp)}
+                  {timeAgo(req.timestamp, locale())}
                 </td>
               </tr>
             {/each}

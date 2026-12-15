@@ -77,7 +77,7 @@
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <p class="text-text-muted">
-            {connectionCount} connection{connectionCount === 1 ? '' : 's'}
+            {t(connectionCount === 1 ? '{count} connection' : '{count} connections', { count: connectionCount })}
           </p>
           {#if isProviderAllDisabled}
             <Badge variant="default" size="sm">
@@ -97,7 +97,7 @@
           size="sm"
           checked={isProviderActive}
           onChange={onToggleProvider}
-          title={isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider'}
+          title={t(isProviderActive ? 'Disable all connections for this provider' : 'Enable all connections for this provider')}
         />
       </div>
     {/if}

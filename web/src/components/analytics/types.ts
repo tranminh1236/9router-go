@@ -245,13 +245,16 @@ export function getOutputTokens(tokens?: RequestDetailItem['tokens']): number {
   return (tokens?.completion_tokens || tokens?.output_tokens) ?? 0
 }
 
-export function timeAgo(timestamp?: string): string {
-  if (!timestamp) return 'just now'
-  const diff = Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000)
-  if (diff < 60) return `${Math.max(1, diff)}s ago`
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-  return `${Math.floor(diff / 86400)}d ago`
+const relativeTimeVi = new Intl.RelativeTimeFormat('vi-VN')
+
+export function timeAgo(timestamp?: string, language?: string): string {
+  const diff = Math.floor((Date.now() - new Date(timestamp ?? '').getTime()) / 1000)
+  const vietnamese = language === 'vi-VN'
+  if (!Number.isFinite(diff)) return vietnamese ? 'Vừa xong' : 'just now'
+  if (diff < 60) return vietnamese ? relativeTimeVi.format(-Math.max(1, diff), 'second') : `${Math.max(1, diff)}s ago`
+  if (diff < 3600) return vietnamese ? relativeTimeVi.format(-Math.floor(diff / 60), 'minute') : `${Math.floor(diff / 60)}m ago`
+  if (diff < 86400) return vietnamese ? relativeTimeVi.format(-Math.floor(diff / 3600), 'hour') : `${Math.floor(diff / 3600)}h ago`
+  return vietnamese ? relativeTimeVi.format(-Math.floor(diff / 86400), 'day') : `${Math.floor(diff / 86400)}d ago`
 }
 
 export function formatDuration(ms?: number | null): string {

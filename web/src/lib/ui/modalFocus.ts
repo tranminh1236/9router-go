@@ -28,11 +28,12 @@ export function modalFocus(node: HTMLElement, options: Options | null) {
     const scope = { node, trigger }
     scopes.push(scope)
     const onTop = () => scopes.at(-1) === scope
-    const releaseEscape = pushEscapeHandler(config.close)
+    const releaseEscape = pushEscapeHandler(() => config.close())
 
     function focusStart() {
       const stops = tabStops(node)
-      const target = stops.find((el) => config.initial && el.matches(config.initial)) ?? stops[0] ?? node
+      const preferred = config.initial ? node.querySelector<HTMLElement>(config.initial) : null
+      const target = preferred ?? stops[0] ?? node
       target.focus({ preventScroll: true })
     }
 
@@ -52,8 +53,13 @@ export function modalFocus(node: HTMLElement, options: Options | null) {
 
     document.addEventListener('focusin', onFocus)
     document.addEventListener('keydown', onTab)
-    const frame = requestAnimationFrame(() => { if (onTop()) focusStart() })
-    return () => {
+    let frame = 0
+    function scheduleFocus() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => { if (onTop()) focusStart() })
+    }
+    scheduleFocus()
+    function destroy() {
       cancelAnimationFrame(frame)
       const restore = onTop()
       scopes.splice(scopes.indexOf(scope), 1)
@@ -67,18 +73,27 @@ export function modalFocus(node: HTMLElement, options: Options | null) {
           ?.focus({ preventScroll: true })
       })
     }
+    return {
+      destroy,
+      update(next: Options) {
+        if (config.initial !== next.initial) scheduleFocus()
+        config = next
+      },
+    }
   }
 
   let release = options ? activate(options) : undefined
   return {
     update(next: Options | null) {
       if (!next) {
-        release?.()
+        release?.destroy()
         release = undefined
       } else if (!release) {
         release = activate(next)
+      } else {
+        release.update(next)
       }
     },
-    destroy() { release?.() },
+    destroy() { release?.destroy() },
   }
 }

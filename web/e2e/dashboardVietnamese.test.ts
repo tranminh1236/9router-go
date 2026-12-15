@@ -244,6 +244,55 @@ test('bulk key preview and full or partial results switch languages without chan
   await page.unroute('**/api/keys')
 }, timeout)
 
+for (const [index, variant] of ([
+  { bulk: false, escape: false },
+  { bulk: false, escape: true },
+  { bulk: true, escape: false },
+  { bulk: true, escape: true },
+] as const).entries()) {
+  test(`the Go fixture restores the first key opener after ${variant.bulk ? 'bulk' : 'single'} creation and ${variant.escape ? 'Escape' : 'Done'}`, async () => {
+    const fixture = await startDashboard(20650 + index, {
+      binary: process.env.PARITY_UI_BINARY,
+      language: 'default',
+    })
+    try {
+      const { page, baseURL } = fixture
+      await page.goto(baseURL + '/dashboard/keys')
+      const opener = page.getByRole('button', { name: 'Tạo khóa', exact: true })
+      await browserExpect(page.getByText('Chưa có khóa API', { exact: true })).toBeVisible()
+      await opener.press('Enter')
+      const form = page.getByRole('dialog', { name: 'Tạo khóa API', exact: true })
+      await browserExpect(form.locator('#key-name-input')).toBeFocused()
+      const names = variant.bulk ? ['Fixture First Bulk', 'Fixture Second Bulk'] : ['Fixture Single']
+      if (variant.bulk) {
+        await form.getByRole('button', { name: 'Hàng loạt', exact: true }).click()
+        await form.locator('#bulk-keys-input').fill(names.join('\n'))
+        await form.getByRole('button', { name: 'Tạo khóa', exact: true }).click()
+      } else {
+        await form.locator('#key-name-input').fill(names[0])
+        await form.getByRole('button', { name: 'Tạo', exact: true }).click()
+      }
+      const title = variant.bulk ? 'Đã tạo 2 khóa API' : 'Đã tạo khóa API'
+      const result = page.getByRole('dialog', { name: title, exact: true })
+      await browserExpect(result.getByRole('heading', { name: title })).toBeFocused()
+      await browserExpect(page.getByRole('dialog')).toHaveCount(1)
+      await browserExpect(form).toHaveCount(0)
+      const response = await page.request.get(baseURL + '/api/keys')
+      expect(response.ok()).toBe(true)
+      const body = await response.json()
+      const keys = Array.isArray(body) ? body : body.keys
+      expect(keys.map((key: { name: string }) => key.name).sort()).toEqual(names)
+      if (variant.escape) await page.keyboard.press('Escape')
+      else await result.getByRole('button', { name: 'Xong', exact: true }).click()
+      await browserExpect(page.getByRole('dialog')).toHaveCount(0)
+      for (const name of names) await browserExpect(page.getByText(name, { exact: true })).toBeVisible()
+      await browserExpect(opener).toBeFocused()
+    } finally {
+      await fixture.stop()
+    }
+  }, timeout)
+}
+
 test('Usage distinguishes the first failure, stale period, and successful retry', async () => {
   const { page, baseURL } = app
   let fail = true
@@ -277,6 +326,37 @@ test('Usage distinguishes the first failure, stale period, and successful retry'
   await browserExpect(alert).toHaveCount(0)
   await browserExpect(page.getByText('28', { exact: true }).first()).toBeVisible()
   await page.unroute('**/api/usage/stats**')
+}, timeout)
+
+test('Usage hides a previous 503 during a slow period change and renders the new 200', async () => {
+  const { page, baseURL } = app
+  const matched = '**/api/usage/stats**'
+  const nextPeriod = Promise.withResolvers<void>()
+  const allowSuccess = Promise.withResolvers<void>()
+  await page.route(matched, async (route) => {
+    if (new URL(route.request().url()).searchParams.get('period') !== '7d') {
+      return route.fulfill({ status: 503, json: { error: 'fixture previous period unavailable' } })
+    }
+    nextPeriod.resolve()
+    await allowSuccess.promise
+    return route.fulfill({ json: { totalRequests: 42 } })
+  })
+  try {
+    await page.goto(baseURL + '/dashboard/usage')
+    await browserExpect(page.getByRole('alert')).toContainText('fixture previous period unavailable')
+    await page.getByRole('button', { name: 'Hôm nay', exact: true }).click()
+    await page.getByRole('option', { name: '7 ngày qua' }).click()
+    await nextPeriod.promise
+    await browserExpect(page.getByRole('status').filter({ hasText: '7 ngày qua' })).toBeVisible()
+    await browserExpect(page.getByRole('alert')).toHaveCount(0)
+    await browserExpect(page.getByText('fixture previous period unavailable')).toHaveCount(0)
+    allowSuccess.resolve()
+    await browserExpect(page.getByText('42', { exact: true }).first()).toBeVisible()
+    await browserExpect(page.getByRole('alert')).toHaveCount(0)
+  } finally {
+    allowSuccess.resolve()
+    await page.unroute(matched)
+  }
 }, timeout)
 
 test('fixture gateway ignores inherited database paths and writes to scratch SQLite', async () => {
@@ -334,8 +414,15 @@ test('quota list retry and provider 401 keep the dashboard signed in until its s
   await browserExpect(page.getByRole('alert')).toContainText('Xác thực thất bại')
   await browserExpect(page.getByText('fixture upstream denied')).toBeVisible()
   expect(page.url()).toBe(baseURL + '/dashboard/quota')
+  const refresh = page.locator(`[data-quota-account="${account.id}"]`)
+    .getByRole('button', { name: 'Làm mới hạn mức', exact: true })
+  await page.unroute(quotaUrl)
+  await page.route(quotaUrl, (route) => route.fulfill({ json: { message: 'fixture provider message', quotas: {} } }))
+  await refresh.click()
+  await browserExpect(page.getByRole('status').filter({ hasText: 'Thông tin hạn mức từ nhà cung cấp' })).toBeVisible()
+  await browserExpect(page.getByText('fixture provider message')).toBeVisible()
   await page.context().clearCookies()
-  await page.getByRole('button', { name: 'Làm mới hạn mức', exact: true }).click()
+  await refresh.click()
   await page.waitForURL('**/login')
   await browserExpect(page.getByLabel('Mật khẩu', { exact: true })).toBeFocused()
   await browserExpect(page.getByText(/Mật khẩu mặc định/)).toHaveCount(0)

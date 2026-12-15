@@ -324,7 +324,7 @@
                   </td>
                 {/if}
                 <td class="py-3 px-4 text-right text-text-muted whitespace-nowrap text-[11px]">
-                  {timeAgo(row.lastUsed)}
+                  {timeAgo(row.lastUsed, locale())}
                 </td>
               </tr>
             {/each}

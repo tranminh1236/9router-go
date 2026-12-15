@@ -644,7 +644,7 @@ let supportsReconnect = $derived(
   <div class="bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-soft)] p-6">
     <!-- Header -->
     <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <h2 class="text-lg font-semibold">Connections</h2>
+      <h2 class="text-lg font-semibold">{t('Connections')}</h2>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
         {#if selectedConnIds.length > 0}
           <button
@@ -653,7 +653,7 @@ let supportsReconnect = $derived(
             class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] bg-red-500/10 hover:bg-red-500/20 text-red-600 dark:text-red-400 border border-red-500/30 h-7 px-3 text-xs rounded-[8px]"
           >
             <span class="material-symbols-outlined text-[18px]">delete</span>
-            Delete Selected ({selectedConnIds.length})
+            {t('Delete Selected ({count})', { count: selectedConnIds.length })}
           </button>
         {/if}
 
@@ -664,7 +664,7 @@ let supportsReconnect = $derived(
             class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
           >
             <span class="material-symbols-outlined text-[18px]">lan</span>
-            Apply Proxy
+            {t('Apply Proxy')}
           </button>
         {/if}
 
@@ -675,7 +675,7 @@ let supportsReconnect = $derived(
           class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-surface-2 hover:bg-surface-3 text-text-main border border-border h-7 px-3 text-xs rounded-[8px]"
         >
           <span class="material-symbols-outlined text-[18px] {isTestingOneByOne ? 'animate-spin text-primary' : ''}">sync</span>
-          {isTestingOneByOne ? 'Testing Connection One-by-One...' : 'Test Connection One-by-One'}
+          {t(isTestingOneByOne ? 'Testing Connection One-by-One...' : 'Test Connection One-by-One')}
         </button>
 
         {#if isTestingOneByOne}
@@ -686,7 +686,7 @@ let supportsReconnect = $derived(
             class="inline-flex items-center justify-center gap-2 font-semibold transition-all duration-150 ease-out cursor-pointer active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed bg-transparent hover:bg-surface-2 text-text-muted hover:text-text-main h-7 px-3 text-xs rounded-[8px]"
           >
             <span class="material-symbols-outlined text-[18px]">stop</span>
-            {isStoppingOneByOne ? 'Stopping...' : 'Stop'}
+            {t(isStoppingOneByOne ? 'Stopping...' : 'Stop')}
           </button>
         {/if}
 
@@ -695,7 +695,7 @@ let supportsReconnect = $derived(
           <button
             type="button"
             role="switch"
-            aria-label="Toggle Round Robin"
+            aria-label={t('Toggle Round Robin')}
             aria-checked={isRoundRobin}
             onclick={toggleRoundRobin}
             class="relative inline-flex shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-brand-500/30 {isRoundRobin ? 'bg-brand-500' : 'bg-surface-3'} w-11 h-6"
@@ -724,7 +724,7 @@ let supportsReconnect = $derived(
             class="inline-flex h-7 items-center gap-1.5 rounded-[8px] px-3 text-xs font-medium text-text-muted transition-colors hover:bg-surface-2 hover:text-text-main"
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
-            Custom headers
+            {t('Custom headers')}
           </button>
         </div>
       </div>
@@ -734,16 +734,16 @@ let supportsReconnect = $derived(
     {#if oneByOneSummary}
       <div class="mb-4 rounded-lg border border-black/10 bg-black/[0.02] px-3 py-2 text-xs text-text-muted dark:border-white/10 dark:bg-white/[0.03]">
         <div class="flex flex-wrap items-center gap-3">
-          <span>Total: {oneByOneSummary.total}</span>
-          <span>Completed: {oneByOneSummary.completed}</span>
-          <span>Passed: {oneByOneSummary.passed}</span>
-          <span>Failed: {oneByOneSummary.failed}</span>
+          <span>{t('Total: {count}', { count: oneByOneSummary.total })}</span>
+          <span>{t('Completed: {count}', { count: oneByOneSummary.completed })}</span>
+          <span>{t('Passed: {count}', { count: oneByOneSummary.passed })}</span>
+          <span>{t('Failed: {count}', { count: oneByOneSummary.failed })}</span>
           {#if oneByOneSummary.stopped}
             <span class="text-amber-600 dark:text-amber-400">{t('Stopped')}</span>
           {/if}
           {#if isTestingOneByOne && oneByOneCurrentId}
             <span>
-              Running: {formatEmailLabel(providerConnections.find((conn) => conn.id === oneByOneCurrentId)?.name || oneByOneCurrentId, $emailPrivacy)}
+              {t('Running: {name}', { name: formatEmailLabel(providerConnections.find((conn) => conn.id === oneByOneCurrentId)?.name || oneByOneCurrentId, $emailPrivacy) })}
             </span>
           {/if}
         </div>
@@ -816,7 +816,7 @@ let supportsReconnect = $derived(
         disabled={tabCounts.banned === 0}
       >
         <span class="material-symbols-outlined text-[14px] mr-1">block</span>
-        Banned <span class="ml-1">{tabCounts.banned}</span>
+        {t('Banned')} <span class="ml-1">{tabCounts.banned}</span>
       </button>
     </div>
 
