@@ -30,6 +30,7 @@
     details?: RequestDetailItem[]
     detailsTotal?: number
     detailsPage?: number
+    detailsPeriodLabel: string
     detailsLoading?: boolean
     onPageChange: (page: number) => void
     /** Set when the read failed, so the table below is not read as current. */
@@ -44,6 +45,7 @@
     details = [],
     detailsTotal = 0,
     detailsPage = 1,
+    detailsPeriodLabel,
     detailsLoading = false,
     detailsError = '',
     onPageChange,
@@ -152,10 +154,12 @@
         />
       </div>
 
-      <Button variant="secondary" size="sm" onclick={onRefresh} disabled={detailsLoading}>
-        <RefreshCw class="w-3.5 h-3.5 mr-1 {detailsLoading ? 'animate-spin' : ''}" />
-        {t('Refresh')}
-      </Button>
+      {#if !detailsError}
+        <Button variant="secondary" size="sm" onclick={onRefresh} disabled={detailsLoading}>
+          <RefreshCw class="w-3.5 h-3.5 mr-1 {detailsLoading ? 'animate-spin' : ''}" />
+          {t('Refresh')}
+        </Button>
+      {/if}
     </div>
   </div>
 
@@ -163,16 +167,24 @@
     <div role="alert" class="flex items-start gap-2 border-b border-red-500/30 px-5 py-3 bg-red-500/5">
       <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
       <div class="min-w-0 flex-1">
-        <p class="font-headline text-xs font-semibold text-red-600 dark:text-red-400">{t('Failed to load request history')}</p>
+        <p class="font-headline text-xs font-semibold text-red-600 dark:text-red-400">
+          {t('Failed to load request history for {period}, page {page}.', { period: detailsPeriodLabel, page: detailsPage.toLocaleString(locale()) })}
+        </p>
         <p class="mt-0.5 break-words font-body text-[11px] text-text-muted">{detailsError}</p>
       </div>
+    </div>
+    <div class="flex flex-wrap gap-2 px-5 py-3">
+      <Button variant="secondary" size="sm" onclick={onRefresh}>{t('Retry')}</Button>
+      {#if detailsPage > 1}
+        <Button variant="secondary" size="sm" onclick={() => onPageChange(detailsPage - 1)}>{t('Previous page')}</Button>
+      {/if}
     </div>
   {/if}
 
   {#if detailsLoading}
     <div role="status" class="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
       <RefreshCw class="w-4 h-4 animate-spin" />
-      {t('Loading request history...')}
+      {t('Loading request history for {period}, page {page}…', { period: detailsPeriodLabel, page: detailsPage.toLocaleString(locale()) })}
     </div>
   {:else if displayDetails.length === 0}
     <div class="p-12 text-center text-text-muted text-sm font-body">

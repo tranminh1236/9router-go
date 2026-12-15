@@ -748,6 +748,7 @@
       {details}
       {detailsTotal}
       {detailsPage}
+      detailsPeriodLabel={periodLabel(period, t)}
       {detailsLoading}
       {detailsError}
       onPageChange={loadDetails}
