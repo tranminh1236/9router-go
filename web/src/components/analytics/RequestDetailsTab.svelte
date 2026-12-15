@@ -11,6 +11,7 @@
   import { copyToClipboard } from '../../lib/clipboard'
   import {
     cachedTokensFor,
+    REQUEST_DETAILS_PAGE_SIZE,
     calculateTPS,
     getInputTokens,
     getOutputTokens,
@@ -132,7 +133,7 @@
 <Card padding="none" class="overflow-hidden border border-border">
   <div class="px-5 py-3 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-surface-2">
     <div>
-      <h2 class="font-headline text-sm font-bold text-text-main">Recent Request Details</h2>
+      <h2 class="font-headline text-sm font-bold text-text-main">{t('Recent Request Details')}</h2>
       <p class="font-body text-xs text-text-muted">{t('Total recorded: {count} requests', { count: detailsTotal.toLocaleString(locale()) })}</p>
     </div>
 
@@ -144,7 +145,8 @@
         </span>
         <input
           type="text"
-          placeholder="Filter model, account, provider..."
+          placeholder={t('Filter model, account, provider...')}
+          aria-label={t('Filter model, account, provider...')}
           bind:value={searchFilter}
           class="w-44 sm:w-56 rounded-xl border border-border bg-surface pl-8 pr-3 py-1 text-xs text-text-main focus:outline-none focus:border-brand-500"
         />
@@ -161,25 +163,25 @@
     <div role="alert" class="flex items-start gap-2 border-b border-red-500/30 px-5 py-3 bg-red-500/5">
       <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
       <div class="min-w-0 flex-1">
-        <p class="font-headline text-xs font-semibold text-red-600 dark:text-red-400">Failed to load request history</p>
+        <p class="font-headline text-xs font-semibold text-red-600 dark:text-red-400">{t('Failed to load request history')}</p>
         <p class="mt-0.5 break-words font-body text-[11px] text-text-muted">{detailsError}</p>
       </div>
     </div>
   {/if}
 
   {#if detailsLoading}
-    <div class="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
+    <div role="status" class="p-12 text-center text-text-muted text-sm flex items-center justify-center gap-2">
       <RefreshCw class="w-4 h-4 animate-spin" />
-      Loading request history...
+      {t('Loading request history...')}
     </div>
   {:else if displayDetails.length === 0}
     <div class="p-12 text-center text-text-muted text-sm font-body">
       {#if detailsError}
-        Nothing to show: the read failed, so the request history is unknown.
+        {t('Request history is unavailable.')}
       {:else if searchFilter}
         {t('No requests match filter "{query}".', { query: searchFilter })}
       {:else}
-        No request details recorded yet.
+        {t('No request details recorded yet.')}
       {/if}
     </div>
   {:else}
@@ -294,7 +296,7 @@
     </div>
 
     <!-- Pagination -->
-    {#if detailsTotal > 50}
+    {#if detailsTotal > REQUEST_DETAILS_PAGE_SIZE}
       <div class="px-4 py-3 border-t border-border flex items-center justify-between text-xs text-text-muted bg-surface-2 font-body">
         <div>
           {t('Showing {shown} of {total} requests (Page {page})', { shown: details.length, total: detailsTotal.toLocaleString(locale()), page: detailsPage })}
@@ -311,7 +313,7 @@
           <Button
             variant="secondary"
             size="sm"
-            disabled={detailsPage * 50 >= detailsTotal}
+            disabled={detailsPage * REQUEST_DETAILS_PAGE_SIZE >= detailsTotal}
             onclick={() => onPageChange(detailsPage + 1)}
           >
             {t('Next')}

@@ -11,7 +11,7 @@ const shots = process.env.PARITY_UI_SHOTS
 let app: Dashboard
 
 beforeAll(async () => {
-  app = await startDashboard(20628, {
+  app = await startDashboard(0, {
     binary: process.env.PARITY_UI_BINARY,
     language: 'default',
   })
@@ -244,14 +244,14 @@ test('bulk key preview and full or partial results switch languages without chan
   await page.unroute('**/api/keys')
 }, timeout)
 
-for (const [index, variant] of ([
+for (const variant of [
   { bulk: false, escape: false },
   { bulk: false, escape: true },
   { bulk: true, escape: false },
   { bulk: true, escape: true },
-] as const).entries()) {
+] as const) {
   test(`the Go fixture restores the first key opener after ${variant.bulk ? 'bulk' : 'single'} creation and ${variant.escape ? 'Escape' : 'Done'}`, async () => {
-    const fixture = await startDashboard(20650 + index, {
+    const fixture = await startDashboard(0, {
       binary: process.env.PARITY_UI_BINARY,
       language: 'default',
     })
@@ -376,7 +376,7 @@ test('fixture gateway ignores inherited database paths and writes to scratch SQL
   try {
     process.env.DB_PATH = sentinel
     process.env.DATABASE_URL = sentinel
-    isolated = await startDashboard(20633, { binary: withDotenv })
+    isolated = await startDashboard(0, { binary: withDotenv })
     const response = await isolated.page.request.post(isolated.baseURL + '/api/keys', { data: { name: 'sqlite-isolation-fixture' } })
     expect(response.ok()).toBe(true)
     const database = new Database(isolated.sqlitePath, { readonly: true })
@@ -437,7 +437,7 @@ test('quota list retry and provider 401 keep the dashboard signed in until its s
 }, timeout)
 
 test('the wizard focuses both steps and explains the setup modes in Vietnamese', async () => {
-  const setup = await startDashboard(20634, { wizard: true, language: 'default' })
+  const setup = await startDashboard(0, { binary: process.env.PARITY_UI_BINARY, wizard: true, language: 'default' })
   try {
     const { page } = setup
     await page.setViewportSize({ width: 390, height: 850 })

@@ -77,6 +77,8 @@ export interface LoopFindingItem {
   count?: number
 }
 
+export const REQUEST_DETAILS_PAGE_SIZE = 20
+
 export interface RequestDetailItem {
   id?: string
   status?: string

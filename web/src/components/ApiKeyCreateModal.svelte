@@ -81,12 +81,12 @@
     // the parser is asked.
     const quota = newKeyQuota.trim() ? parseTokenAmount(newKeyQuota) : 0
     if (quota === null) {
-      alert('Token budget is not a token amount. Use a number, or a scale like 500K, 2M or 1B.')
+      alert(t('Token budget is not a token amount. Use a number, or a scale like 500K, 2M or 1B.'))
       return
     }
     const context = newKeyContextLimit.trim() ? parseTokenAmount(newKeyContextLimit) : 0
     if (context === null) {
-      alert('Context limit is not a token amount. Use a number, or a scale like 128K, 200K or 1M.')
+      alert(t('Context limit is not a token amount. Use a number, or a scale like 128K, 200K or 1M.'))
       return
     }
 
@@ -138,9 +138,9 @@
             }
           } catch (err) {
             alert(
-              `Key created, but its ${BUYER_PRESETS.find((p) => p.id === draft.presetId)?.label ?? draft.presetId} policy could not be applied: ${
-                err instanceof Error ? err.message : String(err)
-              }. Open the key's policy dialog to set the limit before sharing it.`,
+              t("The key was created. Policy {preset} could not be applied. Open the key's policy dialog to set the limit before sharing it.", {
+                preset: BUYER_PRESETS.find((p) => p.id === draft.presetId)?.label ?? draft.presetId,
+              }) + '\n' + (err instanceof Error ? err.message : String(err)),
             )
           }
         }
@@ -152,7 +152,7 @@
         onRefresh?.()
       }
     } catch (err) {
-      alert(`Failed to create key: ${err instanceof Error ? err.message : String(err)}`)
+      alert(t('Failed to create key') + '\n' + (err instanceof Error ? err.message : String(err)))
     } finally {
       isSubmittingKey = false
     }

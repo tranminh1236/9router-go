@@ -1,5 +1,6 @@
 import type { CodexResetCreditConsumeResponse, CodexResetCreditListResponse, ConnectionUsageResponse, GLMResetCardRedeemResponse, GLMResetCardsResponse, ProviderConnection, UsageByAPIKeyResponse, UsageDashboardResponse } from '../types'
 import { normalizeConnection, request } from '../runtime'
+import type { RequestDetailItem } from '../../components/analytics/types'
 import connectionsEndpoints from './connections.ts'
 
 const usageEndpoints = {
@@ -31,7 +32,7 @@ const usageEndpoints = {
     request<UsageByAPIKeyResponse>(`/api/usage/api-keys?period=${encodeURIComponent(period)}`),
   /** Paged request rows; period windows the server query (?period=<preset|n>d|n>h). */
   getRequestDetails: (limit = 50, offset = 0, period = '') =>
-    request<any>(
+    request<{ details: RequestDetailItem[]; total: number }>(
       `/api/usage/request-details?limit=${limit}&offset=${offset}${period ? `&period=${encodeURIComponent(period)}` : ''}`
     ),
   /** Full stored payload for one request; the list omits request/response bodies. */

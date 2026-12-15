@@ -12,6 +12,7 @@
     fmt,
     timeAgo,
     periodLabel,
+    REQUEST_DETAILS_PAGE_SIZE,
     type Period,
     type StatsData,
     type RequestDetailItem,
@@ -142,6 +143,7 @@
   let detailsTotal = $state(0)
   let detailsPage = $state(1)
   let detailsLoading = $state(false)
+  let detailsRequest = 0
   /**
    * Reads the usage aggregates for a window.
    *
@@ -212,22 +214,25 @@
   }
 
   async function loadDetails(page = 1, window: Period = period) {
+    const request = ++detailsRequest
+    const isCurrent = () => request === detailsRequest && window === period
     detailsLoading = true
     detailsError = ''
+    details = []
+    detailsTotal = 0
+    detailsPage = page
     try {
-      const limit = 20
-      const offset = (page - 1) * limit
-      const res = await api.getRequestDetails(limit, offset, window)
-      if (res && Array.isArray(res.details)) {
-        details = res.details
-        detailsTotal = res.total || 0
-        detailsPage = page
-      }
+      const offset = (page - 1) * REQUEST_DETAILS_PAGE_SIZE
+      const res = await api.getRequestDetails(REQUEST_DETAILS_PAGE_SIZE, offset, window)
+      if (!isCurrent()) return
+      details = Array.isArray(res?.details) ? res.details : []
+      detailsTotal = res?.total || 0
     } catch (err) {
-      detailsError = normalizeLastError(err) || 'Request details could not be loaded.'
+      if (!isCurrent()) return
+      detailsError = err instanceof Error ? err.message : String(err)
       console.error('Failed to load request details:', err)
     } finally {
-      detailsLoading = false
+      if (isCurrent()) detailsLoading = false
     }
   }
 
@@ -243,7 +248,8 @@
     // With it hidden the section draws no rows, so the read would only cost a
     // request and the page weight of a table nobody sees (issue #506).
     if (section === 'details' && isPanelVisible('details.requests')) {
-      loadDetails(detailsPage, period)
+      loadDetails(1, period)
+      return () => { detailsRequest++ }
     }
   })
 
