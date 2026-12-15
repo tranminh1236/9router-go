@@ -374,11 +374,13 @@ test('Usage numbers and key dates use the chosen locale across midnight in the s
   await session.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' })
   await page.setViewportSize({ width: 390, height: 850 })
   await page.evaluate(() => localStorage.setItem('compactUnits', '0'))
-  await page.route('**/api/usage/stats**', (route) => route.fulfill({ json: { totalPromptTokens: 13579 } }))
+  await page.route('**/api/usage/stats**', (route) => route.fulfill({ json: { totalPromptTokens: 13579, totalCost: 1234.56 } }))
   await page.goto(baseURL + '/dashboard/usage')
   await browserExpect(page.getByText('13.579', { exact: true })).toBeVisible()
+  await browserExpect(page.getByText(/1\.234,56.*US\$/)).toBeVisible()
   await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
   await browserExpect(page.getByText('13,579', { exact: true })).toBeVisible()
+  await browserExpect(page.getByText(/\$1234\.56/)).toBeVisible()
   await page.route('**/api/keys', (route) => route.fulfill({
     json: [{ id: 'clock-fixture', name: 'Clock fixture', createdAt: '2027-01-12T18:01:00Z', usedCount: 13579 }],
   }))

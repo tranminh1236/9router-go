@@ -137,15 +137,15 @@ export function formatUsd(usd: number, decimals = 2): string {
 }
 
 /** A converted amount, grouped and symbolised the way its locale writes it. */
-export function formatAmount(amount: number, code: string): string {
+export function formatAmount(amount: number, code: string, locale?: string, decimals?: number): string {
   const option = currencyOption(code)
   const value = Number.isFinite(amount) ? amount : 0
   try {
-    return new Intl.NumberFormat(option.locale, {
+    return new Intl.NumberFormat(locale ?? option.locale, {
       style: 'currency',
       currency: option.code,
-      minimumFractionDigits: option.decimals,
-      maximumFractionDigits: option.decimals,
+      minimumFractionDigits: decimals ?? option.decimals,
+      maximumFractionDigits: decimals ?? option.decimals,
     }).format(value)
   } catch {
     // An unknown three-letter code still deserves a readable amount.
@@ -158,13 +158,14 @@ export function formatAmount(amount: number, code: string): string {
  * the previous `$0.00` output, so the default costs nothing visually; with
  * `showBoth` on, the converted amount leads and the USD figure follows.
  */
-export function formatCost(usd: number, currency: DisplayCurrency, decimals = 2): string {
+export function formatCost(usd: number, currency: DisplayCurrency, decimals = 2, locale?: string): string {
   const amount = Number.isFinite(usd) ? usd : 0
-  if (currency.code === 'USD') return formatUsd(amount, decimals)
+  const usdLabel = () => locale ? formatAmount(amount, 'USD', locale, decimals) : formatUsd(amount, decimals)
+  if (currency.code === 'USD') return usdLabel()
   const converted = convertFromUsd(amount, currency)
-  if (converted === null) return formatUsd(amount, decimals)
-  const primary = formatAmount(converted, currency.code)
-  return currency.showBoth ? `${primary} (${formatUsd(amount, decimals)})` : primary
+  if (converted === null) return usdLabel()
+  const primary = formatAmount(converted, currency.code, locale)
+  return currency.showBoth ? `${primary} (${usdLabel()})` : primary
 }
 
 /** A one-line summary of where the rates stand, for the settings panel. */

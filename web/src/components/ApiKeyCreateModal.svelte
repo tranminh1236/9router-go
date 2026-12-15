@@ -167,7 +167,7 @@
   const bulkEntries = $derived(fillBatchKeyNames(bulkPlan.entries))
   const bulkProblems = $derived([
     ...bulkPlan.problems,
-    ...duplicateBatchKeyNames(bulkEntries, apiKeys.map((k) => k.name || '')),
+    ...duplicateBatchKeyNames(bulkEntries, apiKeys.map((k) => k.name || ''), bulkPlan.entryLines),
   ])
   function resetBulkKeyForm() {
     bulkKeyText = ''
