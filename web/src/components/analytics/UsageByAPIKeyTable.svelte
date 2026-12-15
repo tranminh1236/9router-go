@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { locale, t } from '../../lib/i18n.svelte'
   /**
    * Usage per client API key — the keys created inside the gateway.
    *
@@ -108,9 +108,9 @@
     </div>
     {#if totals && totals.requests > 0}
       <div class="flex items-center gap-3 text-[11px] text-text-muted font-mono">
-        <span>{fmtTokens(totals.promptTokens + totals.completionTokens)} tok</span>
+        <span>{fmtTokens(totals.promptTokens + totals.completionTokens, locale())} tok</span>
         {#if totals.cachedTokens > 0}
-          <span class="text-info">{fmtTokens(totals.cachedTokens)} cached</span>
+          <span class="text-info">{fmtTokens(totals.cachedTokens, locale())} cached</span>
         {/if}
         <span>{costIn(totals.cost || 0)}</span>
       </div>
@@ -165,16 +165,16 @@
                 {/if}
               </td>
               <td class="py-3 px-4 text-right font-mono font-semibold text-text-main">
-                {fmt(item.requests || 0)}
+                {fmt(item.requests || 0, locale())}
               </td>
               <td class="py-3 px-4 text-right font-mono text-brand-500">
-                {fmtTokens(item.promptTokens || 0)}
+                {fmtTokens(item.promptTokens || 0, locale())}
               </td>
               <td class="py-3 px-4 text-right font-mono text-success">
-                {fmtTokens(item.completionTokens || 0)}
+                {fmtTokens(item.completionTokens || 0, locale())}
               </td>
               <td class="py-3 px-4 text-right font-mono text-info">
-                {fmtTokens(item.cachedTokens || 0)}
+                {fmtTokens(item.cachedTokens || 0, locale())}
               </td>
               <td class="py-3 px-4 text-right font-mono font-bold text-warning">
                 {costIn(item.cost || 0)}

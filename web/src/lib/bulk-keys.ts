@@ -20,6 +20,7 @@ export interface BulkKeyProblem {
   /** 1-based line number in the pasted block, for the operator to find it. */
   line: number
   reason: string
+  name?: string
 }
 export interface PlanBulkKeysResult {
   entries: BulkKeyEntry[]
@@ -115,12 +116,12 @@ export function duplicateBatchKeyNames(
     const key = e.name.trim().toLowerCase()
     if (!key) return
     if (taken.has(key)) {
-      problems.push({ line: idx + 1, reason: `"${e.name}" is already the name of an existing key` })
+      problems.push({ line: idx + 1, reason: '“{name}” is already the name of an existing key', name: e.name })
       return
     }
     const firstAt = seen.get(key)
     if (firstAt !== undefined) {
-      problems.push({ line: idx + 1, reason: `"${e.name}" is used twice in this batch` })
+      problems.push({ line: idx + 1, reason: '“{name}” is used twice in this batch', name: e.name })
       return
     }
     seen.set(key, idx)

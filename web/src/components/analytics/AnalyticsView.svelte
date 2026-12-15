@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { locale, t } from '../../lib/i18n.svelte'
   import { api, getAuthHeaders, normalizeLastError, type ProviderConnection, type ProviderNode } from '../../api/client'
   import { PROVIDER_CATALOG } from '../../lib/providers'
   import {
@@ -11,6 +11,7 @@
   import {
     fmt,
     timeAgo,
+    periodLabel,
     type Period,
     type StatsData,
     type RequestDetailItem,
@@ -90,6 +91,8 @@
   })
 
   let stats = $state<StatsData>({})
+  let statsPeriod = $state<Period | null>(null)
+  let statsRequest = 0
   let activeRequests = $state<ActiveRequestItem[]>([])
   let pulseProvider = $state<string>('')
   let lastProvider = $state<string>('')
@@ -151,16 +154,18 @@
    * five.
    */
   async function loadStats(targetPeriod: Period, views?: string) {
+    const request = ++statsRequest
     isFetching = true
     try {
       const res = await api.getUsageStats(targetPeriod, views)
+      if (request !== statsRequest || targetPeriod !== period) return
       if (res) {
         statsError = ''
         // A totals-only poll carries empty breakdown maps, so only the fields
         // it actually fills are merged. A plain spread would blank the
         // breakdown table for four seconds out of every five.
         stats =
-          views === 'none'
+          views === 'none' && statsPeriod === targetPeriod
             ? {
                 ...stats,
                 totalRequests: res.totalRequests,
@@ -177,6 +182,7 @@
                 pending: res.pending,
               }
             : res
+        statsPeriod = targetPeriod
         if (Array.isArray(res.activeRequests)) {
           activeRequests = res.activeRequests
         }
@@ -192,14 +198,15 @@
         }
       }
     } catch (err) {
+      if (request !== statsRequest || targetPeriod !== period) return
       // A broken read used to arrive as a zeroed 200 and land on screen as
       // "no traffic this period". The server now answers 500, so the failure
       // has to be named here or it vanishes into the console while the
       // previous period's numbers keep being read as current.
-      statsError = normalizeLastError(err) || 'Usage could not be loaded.'
+      statsError = normalizeLastError(err) || 'Usage could not be loaded'
       console.error('Failed to load usage stats:', err)
     } finally {
-      isFetching = false
+      if (request === statsRequest) isFetching = false
     }
   }
 
@@ -375,8 +382,8 @@
     // minute of JSON nobody was looking at. They are refreshed below on a
     // slower tick, and on a period change (which reads everything).
     const pollTimer = setInterval(() => {
-      if (section === 'overview' && (typeof document === 'undefined' || !document.hidden)) {
-        loadStats(period, 'none')
+      if (section === 'overview' && !isFetching && !document.hidden) {
+        loadStats(period, statsPeriod === period && !statsError ? 'none' : undefined)
       }
     }, 5000)
 
@@ -384,7 +391,7 @@
     // reads the same as a fresh one, and this keeps them current without
     // paying the per-poll cost.
     const breakdownTimer = setInterval(() => {
-      if (section === 'overview' && (typeof document === 'undefined' || !document.hidden)) {
+      if (section === 'overview' && !document.hidden) {
         loadStats(period)
       }
     }, 30000)
@@ -571,26 +578,35 @@
   <!-- A failed read leaves the previous period's numbers below, so say what
        happened and mark them stale rather than let them read as current. The
        retry is the same load the refresh button already calls. -->
-  {#if section === 'overview' && statsError}
+  {#if section === 'overview' && overviewLive && (statsError || statsPeriod !== period)}
     <div
-      role="alert"
+      role={statsError ? 'alert' : 'status'}
       class="flex flex-col gap-2 rounded-[14px] border border-red-500/30 bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div class="flex min-w-0 items-start gap-2">
         <span class="material-symbols-outlined mt-px text-[18px] text-red-600 dark:text-red-400" aria-hidden="true">error</span>
         <div class="min-w-0">
-          <p class="text-sm font-medium text-text-main">{t('Usage could not be loaded. The figures below are from the last successful read.')}</p>
-          <p class="mt-0.5 break-words text-[11px] text-text-muted">{t(statsError)}</p>
+          <p class="text-sm font-medium text-text-main">
+            {t(statsError ? 'Could not load usage for {period}.' : 'Loading usage for {period}…', { period: periodLabel(period, t) })}
+          </p>
+          {#if statsPeriod !== null}
+            <p class="text-xs text-text-muted">
+              {t('The overview totals and breakdown below show the last successful read for {period}.', { period: periodLabel(statsPeriod, t) })}
+            </p>
+          {/if}
+          {#if statsError}
+            <p class="mt-0.5 break-words text-[11px] text-text-muted">{statsError}</p>
+          {/if}
         </div>
       </div>
-      <button
+      {#if statsError}<button
         type="button"
         onclick={() => loadStats(period)}
         disabled={isFetching}
         class="shrink-0 self-start rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-text-main transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 sm:self-auto"
       >
         {isFetching ? t('Retrying…') : t('Retry')}
-      </button>
+      </button>{/if}
     </div>
   {/if}
 
@@ -601,7 +617,7 @@
          full-width blocks once the arrangement separates them. -->
     {#each usageBlocks('overview') as block (block.key)}
       {#if block.key === 'overview.kpi'}
-        <SummaryKpiCards {stats} />
+        {#if statsPeriod !== null}<SummaryKpiCards {stats} />{/if}
       {:else if block.key === 'overview.comboFlow'}
         <!-- Combo flow: router -> combo -> members, only while a combo is in use
              (or just finished). The provider map keeps its own animation. The
@@ -621,7 +637,7 @@
               >
               <div class="min-w-0">
                 <h2 class="font-headline text-sm font-bold text-text-main">{t('Combo flow')}</h2>
-                <p class="font-body text-xs text-text-muted">Router → combo → members, live</p>
+                <p class="font-body text-xs text-text-muted">{t('Live routing through the combo and its members')}</p>
               </div>
             </div>
             {@render panelToggle(comboFlowOpen, 'Combo flow', () => (comboFlowOpen = !comboFlowOpen))}
@@ -703,7 +719,7 @@
           {/if}
         </Card>
       {:else if block.key === 'overview.breakdown'}
-        <UsageBreakdownTable {stats} {providerNodes} />
+        {#if statsPeriod !== null}<UsageBreakdownTable {stats} {providerNodes} />{/if}
       {:else if block.key === 'overview.byApiKey'}
         <UsageByAPIKeyTable {period} />
       {/if}
@@ -796,8 +812,8 @@
                   </span>
                 </td>
                 <td class="py-1.5 pr-3 text-right whitespace-nowrap">
-                  <span class="text-primary">{fmt(req.promptTokens)}↑</span>
-                  <span class="text-success">{fmt(req.completionTokens)}↓</span>
+                  <span class="text-primary">{fmt(req.promptTokens, locale())}↑</span>
+                  <span class="text-success">{fmt(req.completionTokens, locale())}↓</span>
                 </td>
                 <td class="py-1.5 pr-3 text-right text-text-muted whitespace-nowrap text-[10px]">
                   {timeAgo(req.timestamp)}

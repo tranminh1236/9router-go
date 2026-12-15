@@ -14,9 +14,10 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, constants, copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { once } from 'node:events'
 
 import { chromium, type Browser, type Page } from '@playwright/test'
 
@@ -35,6 +36,7 @@ const BINARY = join(REPO_ROOT, process.platform === 'win32' ? '9router-go.exe' :
 export interface Dashboard {
   page: Page
   baseURL: string
+  sqlitePath: string
   /** Closes the browser and deletes the throwaway SQLite database. */
   stop: () => Promise<void>
 }
@@ -55,29 +57,43 @@ export async function startDashboard(
   port: number,
   {
     binary = BINARY,
-    env = {},
+    antigravityPort,
     language = 'en',
-    isolatedHome = false,
-  }: { binary?: string; env?: Record<string, string>; language?: 'en' | 'default'; isolatedHome?: boolean } = {},
+    wizard = false,
+  }: { binary?: string; antigravityPort?: number; language?: 'en' | 'default'; wizard?: boolean } = {},
 ): Promise<Dashboard> {
   if (!existsSync(binary)) {
     throw new Error(`gateway binary not found at ${binary}; build it before running the e2e suite`)
   }
 
   const dataDir = mkdtempSync(join(tmpdir(), '9router-e2e-'))
-  const server = spawn(binary, [], {
-    cwd: REPO_ROOT,
+  const sqlitePath = join(dataDir, 'data.sqlite')
+  const executable = join(dataDir, process.platform === 'win32' ? 'fixture.exe' : 'fixture')
+  // The gateway reads .env from both cwd and the executable's directory.
+  try {
+    copyFileSync(resolve(binary), executable, constants.COPYFILE_FICLONE)
+    if (process.platform !== 'win32') chmodSync(executable, 0o700)
+  } catch (error) {
+    rmSync(dataDir, { recursive: true, force: true })
+    throw error
+  }
+  const windows = process.platform === 'win32' ? process.env.SystemRoot : undefined
+  const server = spawn(executable, [], {
+    cwd: dataDir,
     env: {
-      ...process.env,
-      ...env,
-      ...(isolatedHome ? {
-        HOME: dataDir,
-        USERPROFILE: dataDir,
-        XDG_CONFIG_HOME: join(dataDir, 'config'),
-      } : {}),
+      ...(windows ? { SystemRoot: windows } : {}),
+      PATH: windows ? join(windows, 'System32') : '/usr/bin:/bin',
+      HOME: dataDir,
+      USERPROFILE: dataDir,
+      XDG_CONFIG_HOME: join(dataDir, 'config'),
+      TMPDIR: dataDir,
+      TEMP: dataDir,
+      ...(antigravityPort ? { E2E_ANTIGRAVITY_PORT: String(antigravityPort) } : {}),
       DATA_DIR: dataDir,
+      DB_PATH: sqlitePath,
+      HOST: '127.0.0.1',
       PORT: String(port),
-      INITIAL_PASSWORD: PASSWORD,
+      ...(wizard ? {} : { INITIAL_PASSWORD: PASSWORD }),
       // Token savers rewrite the prompt upstream, which would make byte-level
       // assertions on proxied bodies fail for reasons unrelated to this suite.
       RTK_ENABLED: 'false',
@@ -88,37 +104,39 @@ export async function startDashboard(
   })
 
   const baseURL = `http://127.0.0.1:${port}`
-  await waitForServer(baseURL, server)
-
-  const browser: Browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  if (language === 'en') {
-    await page.addInitScript(() => {
-      if (localStorage.getItem('9router-language') === null) {
-        localStorage.setItem('9router-language', 'en')
-      }
-    })
+  const stopped = once(server, 'close').catch(() => undefined)
+  let browser: Browser | undefined
+  async function stop() {
+    try {
+      await browser?.close()
+    } finally {
+      server.kill()
+      await stopped
+      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    }
   }
 
-  await page.goto(`${baseURL}/login`)
-  // getByLabel('Password') also matches the "Show password" toggle button, so
-  // the field is addressed by its id instead.
-  await page.locator('#login-password').fill(PASSWORD)
-  await page.getByRole('button', { name: /^(Login|Đăng nhập)$/ }).click()
-  await page.waitForURL('**/dashboard/**')
+  try {
+    await waitForServer(baseURL, server)
+    browser = await chromium.launch()
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    if (language === 'en') {
+      await page.addInitScript(() => {
+        if (localStorage.getItem('9router-language') === null) {
+          localStorage.setItem('9router-language', 'en')
+        }
+      })
+    }
 
-  return {
-    page,
-    baseURL,
-    stop: async () => {
-      await browser.close()
-      server.kill()
-      // Windows keeps the SQLite file locked briefly after the process exits,
-      // so the delete is best-effort: a leftover temp dir is not a test failure.
-      try {
-        rmSync(dataDir, { recursive: true, force: true })
-      } catch {}
-    },
+    await page.goto(`${baseURL}/login`)
+    if (wizard) return { page, baseURL, sqlitePath, stop }
+    await page.locator('#login-password').fill(PASSWORD)
+    await page.getByRole('button', { name: /^(Login|Đăng nhập)$/ }).click()
+    await page.waitForURL('**/dashboard/**')
+    return { page, baseURL, sqlitePath, stop }
+  } catch (error) {
+    await stop()
+    throw error
   }
 }
 

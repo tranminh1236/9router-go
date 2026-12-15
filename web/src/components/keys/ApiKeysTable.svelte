@@ -14,7 +14,7 @@
   rather than a rename field in the table plus a separate policy dialog.
 -->
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { locale, t } from '../../lib/i18n.svelte'
   import { onDestroy } from 'svelte'
   import { Check, ChevronDown, Copy, Eye, EyeOff, Key, Plus, RotateCcw, RotateCw, Search, Trash2 } from 'lucide-svelte'
   import { api, type APIKey } from '../../api/client'
@@ -465,7 +465,7 @@
       >
         <span class="block text-[11px] text-text-muted">{t('Requests')}</span>
         <span class="mt-0.5 flex items-center gap-1">
-          <span class="text-sm font-semibold font-mono text-text-main">{totalReqs.toLocaleString()}</span>
+          <span class="text-sm font-semibold font-mono text-text-main">{totalReqs.toLocaleString(locale())}</span>
           {#if requestsPill === 'forward'}
             <span class="material-symbols-outlined text-[12px] text-brand-500" aria-hidden="true">arrow_downward</span>
           {:else if requestsPill === 'reverse'}
@@ -785,9 +785,9 @@
         {/if}
       </div>
       <p class="mt-0.5 text-[11px] text-text-subtle">
-        {t('Created')} {k.createdAt ? new Date(k.createdAt).toLocaleDateString() : '—'}
+        {t('Created')} {k.createdAt ? new Date(k.createdAt).toLocaleDateString(locale()) : '—'}
         {#if (k.usedCount ?? 0) > 0}
-          · {(k.usedCount ?? 0).toLocaleString()} req
+          · {t('{count} req', { count: (k.usedCount ?? 0).toLocaleString(locale()) })}
         {/if}
       </p>
     {/snippet}

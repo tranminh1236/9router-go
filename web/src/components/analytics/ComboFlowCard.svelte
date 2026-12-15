@@ -26,7 +26,7 @@
     provider: string
     model: string
     status: Status
-    note: string
+    detail: string
     color: string
     /** Time the member took, when the stream recorded a completed request. */
     latency: number
@@ -34,6 +34,9 @@
 
   // A finished combo run stays on screen long enough to read the outcome.
   const RECENT_WINDOW_MS = 25000
+  const statusLabels: Record<Status, string> = {
+    idle: 'not used yet', trying: 'trying', connected: 'answered', failed: 'failed',
+  }
 
   const PALETTE = ['#22d3ee', '#a78bfa', '#f472b6', '#facc15', '#34d399', '#fb923c', '#60a5fa', '#f87171']
 
@@ -106,21 +109,14 @@
       const refused = sameProvider(errorProvider, resolved) || sameProvider(errorProvider, provider)
 
       let status: Status = 'idle'
-      let note = 'not used yet'
       if (inFlight) {
         status = 'trying'
-        note = 'trying'
       } else if (finished && finishedStatus.toLowerCase() === 'ok') {
         status = 'connected'
-        note = 'answered'
-      } else if (refused) {
+      } else if (refused || finished) {
         status = 'failed'
-        note = 'failed'
-      } else if (finished) {
-        status = 'failed'
-        note = finishedStatus || 'failed'
       }
-      return { key: raw, provider, model, status, note, color: colorFor(provider), latency }
+      return { key: raw, provider, model, status, detail: status === 'failed' ? finishedStatus : '', color: colorFor(provider), latency }
     })
   })
 
@@ -153,10 +149,10 @@
         <span class="cf-strategy">{t(strategy === 'fallback' ? 'Fallback' : strategy)}</span>
       </div>
       <div class="cf-counters">
-        {#if counts.trying > 0}<span data-kind="trying">{counts.trying} {t('trying')}</span>{/if}
-        {#if counts.connected > 0}<span data-kind="connected">{counts.connected} {t('answered')}</span>{/if}
-        {#if counts.failed > 0}<span data-kind="failed">{counts.failed} {t('failed')}</span>{/if}
-        {#if counts.idle > 0}<span data-kind="idle">{counts.idle} remaining</span>{/if}
+        {#if counts.trying > 0}<span data-kind="trying">{t('{count} trying', { count: counts.trying })}</span>{/if}
+        {#if counts.connected > 0}<span data-kind="connected">{t('{count} answered', { count: counts.connected })}</span>{/if}
+        {#if counts.failed > 0}<span data-kind="failed">{t('{count} failed', { count: counts.failed })}</span>{/if}
+        {#if counts.idle > 0}<span data-kind="idle">{t('{count} remaining', { count: counts.idle })}</span>{/if}
       </div>
     </header>
 
@@ -178,7 +174,7 @@
         <span class="material-symbols-outlined cf-chip-icon">account_tree</span>
         <span class="cf-chip-text">
           <strong>{liveCombo}</strong>
-          <small>{t(strategy === 'fallback' ? 'Fallback' : strategy)} · {steps.length} members</small>
+          <small>{t(strategy === 'fallback' ? 'Fallback' : strategy)} · {t(steps.length === 1 ? '{count} member' : '{count} members', { count: steps.length })}</small>
         </span>
       </div>
     </div>
@@ -215,19 +211,20 @@
                 {:else}
                   <span class="material-symbols-outlined cf-ico">radio_button_unchecked</span>
                 {/if}
-                <span class="cf-status-text">{t(step.note)}</span>
+                <span class="cf-status-text">{t(statusLabels[step.status])}</span>
               </span>
             </div>
 
+            {#if step.detail}<p class="cf-handoff break-all">{step.detail}</p>{/if}
             {#if step.status === 'failed' && steps[i + 1]}
               <p class="cf-handoff">
                 <span class="material-symbols-outlined cf-ico">south</span>
-                failed, moving to #{i + 2} {steps[i + 1].provider}
+                {t('Failed. Trying #{position} {provider}.', { position: i + 2, provider: steps[i + 1].provider })}
               </p>
-            {:else if step.status === 'connected'}
+            {:else if step.status === 'connected' && steps[i + 1]}
               <p class="cf-handoff cf-handoff-ok">
                 <span class="material-symbols-outlined cf-ico">check</span>
-                served here — member #{i + 2} and beyond are unused
+                {t('This member answered. Members #{position} and later were skipped.', { position: i + 2 })}
               </p>
             {/if}
           </div>
@@ -238,7 +235,7 @@
     <footer class="cf-legend">
       <span data-kind="trying">{t('trying')}</span>
       <span data-kind="connected">{t('answered')}</span>
-      <span data-kind="failed">failed → moves to the next one</span>
+      <span data-kind="failed">{t('Failed. Trying the next member.')}</span>
       <span data-kind="idle">{t('not used yet')}</span>
     </footer>
   </section>

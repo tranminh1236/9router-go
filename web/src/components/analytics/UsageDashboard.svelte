@@ -40,10 +40,10 @@
       // the selected window only. The label says so, and the row's other cards
       // ("Lifetime Tokens", "Peak Day Tokens") are all-time too.
       { label: 'Lifetime Requests', value: l.totalRequests.toLocaleString(locale()), valueClass: 'text-text-main' },
-      { label: 'Lifetime Tokens', value: fmtTokens(l.totalTokens), valueClass: 'text-primary' },
+      { label: 'Lifetime Tokens', value: fmtTokens(l.totalTokens, locale()), valueClass: 'text-primary' },
       {
         label: 'Peak Day Tokens',
-        value: fmtTokens(l.peakTokens),
+        value: fmtTokens(l.peakTokens, locale()),
         sub: l.peakDate || undefined,
         valueClass: 'text-info',
       },

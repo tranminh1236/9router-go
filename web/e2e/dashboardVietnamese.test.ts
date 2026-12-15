@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { expect as browserExpect } from '@playwright/test'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { startDashboard, type Dashboard } from './harness'
+import { Database } from 'bun:sqlite'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { PASSWORD, startDashboard, type Dashboard } from './harness'
 
 const timeout = 30_000
 const shots = process.env.PARITY_UI_SHOTS
@@ -12,7 +14,6 @@ beforeAll(async () => {
   app = await startDashboard(20628, {
     binary: process.env.PARITY_UI_BINARY,
     language: 'default',
-    isolatedHome: true,
   })
   if (shots) mkdirSync(shots, { recursive: true })
 }, timeout)
@@ -83,6 +84,11 @@ test('the shell fits four widths, restores focus on Escape, and respects reduced
       await page.keyboard.press('Enter')
       const nav = page.getByRole('navigation', { name: 'Điều hướng chính' })
       await browserExpect(nav.locator('a').first()).toBeFocused()
+      const drawer = page.getByRole('dialog', { name: 'Điều hướng chính' })
+      for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab']) {
+        await page.keyboard.press(key)
+        expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+      }
       await page.keyboard.press('Escape')
       await browserExpect(menu).toBeFocused()
       await browserExpect(nav).toBeHidden()
@@ -153,4 +159,258 @@ test('OAuth denial and unavailable usage are announced without outbound requests
   await page.goto(baseURL + '/dashboard/usage')
   await browserExpect(page.getByRole('alert')).toContainText('Không thể tải số liệu sử dụng')
   await browserExpect(page.getByRole('button', { name: 'Thử lại', exact: true })).toBeVisible()
+  await page.unroute('**/api/usage/stats**')
+}, timeout)
+
+test('each Combo focus scope contains Tab and restores its own trigger', async () => {
+  const { page, baseURL } = app
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(baseURL + '/dashboard/combos')
+    const create = page.getByRole('button', { name: /Tạo combo/ }).first()
+    await create.press('Enter')
+    const parent = page.getByRole('dialog', { name: 'Tạo combo' })
+    await browserExpect(parent).toBeVisible()
+    for (const key of ['Shift+Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key)
+      expect(await parent.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+    }
+    const openPicker = parent.getByRole('button', { name: 'Thêm mô hình thủ công' })
+    await openPicker.press('Enter')
+    const picker = page.getByRole('dialog', { name: 'Thêm mô hình vào combo' })
+    await browserExpect(picker.getByRole('textbox')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    expect(await picker.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await browserExpect(picker).toHaveCount(0)
+    await browserExpect(openPicker).toBeFocused()
+    await page.keyboard.press('Escape')
+    await browserExpect(parent).toHaveCount(0)
+    await browserExpect(create).toBeFocused()
+
+    const actions = page.getByRole('button', { name: 'Thao tác với combo' })
+    await actions.click()
+    await page.getByRole('menuitem', { name: 'Sửa', exact: true }).click()
+    const edit = page.getByRole('dialog', { name: 'Sửa combo' })
+    await browserExpect(edit).toBeVisible()
+    await page.keyboard.press('Escape')
+    await browserExpect(actions).toBeFocused()
+  }
+}, timeout)
+
+test('bulk key preview and full or partial results switch languages without changing values', async () => {
+  const { page, baseURL } = app
+  const creates: { name: string; machineId: string }[] = []
+  await page.route('**/api/keys', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const payload = route.request().postDataJSON()
+    creates.push({ name: payload.name, machineId: payload.machineId })
+    if (payload.name === 'reject-fixture') {
+      return route.fulfill({ status: 503, json: { error: 'fixture raw detail' } })
+    }
+    return route.fulfill({ json: { key: 'fixture-' + payload.machineId } })
+  })
+  for (const batch of [['Tên A | machine-A'], ['Tên B | machine-B', 'Tên C | machine-C'], ['Tên D | machine-D', 'reject-fixture | machine-E']]) {
+    await page.goto(baseURL + '/dashboard/keys')
+    await page.getByRole('button', { name: 'Tạo khóa', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Tạo khóa API' })
+    await form.getByRole('button', { name: 'Hàng loạt' }).click()
+    const input = form.getByRole('textbox', { name: /Mỗi dòng một khóa/ })
+    await input.fill('fixture | invalid | extra')
+    await browserExpect(form.getByText(/^Dòng 1:/)).toBeVisible()
+    await input.fill(batch.join('\n'))
+    await browserExpect(form.getByText(`Sẽ tạo ${batch.length} khóa`)).toBeVisible()
+    await form.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+    const english = page.getByRole('dialog', { name: 'Create API Key' })
+    await browserExpect(english.getByRole('textbox', { name: /One key per line/ })).toHaveValue(batch.join('\n'))
+    await english.getByRole('button', { name: 'Create keys' }).click()
+    const count = batch.some((line) => line.startsWith('reject')) ? 1 : batch.length
+    const result = page.getByRole('dialog', { name: count === 1 ? '1 API Key Created' : '2 API Keys Created' })
+    await result.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+    const vietnamese = page.getByRole('dialog', { name: `Đã tạo ${count} khóa API` })
+    await browserExpect(vietnamese.getByText('fixture-' + batch[0].split(' | ')[1], { exact: true })).toBeVisible()
+    if (count < batch.length) {
+      await browserExpect(vietnamese.getByRole('alert')).toContainText('Đã tạo 1/2 khóa')
+      await browserExpect(vietnamese.getByRole('alert')).toContainText('fixture raw detail')
+    }
+    await vietnamese.getByRole('button', { name: 'Xong', exact: true }).click()
+  }
+  expect(creates).toEqual([
+    { name: 'Tên A', machineId: 'machine-A' }, { name: 'Tên B', machineId: 'machine-B' },
+    { name: 'Tên C', machineId: 'machine-C' }, { name: 'Tên D', machineId: 'machine-D' },
+    { name: 'reject-fixture', machineId: 'machine-E' },
+  ])
+  await page.unroute('**/api/keys')
+}, timeout)
+
+test('Usage distinguishes the first failure, stale period, and successful retry', async () => {
+  const { page, baseURL } = app
+  let fail = true
+  let requests = 17
+  await page.route('**/api/usage/stats**', (route) => route.fulfill(fail
+    ? { status: 503, json: { error: 'fixture usage detail' } }
+    : { json: { totalRequests: requests, totalErrors: 0, byProvider: {} } }))
+  await page.goto(baseURL + '/dashboard/usage')
+  const alert = page.getByRole('alert')
+  await browserExpect(alert).toContainText('Không thể tải số liệu sử dụng')
+  await browserExpect(alert).not.toContainText('lần tải thành công')
+  await browserExpect(page.getByText('Tổng yêu cầu', { exact: true })).toHaveCount(0)
+
+  fail = false
+  await alert.getByRole('button', { name: 'Thử lại' }).click()
+  await browserExpect(alert).toHaveCount(0)
+  await browserExpect(page.getByText('17', { exact: true }).first()).toBeVisible()
+  fail = true
+  await browserExpect(alert).toContainText('lần tải thành công gần nhất', { timeout: 8_000 })
+  await browserExpect(alert).toContainText('Hôm nay')
+  await page.getByRole('button', { name: 'Hôm nay', exact: true }).click()
+  await page.getByRole('option', { name: '7 ngày qua' }).click()
+  await browserExpect(alert).toContainText('khoảng “7 ngày qua”')
+  await browserExpect(alert).toContainText('khoảng “Hôm nay”')
+  await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+  await browserExpect(alert).toContainText('last successful read for Today')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+  fail = false
+  requests = 28
+  await alert.getByRole('button', { name: 'Thử lại' }).click()
+  await browserExpect(alert).toHaveCount(0)
+  await browserExpect(page.getByText('28', { exact: true }).first()).toBeVisible()
+  await page.unroute('**/api/usage/stats**')
+}, timeout)
+
+test('fixture gateway ignores inherited database paths and writes to scratch SQLite', async () => {
+  const dir = mkdtempSync(join(tmpdir(), '9router-db-sentinel-'))
+  const sentinel = join(dir, 'sentinel.sqlite')
+  const fixture = new Database(sentinel)
+  fixture.run('CREATE TABLE sentinel (note TEXT)')
+  fixture.close()
+  const name = process.platform === 'win32' ? '9router-go.exe' : '9router-go'
+  const withDotenv = join(dir, name)
+  copyFileSync(process.env.PARITY_UI_BINARY ?? resolve(import.meta.dirname, '../..', name), withDotenv)
+  writeFileSync(join(dir, '.env'), `DATABASE_URL=${JSON.stringify(sentinel)}\n`)
+  const original = readFileSync(sentinel)
+  const previous = { DB_PATH: process.env.DB_PATH, DATABASE_URL: process.env.DATABASE_URL }
+  let isolated: Dashboard | undefined
+  try {
+    process.env.DB_PATH = sentinel
+    process.env.DATABASE_URL = sentinel
+    isolated = await startDashboard(20633, { binary: withDotenv })
+    const response = await isolated.page.request.post(isolated.baseURL + '/api/keys', { data: { name: 'sqlite-isolation-fixture' } })
+    expect(response.ok()).toBe(true)
+    const database = new Database(isolated.sqlitePath, { readonly: true })
+    try {
+      expect(database.query("SELECT name FROM apiKeys WHERE name = 'sqlite-isolation-fixture'").get())
+        .toEqual({ name: 'sqlite-isolation-fixture' })
+    } finally {
+      database.close()
+    }
+    expect(readFileSync(sentinel).equals(original)).toBe(true)
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    await isolated?.stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, timeout)
+
+test('quota list retry and provider 401 keep the dashboard signed in until its session expires', async () => {
+  const { page, baseURL } = app
+  const connections = await (await page.request.get(baseURL + '/api/connections')).json()
+  const account = (Array.isArray(connections) ? connections : connections.connections)
+    .find((item: { name: string }) => item.name === 'Fixture Quota')
+  expect(account?.id).toBeTruthy()
+  const quotaUrl = `**/api/usage/${account.id}*`
+  await page.unroute(quotaUrl)
+  await page.route(quotaUrl, (route) => route.fulfill({ status: 401, json: { error: 'fixture upstream denied' } }))
+  await page.route('**/api/providers/client?**', (route) => route.fulfill({ status: 503, json: { error: 'fixture list unavailable' } }))
+  await page.goto(baseURL + '/dashboard/quota')
+  await browserExpect(page.getByRole('alert')).toContainText('Không thể tải danh sách tài khoản hạn mức')
+  await browserExpect(page.getByText('Chưa kết nối nhà cung cấp', { exact: true })).toHaveCount(0)
+  await page.unroute('**/api/providers/client?**')
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await browserExpect(page.getByRole('alert')).toContainText('Xác thực thất bại')
+  await browserExpect(page.getByText('fixture upstream denied')).toBeVisible()
+  expect(page.url()).toBe(baseURL + '/dashboard/quota')
+  await page.context().clearCookies()
+  await page.getByRole('button', { name: 'Làm mới hạn mức', exact: true }).click()
+  await page.waitForURL('**/login')
+  await browserExpect(page.getByLabel('Mật khẩu', { exact: true })).toBeFocused()
+  await browserExpect(page.getByText(/Mật khẩu mặc định/)).toHaveCount(0)
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('invalid-fixture')
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+  await browserExpect(page.getByRole('alert')).toContainText('Sai mật khẩu. Còn')
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(PASSWORD)
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+  await page.waitForURL('**/dashboard/**')
+  await page.unroute(quotaUrl)
+}, timeout)
+
+test('the wizard focuses both steps and explains the setup modes in Vietnamese', async () => {
+  const setup = await startDashboard(20634, { wizard: true, language: 'default' })
+  try {
+    const { page } = setup
+    await page.setViewportSize({ width: 390, height: 850 })
+    const password = page.getByLabel('Mật khẩu mới', { exact: true })
+    await browserExpect(password).toBeFocused()
+    await password.fill(PASSWORD)
+    await page.getByLabel('Xác nhận mật khẩu').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Tiếp tục' }).click()
+    const mode = page.getByRole('radio', { name: /Cá nhân/ })
+    await browserExpect(mode).toBeFocused()
+    await browserExpect(page.getByText(/Bước 2\/2/)).toBeVisible()
+    await page.getByRole('button', { name: 'Tạo mật khẩu', exact: true }).click()
+    await page.waitForURL('**/dashboard/**')
+  } finally {
+    await setup.stop()
+  }
+}, timeout)
+
+test('Usage numbers and key dates use the chosen locale across midnight in the same time zone', async () => {
+  const { page, baseURL } = app
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' })
+  await page.setViewportSize({ width: 390, height: 850 })
+  await page.evaluate(() => localStorage.setItem('compactUnits', '0'))
+  await page.route('**/api/usage/stats**', (route) => route.fulfill({ json: { totalPromptTokens: 13579 } }))
+  await page.goto(baseURL + '/dashboard/usage')
+  await browserExpect(page.getByText('13.579', { exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+  await browserExpect(page.getByText('13,579', { exact: true })).toBeVisible()
+  await page.route('**/api/keys', (route) => route.fulfill({
+    json: [{ id: 'clock-fixture', name: 'Clock fixture', createdAt: '2027-01-12T18:01:00Z', usedCount: 13579 }],
+  }))
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto(baseURL + '/dashboard/keys')
+  await browserExpect(page.getByText(/1\/13\/2027.*13,579 req/)).toBeVisible()
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+  await browserExpect(page.getByText(/13\/1\/2027.*13\.579 yêu cầu/)).toBeVisible()
+  await page.unroute('**/api/keys')
+  await page.unroute('**/api/usage/stats**')
+  await session.detach()
+}, timeout)
+
+test('search translates dashboard results without changing the query or its route', async () => {
+  const { page, baseURL } = app
+  await page.goto(baseURL + '/dashboard/keys')
+  const open = page.getByRole('button', { name: 'Mở tìm kiếm' })
+  await open.click()
+  const search = page.getByRole('dialog', { name: 'Tìm kiếm' })
+  const query = search.getByRole('textbox', { name: 'Từ khóa tìm kiếm' })
+  await browserExpect(query).toBeFocused()
+  await query.fill('theo dõi hạn mức')
+  await query.press('Enter')
+  await browserExpect(search.getByText('Theo dõi hạn mức', { exact: true })).toBeVisible()
+  await search.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+  const english = page.getByRole('dialog', { name: 'Search' })
+  await browserExpect(english.getByRole('textbox', { name: 'Search query' })).toHaveValue('theo dõi hạn mức')
+  await browserExpect(english.getByText('Quota Tracker', { exact: true })).toBeVisible()
+  await english.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+  await query.fill('fixture-missing-Z')
+  await query.press('Enter')
+  await browserExpect(search.getByText(/Không tìm thấy “fixture-missing-Z”/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await browserExpect(open).toBeFocused()
 }, timeout)

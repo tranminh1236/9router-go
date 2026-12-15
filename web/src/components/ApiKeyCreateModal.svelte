@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { t } from '../lib/i18n.svelte'
+  import { locale, t } from '../lib/i18n.svelte'
+  import LanguageSelect from '../lib/ui/LanguageSelect.svelte'
+  import { modalFocus } from '../lib/ui/modalFocus'
   import { Check, CloudUpload, Copy, Loader2, X } from 'lucide-svelte'
   import { api, type APIKey } from '../api/client'
   import { copyToClipboard } from '../lib/clipboard'
@@ -8,11 +10,11 @@
     fillBatchKeyNames,
     formatKeyDownload,
     planBulkKeys,
-    type BulkKeyProblem,
   } from '../lib/bulk-keys'
   import { applyBuyerPreset, BUYER_PRESETS, NO_PRESET_ID } from './keys/buyerKeyPresets'
   import { parseTokenAmount } from '../lib/tokenUnits'
 
+  const modalId = $props.id()
   interface Props {
     isOpen?: boolean
     apiKeys?: APIKey[]
@@ -61,7 +63,7 @@
   // in the downloaded file.
   let bulkKeyText = $state('')
   let bulkKeyBusy = $state(false)
-  let bulkKeyError = $state<string | null>(null)
+  let bulkKeyError = $state<{ created: number; total: number; detail: string; missingSecretFor?: string } | null>(null)
   let bulkKeyResults = $state<{ name: string; machineId: string; key: string }[]>([])
 
   // Keys management
@@ -146,7 +148,6 @@
         newKeyName = ''
         newKeyQuota = ''
         newKeyContextLimit = ''
-        isOpen = false
         await onStatusRefresh?.()
         onRefresh?.()
       }
@@ -164,42 +165,58 @@
   // and a batch of a dozen keys is not worth a parallel write path.
   const bulkPlan = $derived(planBulkKeys(bulkKeyText))
   const bulkEntries = $derived(fillBatchKeyNames(bulkPlan.entries))
-  const bulkProblems = $derived.by(() => {
-    const parse: BulkKeyProblem[] = bulkPlan.problems.map((p) => ({ ...p, reason: `line ${p.line}: ${p.reason}` }))
-    const dupes = duplicateBatchKeyNames(bulkEntries, apiKeys.map((k) => k.name || ''))
-    return [...parse, ...dupes]
-  })
+  const bulkProblems = $derived([
+    ...bulkPlan.problems,
+    ...duplicateBatchKeyNames(bulkEntries, apiKeys.map((k) => k.name || '')),
+  ])
   function resetBulkKeyForm() {
     bulkKeyText = ''
     bulkKeyError = null
     bulkKeyResults = []
   }
+  function closeCreate() {
+    if (bulkKeyBusy || isSubmittingKey) return
+    isOpen = false
+    newKeyName = ''
+    createKeyTab = 'single'
+    resetBulkKeyForm()
+    newlyCreatedKey = null
+  }
+  function countText(count: number, single: string, plural: string) {
+    return t(count === 1 ? single : plural, { count: count.toLocaleString(locale()) })
+  }
   async function handleBulkCreateKeys() {
-    if (bulkEntries.length === 0 || bulkProblems.length > 0) return
+    if (bulkKeyBusy || bulkEntries.length === 0 || bulkProblems.length > 0) return
+    const entries = [...bulkEntries]
     bulkKeyBusy = true
     bulkKeyError = null
     const created: { name: string; machineId: string; key: string }[] = []
     try {
-      for (const entry of bulkEntries) {
+      for (const entry of entries) {
         const res = await api.createApiKey({ name: entry.name, machineId: entry.machineId })
-        if (!res.key) throw new Error(`no secret returned for "${entry.name}"`)
+        if (!res.key) {
+          bulkKeyError = { created: created.length, total: entries.length, detail: '', missingSecretFor: entry.name }
+          break
+        }
         created.push({ name: entry.name, machineId: entry.machineId, key: res.key })
       }
-      bulkKeyResults = created
-      // The last key minted is the one the snippets and the session use, so a
-      // batch leaves the dashboard pointed at a credential that exists.
-      localStorage.setItem('9router_key', created[created.length - 1].key)
-      bulkKeyText = ''
-      await onStatusRefresh?.()
-      onRefresh?.()
     } catch (err) {
-      // A partial batch is a real outcome, not a failure to hide: the keys
-      // created before the error exist and their secrets were shown once. The
-      // dialog stays open with what succeeded so the operator can save it.
-      bulkKeyResults = created
-      bulkKeyError = `Created ${created.length} of ${bulkEntries.length}: ${err instanceof Error ? err.message : String(err)}`
+      bulkKeyError = { created: created.length, total: entries.length, detail: err instanceof Error ? err.message : String(err) }
     } finally {
       bulkKeyBusy = false
+    }
+    bulkKeyResults = created
+    if (created.length === 0) return
+    // Publish every returned secret before refreshing the dashboard.
+    try {
+      localStorage.setItem('9router_key', created[created.length - 1].key)
+    } catch { /* The result still contains every secret returned by the API. */ }
+    bulkKeyText = ''
+    onRefresh?.()
+    try {
+      await onStatusRefresh?.()
+    } catch (error) {
+      console.error('Failed to refresh dashboard after creating keys:', error)
     }
   }
   function downloadBulkKeys() {
@@ -224,24 +241,25 @@
       // and compares the event target against itself, so a click that starts
       // inside the panel does not close the modal on its way out.
       if (e.target === e.currentTarget) {
-        isOpen = false
-        newKeyName = ''
-        createKeyTab = 'single'
-        resetBulkKeyForm()
+        closeCreate()
       }
     }}
   >
-    <div class="w-full {createKeyTab === 'bulk' ? 'max-w-lg' : 'max-w-md'} p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
+    <div
+      role="dialog"
+      tabindex="-1"
+      aria-modal="true"
+      aria-labelledby={`${modalId}-create`}
+      use:modalFocus={{ close: closeCreate, initial: '#key-name-input' }}
+      class="w-full max-h-[90dvh] overflow-y-auto {createKeyTab === 'bulk' ? 'max-w-lg' : 'max-w-md'} p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4"
+    >
       <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 class="text-base font-bold text-text-main">{t('Create API Key')}</h3>
+        <h3 id={`${modalId}-create`} class="text-base font-bold text-text-main">{t('Create API Key')}</h3>
+        <LanguageSelect />
         <button
           type="button"
-          onclick={() => {
-            isOpen = false
-            newKeyName = ''
-            createKeyTab = 'single'
-            resetBulkKeyForm()
-          }}
+          onclick={closeCreate}
+          aria-label={t('Close')}
           class="text-text-muted hover:text-text-main cursor-pointer"
         >
           <X class="w-4 h-4" />
@@ -257,7 +275,7 @@
             ? 'bg-surface text-text-main shadow-sm'
             : 'text-text-muted hover:text-text-main'}"
         >
-          Single
+          {t('Single')}
         </button>
         <button
           type="button"
@@ -266,7 +284,7 @@
             ? 'bg-surface text-text-main shadow-sm'
             : 'text-text-muted hover:text-text-main'}"
         >
-          Bulk
+          {t('Bulk')}
         </button>
       </div>
       {#if createKeyTab === 'single'}
@@ -354,10 +372,7 @@
           </button>
           <button
             type="button"
-            onclick={() => {
-              isOpen = false
-              newKeyName = ''
-            }}
+            onclick={closeCreate}
             class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
           >
             {t('Cancel')}
@@ -372,7 +387,7 @@
       <div class="space-y-3">
         <div class="space-y-1">
           <label for="bulk-keys-input" class="block text-xs font-semibold text-text-muted">
-            One key per line — <span class="font-code">name | machineId</span>
+            {t('One key per line')} <span class="font-code">name | machineId</span>
           </label>
           <textarea
             id="bulk-keys-input"
@@ -382,22 +397,22 @@
             class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main placeholder:text-text-subtle focus:outline-none focus:border-brand-500 resize-y"
           />
           <p class="text-[11px] text-text-subtle">
-            Both halves are optional. A blank name becomes <span class="font-code">Key N</span>.
+            {t('Name and machine ID are optional. A blank name becomes {example}.', { example: 'Key N' })}
           </p>
         </div>
 
         {#if bulkEntries.length > 0 || bulkProblems.length > 0}
           <div class="rounded-lg border border-border bg-surface-2/50 px-3 py-2 space-y-1">
             <p class="text-xs font-semibold text-text-main">
-              {bulkEntries.length} key{bulkEntries.length === 1 ? '' : 's'} will be created
+              {countText(bulkEntries.length, '{count} key will be created', '{count} keys will be created')}
             </p>
-            {#each bulkEntries.slice(0, 8) as entry (entry.name + entry.machineId)}
+            {#each bulkEntries.slice(0, 8) as entry, index (index)}
               <p class="text-[11px] font-mono text-text-muted truncate">
                 {entry.name || '(unnamed)'}{entry.machineId ? ` · ${entry.machineId}` : ''}
               </p>
             {/each}
             {#if bulkEntries.length > 8}
-              <p class="text-[11px] text-text-subtle">+{bulkEntries.length - 8} {t('more')}</p>
+              <p class="text-[11px] text-text-subtle">{t('+{count} more', { count: bulkEntries.length - 8 })}</p>
             {/if}
           </div>
         {/if}
@@ -405,18 +420,18 @@
         {#if bulkProblems.length > 0}
           <div class="rounded-lg border border-error/30 bg-error/10 px-3 py-2 space-y-1">
             <p class="text-xs font-semibold text-error">
-              {bulkProblems.length} problem{bulkProblems.length === 1 ? '' : 's'} to fix first
+              {countText(bulkProblems.length, '{count} problem to fix first', '{count} problems to fix first')}
             </p>
             {#each bulkProblems.slice(0, 6) as problem (problem.line + problem.reason)}
-              <p class="text-[11px] text-error/90">{problem.reason}</p>
+              <p class="text-[11px] text-error/90">
+                {t('Line {line}: {reason}', { line: problem.line, reason: t(problem.reason, { name: problem.name ?? '' }) })}
+              </p>
             {/each}
           </div>
         {/if}
 
-        {#if bulkKeyError}
-          <div class="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
-            <p class="text-xs font-semibold text-warning">{bulkKeyError}</p>
-          </div>
+        {#if bulkKeyError && bulkKeyResults.length === 0}
+          {@render batchError(bulkKeyError)}
         {/if}
 
         <div class="flex gap-2 pt-1">
@@ -431,16 +446,12 @@
               <Loader2 class="w-3.5 h-3.5 animate-spin" />
               <span>{t('Creating…')}</span>
             {:else}
-              <span>{t('Create')} {bulkEntries.length || ''}</span>
+              <span>{bulkEntries.length ? t('Create {count}', { count: bulkEntries.length }) : t('Create')}</span>
             {/if}
           </button>
           <button
             type="button"
-            onclick={() => {
-              isOpen = false
-              createKeyTab = 'single'
-              resetBulkKeyForm()
-            }}
+            onclick={closeCreate}
             class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
           >
             {t('Cancel')}
@@ -452,32 +463,39 @@
   </div>
 {/if}
 <!-- MODAL: Bulk Keys Created -->
+{#snippet batchError(error: NonNullable<typeof bulkKeyError>)}
+  <div role="alert" class="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+    <p>{t('Created {created} of {total} keys.', { created: error.created, total: error.total })}</p>
+    <p>{error.missingSecretFor ? t('No secret was returned for “{name}”.', { name: error.missingSecretFor }) : error.detail}</p>
+  </div>
+{/snippet}
+
 {#if bulkKeyResults.length > 0}
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
     onclick={(e) => {
       if (e.target === e.currentTarget) {
-        bulkKeyResults = []
-        isOpen = false
-        createKeyTab = 'single'
+        closeCreate()
       }
     }}
   >
-    <div class="w-full max-w-lg p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
+    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby={`${modalId}-results`}
+      use:modalFocus={{ close: closeCreate }}
+      class="w-full max-w-lg max-h-[90dvh] overflow-y-auto p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 class="text-base font-bold text-text-main">
-          {bulkKeyResults.length} {t('API Key')}{bulkKeyResults.length === 1 ? '' : 's'} {t('Created')}
+        <h3 id={`${modalId}-results`} class="text-base font-bold text-text-main">
+          {countText(bulkKeyResults.length, '{count} API Key Created', '{count} API Keys Created')}
         </h3>
+        <LanguageSelect />
       </div>
 
       <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 space-y-1 text-amber-700 dark:text-amber-300">
-        <p class="text-sm font-bold">Save these keys now!</p>
+        <p class="text-sm font-bold">{t(bulkKeyResults.length === 1 ? 'Save this key now!' : 'Save these keys now!')}</p>
         <p class="text-xs leading-relaxed">
-          This is the only time the secrets are shown. Each one can be revealed again from the
-          table below, but anyone who reaches this dashboard can read it there — treat the file
-          you download as a credential.
+          {t('The API key table can reveal these secrets again. Keep the downloaded file private.')}
         </p>
       </div>
+      {#if bulkKeyError}{@render batchError(bulkKeyError)}{/if}
 
       <!-- Every secret in one scrollable list, so nothing is hidden behind a
            hover or a second click. -->
@@ -493,7 +511,7 @@
                 type="button"
                 onclick={() => copy(result.key, `bulk_${result.key}`)}
                 class="shrink-0 text-text-muted hover:text-text-main cursor-pointer"
-                aria-label={`Copy key for ${result.name}`}
+                aria-label={t('Copy key for {name}', { name: result.name })}
               >
                 {#if copiedId === `bulk_${result.key}`}
                   <Check class="w-3.5 h-3.5 text-success" />
@@ -513,15 +531,11 @@
           class="flex-1 py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
         >
           <CloudUpload class="w-3.5 h-3.5" />
-          <span>Download .txt</span>
+          <span>{t('Download .txt')}</span>
         </button>
         <button
           type="button"
-          onclick={() => {
-            bulkKeyResults = []
-            isOpen = false
-            createKeyTab = 'single'
-          }}
+          onclick={closeCreate}
           class="flex-1 py-2 px-4 rounded-lg bg-surface-2 hover:bg-surface-3 text-text-main font-semibold text-xs transition cursor-pointer border border-border"
         >
           {t('Done')}
@@ -535,19 +549,20 @@
   <div
     class="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
     onclick={(e) => {
-      if (e.target === e.currentTarget) newlyCreatedKey = null
+      if (e.target === e.currentTarget) closeCreate()
     }}
   >
-    <div class="w-full max-w-md p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
+    <div role="dialog" tabindex="-1" aria-modal="true" aria-labelledby={`${modalId}-single-result`}
+      use:modalFocus={{ close: closeCreate }}
+      class="w-full max-w-md p-6 rounded-2xl bg-surface border border-border shadow-2xl space-y-4">
       <div class="flex items-center justify-between pb-3 border-b border-border">
-        <h3 class="text-base font-bold text-text-main">{t('API Key Created')}</h3>
+        <h3 id={`${modalId}-single-result`} class="text-base font-bold text-text-main">{t('API Key Created')}</h3>
       </div>
 
       <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 space-y-1 text-amber-700 dark:text-amber-300">
-        <p class="text-sm font-bold">Save this key now!</p>
+        <p class="text-sm font-bold">{t('Save this key now!')}</p>
         <p class="text-xs leading-relaxed">
-          This key can be revealed and copied again from the table below, but treat it as a
-          credential: anyone who reaches this dashboard can read it.
+          {t('This key can be revealed in the API key table. Keep it private.')}
         </p>
       </div>
 
@@ -576,7 +591,7 @@
       <div class="pt-2">
         <button
           type="button"
-          onclick={() => (newlyCreatedKey = null)}
+          onclick={closeCreate}
           class="w-full py-2 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-xs transition cursor-pointer"
         >
           {t('Done')}

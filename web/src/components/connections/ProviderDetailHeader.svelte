@@ -41,7 +41,7 @@
     class="inline-flex items-center gap-1 text-sm text-text-muted hover:text-primary transition-colors mb-4 cursor-pointer"
   >
     <span class="material-symbols-outlined text-lg">arrow_back</span>
-    Back to Providers
+    {t('Back to Providers')}
   </button>
 
   <div class="flex min-w-0 items-center justify-between gap-3 sm:gap-4">

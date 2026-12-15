@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n.svelte'
   import { untrack } from 'svelte'
   import {
     api,
@@ -69,7 +70,7 @@
   // Upstream parity: "Get API Key" when the notice links straight to a key
   // page, otherwise "Sign up / Learn more".
   let providerWebsiteLabel = $derived(
-    selectedCatalogItem?.notice?.apiKeyUrl ? 'Get API Key' : 'Sign up / Learn more'
+    t(selectedCatalogItem?.notice?.apiKeyUrl ? 'Get API Key' : 'Sign up / Learn more')
   )
   let providerNoticeText = $derived(selectedCatalogItem?.notice?.text || '')
   let providerNoticeApiKeyUrl = $derived(selectedCatalogItem?.notice?.apiKeyUrl || '')

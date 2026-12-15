@@ -150,7 +150,7 @@
               emoji: '💰',
             }
           : colorClassesFor((quota.colorPercentage as number | undefined) ?? quota.remainingPct)}
-        {@const countdown = formatResetTime(quota.resetAt)}
+        {@const countdown = formatResetTime(quota.resetAt, locale())}
         {@const resetDisplay = (quota.emptyMessage as string | undefined) || formatResetTimeDisplay(quota.resetAt, locale())}
         {@const recurring = quota.recurring !== false}
         {@const countdownLabel = recurring ? `in ${countdown}` : `expires in ${countdown}`}

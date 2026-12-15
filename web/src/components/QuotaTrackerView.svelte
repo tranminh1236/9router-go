@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from '../lib/i18n.svelte'
+  import { ApiError } from '../api/runtime'
   // Port of Next.js ProviderLimits page logic for the Go dashboard quota page.
   // Matches upstream behavior: paginated provider fetch, per-connection quota
   // fetch + localStorage cache, auto-refresh w/ countdown + page visibility,
@@ -98,7 +99,21 @@
   let connections = $state<ProviderConnection[]>([])
   let quotaData = $state<Record<string, QuotaEntry>>({})
   let quotaLoading = $state<Record<string, boolean>>({})
-  let quotaErrors = $state<Record<string, string>>({})
+  let quotaErrors = $state<Record<string, { status?: number; detail: string } | null>>({})
+  let connectionsError = $state<string | null>(null)
+
+  function recordQuotaError(id: string, error: unknown) {
+    const status = error instanceof ApiError ? error.status : undefined
+    const detail = error instanceof Error ? error.message : String(error)
+    if (status === 404) return
+    quotaErrors = { ...quotaErrors, [id]: { status, detail } }
+  }
+
+  function quotaErrorLabel(status?: number): string {
+    if (status === 429) return t('Rate limited')
+    if (status === 401 || status === 403) return t('Authentication failed')
+    return t('Failed to fetch quota')
+  }
   // MiniMax Code daily check-in: last outcome per account + per-row busy flag.
   let minimaxCheckins = $state<Record<string, MiniMaxCheckinResult>>({})
   let minimaxCheckinBusy = $state<Record<string, boolean>>({})
@@ -211,17 +226,13 @@
           raw: data,
         }
         quotaData = { ...quotaData, [target.id]: quotaEntry }
-        quotaErrors = { ...quotaErrors, [target.id]: '' }
+        quotaErrors = { ...quotaErrors, [target.id]: null }
         quotaLoading = { ...quotaLoading, [target.id]: false }
         setQuotaCache(target.id, quotaEntry)
       },
       onError: (target, error) => {
         quotaLoading = { ...quotaLoading, [target.id]: false }
-        const message = error instanceof Error ? error.message : String(error)
-        // 404-style: the connection was deleted underneath the page, which is
-        // not a failure worth showing on a row that is about to disappear.
-        if (message.toLowerCase().includes('not found')) return
-        quotaErrors = { ...quotaErrors, [target.id]: message || 'Failed to fetch quota' }
+        recordQuotaError(target.id, error)
       },
     })
   }
@@ -368,34 +379,24 @@
   }
   // ─── Data loading ──────────────────────────────────────────────────────────
   async function fetchConnections(targetPage: number, signal: AbortSignal): Promise<ProviderConnection[]> {
-    try {
-      const params = new URLSearchParams({
-        page: String(targetPage),
-        pageSize: String(pageSize),
-        accountStatus: accountFilter,
-        sort: 'priority',
-      })
-      if (providerFilter !== 'all') {
-        params.set('provider', providerFilter)
-      }
-      const data = await api.getProvidersClientPage(params.toString(), signal)
-      if (signal.aborted) return []
-      const connectionList = data.connections || []
-      connections = connectionList
-      providerOptions = getProviderOptions(data.providerOptions)
-      pagination = getSafePagination(data.pagination, pageSize)
-      totals = getSafeTotals(data.totals, connectionList.length, pagination.total)
-      page = data.pagination?.page || targetPage
-      return connectionList
-    } catch (error) {
-      if (signal.aborted) return []
-      console.error('Error fetching connections:', error)
-      connections = []
-      providerOptions = []
-      pagination = { page: 1, pageSize, total: 0, totalPages: 1 }
-      totals = { eligibleConnections: 0, providerFilteredConnections: 0 }
-      return []
+    const params = new URLSearchParams({
+      page: String(targetPage),
+      pageSize: String(pageSize),
+      accountStatus: accountFilter,
+      sort: 'priority',
+    })
+    if (providerFilter !== 'all') {
+      params.set('provider', providerFilter)
     }
+    const data = await api.getProvidersClientPage(params.toString(), signal)
+    if (signal.aborted) return []
+    const connectionList = data.connections || []
+    connections = connectionList
+    providerOptions = getProviderOptions(data.providerOptions)
+    pagination = getSafePagination(data.pagination, pageSize)
+    totals = getSafeTotals(data.totals, connectionList.length, pagination.total)
+    page = data.pagination?.page || targetPage
+    return connectionList
   }
 
   // Refreshes one connection on its own. The per-row button must not cancel the
@@ -407,7 +408,7 @@
     { force = false }: { force?: boolean } = {},
   ): Promise<void> {
     quotaLoading = { ...quotaLoading, [connectionId]: true }
-    quotaErrors = { ...quotaErrors, [connectionId]: '' }
+    quotaErrors = { ...quotaErrors, [connectionId]: null }
     const controller = new AbortController()
 
     await runQuotaFetchCycle<ConnectionUsageResponse>({
@@ -424,17 +425,13 @@
           raw: data,
         }
         quotaData = { ...quotaData, [target.id]: quotaEntry }
-        quotaErrors = { ...quotaErrors, [target.id]: '' }
+        quotaErrors = { ...quotaErrors, [target.id]: null }
         quotaLoading = { ...quotaLoading, [target.id]: false }
         setQuotaCache(target.id, quotaEntry)
       },
       onError: (target, error) => {
         quotaLoading = { ...quotaLoading, [target.id]: false }
-        const message = error instanceof Error ? error.message : String(error)
-        // 404-style: the connection is gone, which is not a failure worth
-        // showing on a row that is about to disappear.
-        if (message.toLowerCase().includes('not found')) return
-        quotaErrors = { ...quotaErrors, [target.id]: message || 'Failed to fetch quota' }
+        recordQuotaError(target.id, error)
       },
     })
   }
@@ -493,14 +490,18 @@
     try {
       const visible = await fetchConnections(page, signal)
       if (signal.aborted) return
+      connectionsError = null
       connectionsLoading = false
       const targets = shouldFetch ? visible.filter(shouldFetch) : visible
       await fetchQuotasFor(targets, visible, force, signal)
     } catch (error) {
+      if (signal.aborted) return
+      connectionsError = error instanceof Error ? error.message : String(error)
       console.error('Error loading quota page:', error)
     } finally {
       if (quotaCycleController === controller) {
         quotaCycleController = null
+        connectionsLoading = false
         refreshingAll = false
       }
     }
@@ -883,25 +884,26 @@
   />
 
   <!-- Empty states -->
-  {#if !connectionsLoading && !hasEligibleConnections}
-    <div
-      class="rounded-xl border border-border-subtle bg-surface p-12 text-center shadow-[var(--shadow-soft)]"
-    >
-      <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
-        {emptyState.icon}
-      </span>
-      <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
-      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
+  {#if connectionsError}
+    <div role="alert" class="rounded-xl border border-danger/30 bg-surface p-4 text-sm">
+      <p>{t('Could not load quota accounts.')}</p>
+      {#if connections.length}
+        <p class="text-xs text-text-muted">{t('Showing quota accounts from the last successful read.')}</p>
+      {/if}
+      <p class="break-words text-xs text-text-muted">{connectionsError}</p>
+      <button type="button" disabled={refreshingAll} onclick={() => refreshAll(true)}
+        class="mt-2 rounded-lg border border-border px-3 py-1.5">{t('Retry')}</button>
     </div>
-  {:else if !connectionsLoading && !hasVisibleConnections}
+  {/if}
+  {#if !connectionsLoading && !connectionsError && (!hasEligibleConnections || !hasVisibleConnections)}
     <div
       class="rounded-xl border border-border-subtle bg-surface p-12 text-center shadow-[var(--shadow-soft)]"
     >
       <span class="material-symbols-outlined text-[64px] text-text-muted opacity-20">
         {emptyState.icon}
       </span>
-      <h3 class="mt-4 text-lg font-semibold text-text-main">{emptyState.title}</h3>
-      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{emptyState.description}</p>
+      <h3 class="mt-4 text-lg font-semibold text-text-main">{t(emptyState.title)}</h3>
+      <p class="mx-auto mt-2 max-w-md text-sm text-text-muted">{t(emptyState.description)}</p>
     </div>
   {:else}
     <!-- Provider groups: collapsible sections, two columns per section -->
@@ -1233,11 +1235,14 @@
               </div>
             {:else if error}
               <div class="py-5 text-center">
-                <p class="text-xs text-text-muted" role="alert">{t(error)}</p>
+                <p class="text-xs text-text-muted" role="alert">{quotaErrorLabel(error.status)}</p>
+                {#if error.detail}
+                  <p class="break-words text-xs text-text-muted">{error.detail}</p>
+                {/if}
               </div>
             {:else if quota?.message}
               <div class="py-5 text-center">
-                <p class="text-xs text-text-muted">{t(quota.message)}</p>
+                <p class="break-words text-xs text-text-muted">{quota.message}</p>
               </div>
             {:else}
               <QuotaTable

@@ -22,7 +22,8 @@ export function createEscapeStack(target: KeydownTarget): EscapeStack {
   const handlers: EscapeHandler[] = []
 
   const onKeydown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || handlers.length === 0) return
+    if (e.defaultPrevented || e.key !== 'Escape' || handlers.length === 0) return
+    e.preventDefault()
     handlers[handlers.length - 1]()
   }
 

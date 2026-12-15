@@ -29,7 +29,7 @@
         rel="noopener noreferrer"
         class="inline-flex justify-center rounded bg-blue-500 px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-blue-600 sm:py-0.5"
       >
-        Get API Key →
+        {t('Get API Key →')}
       </a>
     {/if}
   </div>

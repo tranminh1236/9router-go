@@ -2,7 +2,7 @@
   import { t } from '../i18n.svelte'
   // Port of decolua/9router src/shared/components/Modal.js
   import type { Snippet } from 'svelte'
-  import { pushEscapeHandler } from './escapeStack'
+  import { modalFocus } from './modalFocus'
   import LanguageSelect from './LanguageSelect.svelte'
 
   const titleId = $props.id()
@@ -16,6 +16,7 @@
     closeOnOverlay = true,
     showTrafficLights = true,
     showLanguage = false,
+    initialFocus,
     class: klass = '',
     children,
     footer
@@ -28,6 +29,7 @@
     closeOnOverlay?: boolean
     showTrafficLights?: boolean
     showLanguage?: boolean
+    initialFocus?: string
     class?: string
     children?: Snippet
     footer?: Snippet
@@ -41,22 +43,6 @@
     full: 'max-w-4xl'
   }
 
-  // Lock background scroll while the modal is open.
-  $effect(() => {
-    if (!isOpen) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = previous
-    }
-  })
-
-  // Escape closes only the topmost dialog, so a dialog opened over this one
-  // (a picker, a confirm) is dismissed without taking this one with it.
-  $effect(() => {
-    if (!isOpen) return
-    return pushEscapeHandler(() => onClose?.())
-  })
 </script>
 
 {#if isOpen}
@@ -65,14 +51,16 @@
     <div
       class="absolute inset-0 bg-black/50 backdrop-blur-[2px] fade-in"
       onclick={closeOnOverlay ? () => onClose?.() : undefined}
-      onkeydown={(e) => e.key === 'Escape' && onClose?.()}
       role="presentation"
     ></div>
 
     <div
       role="dialog"
+      tabindex="-1"
+      use:modalFocus={{ close: () => onClose?.(), initial: initialFocus }}
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : t('Dialog')}
       class="relative w-full bg-surface border border-border rounded-2xl shadow-[var(--shadow-elevated)] fade-in {sizes[size]} {klass}"
     >
       {#if title || showTrafficLights || showLanguage}

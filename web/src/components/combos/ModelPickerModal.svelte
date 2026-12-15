@@ -20,7 +20,8 @@
   import { EMPTY_PICKER_EXTRAS, loadPickerExtras } from './pickerExtras'
   import { emailPrivacy, formatEmailLabel } from '../../lib/privacy'
   import { parseSearchQuery } from '../../lib/modelSearchFilter'
-  import { pushEscapeHandler } from '../../lib/ui/escapeStack'
+  import { modalFocus } from '../../lib/ui/modalFocus'
+  const titleId = $props.id()
 
   interface Props {
     isOpen: boolean
@@ -94,14 +95,6 @@
     }
   })
 
-  // The picker opens over Create/Edit Combo. Registering on the shared stack
-  // makes Escape close the picker alone; without it the dialog underneath
-  // took the key and closed, leaving the picker floating over nothing.
-  $effect(() => {
-    if (!isOpen) return
-    return pushEscapeHandler(() => onClose())
-  })
-
   let groups = $derived(
     resolveModelPickerGroups(connections, providerNodes, {
       modelAliases: modelAliases ?? fetchedExtras.modelAliases,
@@ -141,6 +134,9 @@
     <div
       class="relative w-full max-w-md bg-surface border border-border-subtle rounded-[14px] shadow-[var(--shadow-elev)] fade-in overflow-hidden flex flex-col max-h-[85vh] z-10 p-4!"
       role="dialog"
+      tabindex="-1"
+      use:modalFocus={{ close: onClose, initial: 'input[type="text"]' }}
+      aria-labelledby={titleId}
       aria-modal="true"
     >
       <!-- Header (traffic lights + title) -->
@@ -159,7 +155,7 @@
             <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
             <div class="w-4 h-4 rounded-full bg-[#3a3a3a]/20 dark:bg-white/15 cursor-not-allowed"></div>
           </div>
-          <h2 class="text-lg font-semibold text-text-main">
+          <h2 id={titleId} class="text-lg font-semibold text-text-main">
             {target === 'vision'
               ? t('Add Vision Model')
               : target === 'audio'

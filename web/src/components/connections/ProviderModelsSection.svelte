@@ -1533,7 +1533,7 @@
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-3">
-          <h2 class="text-lg font-semibold">Available Models</h2>
+          <h2 class="text-lg font-semibold">{t('Available Models')}</h2>
           {#if providerThinkingLevels}
             <select
               aria-label="Provider thinking mode"
@@ -1818,7 +1818,7 @@
     <!-- Header -->
     <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-3">
-        <h2 class="text-lg font-semibold">Available Models</h2>
+        <h2 class="text-lg font-semibold">{t('Available Models')}</h2>
         {#if modelDeprecationCount > 0}
           <span
             class="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning border border-warning/25"

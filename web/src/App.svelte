@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from './lib/i18n.svelte'
-  import { onMount, tick } from 'svelte'
+  import { onMount } from 'svelte'
+  import { modalFocus } from './lib/ui/modalFocus'
   import { Loader2 } from 'lucide-svelte'
   import {
     api,
@@ -106,21 +107,16 @@
   let isCreateComboOpen = $state(false)
   let isMobileMenuOpen = $state(false)
 
-  async function toggleMobileMenu() {
-    if (isMobileMenuOpen) return closeMobileMenu()
-    isMobileMenuOpen = true
-    await tick()
-    requestAnimationFrame(() => {
-      if (!isMobileMenuOpen) return
-      document.querySelector<HTMLElement>('#dashboard-sidebar nav a[href]')?.focus({ preventScroll: true })
-    })
+  function closeMobileMenu() {
+    isMobileMenuOpen = false
   }
 
-  function closeMobileMenu() {
-    if (!isMobileMenuOpen) return
-    isMobileMenuOpen = false
-    document.getElementById('dashboard-menu-toggle')?.focus()
-  }
+  $effect(() => {
+    const desktop = matchMedia('(min-width: 64rem)')
+    const closeOnDesktop = () => { if (desktop.matches) closeMobileMenu() }
+    desktop.addEventListener('change', closeOnDesktop)
+    return () => desktop.removeEventListener('change', closeOnDesktop)
+  })
   // The global search palette. Ctrl+K / Cmd+K anywhere in the dashboard opens
   // it, which is why the listener lives here rather than in a component that
   // would have to be mounted first.
@@ -262,7 +258,6 @@
     // The guard on the modifier is what keeps a bare "k" from opening it while
     // the operator types in a field.
     function handlePaletteShortcut(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.defaultPrevented) closeMobileMenu()
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
         isPaletteOpen = !isPaletteOpen
@@ -480,7 +475,6 @@
       <div
         class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
         onclick={closeMobileMenu}
-        onkeydown={(e) => e.key === 'Escape' && closeMobileMenu()}
         role="button"
         tabindex="-1"
         aria-label={t('Close menu backdrop')}
@@ -496,6 +490,11 @@
          where the drawer becomes the static column. -->
     <div
       id="dashboard-sidebar"
+      role={isMobileMenuOpen ? 'dialog' : undefined}
+      aria-modal={isMobileMenuOpen || undefined}
+      aria-label={isMobileMenuOpen ? t('Main navigation') : undefined}
+      tabindex={isMobileMenuOpen ? -1 : undefined}
+      use:modalFocus={isMobileMenuOpen ? { close: closeMobileMenu, initial: 'nav a[href]' } : null}
       class="fixed inset-y-0 left-0 z-50 lg:static lg:z-auto {isMobileMenuOpen ? 'block' : 'hidden lg:block'}"
     >
       <Sidebar
@@ -550,7 +549,7 @@
         pageDescription={pageMeta[activeTab]?.description}
         selectedProvider={selectedProviderMeta}
         onBackToProviders={() => navigate('connections', false, null)}
-        onMenuClick={toggleMobileMenu}
+        onMenuClick={() => (isMobileMenuOpen = !isMobileMenuOpen)}
         menuOpen={isMobileMenuOpen}
         onLogout={() => {
           isAuthenticatedState = false

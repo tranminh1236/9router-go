@@ -1,24 +1,26 @@
 // Percentage and reset-time formatting.
 import type { NormalizedQuota } from './types'
 
-export function formatResetTime(date?: string | Date | null): string {
+export function formatResetTime(date?: string | Date | null, locale = 'en-US'): string {
   if (!date) return '-'
   try {
     const resetDate = typeof date === 'string' ? new Date(date) : date
     const now = new Date()
     const diffMs = resetDate.getTime() - now.getTime()
-    if (diffMs <= 0) return '-'
+    if (!Number.isFinite(diffMs) || diffMs <= 0) return '-'
+    const minutes = (value: number) => locale === 'vi-VN' ? `${value} phút` : `${value}m`
+    const hours = (value: number) => locale === 'vi-VN' ? `${value} giờ` : `${value}h`
 
     const totalMinutes = Math.ceil(diffMs / (1000 * 60))
-    if (totalMinutes < 60) return `${totalMinutes}m`
+    if (totalMinutes < 60) return minutes(totalMinutes)
 
     const totalHours = Math.floor(totalMinutes / 60)
     const remainingMinutes = totalMinutes % 60
-    if (totalHours < 24) return `${totalHours}h ${remainingMinutes}m`
+    if (totalHours < 24) return `${hours(totalHours)} ${minutes(remainingMinutes)}`
 
     const days = Math.floor(totalHours / 24)
     const remainingHours = totalHours % 24
-    return `${days}d ${remainingHours}h ${remainingMinutes}m`
+    return `${days}${locale === 'vi-VN' ? ' ngày' : 'd'} ${hours(remainingHours)} ${minutes(remainingMinutes)}`
   } catch {
     return '-'
   }
@@ -33,11 +35,13 @@ export function formatResetTimeDisplay(resetTime?: string | Date | null, locale 
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
     const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
+    const afterTomorrow = new Date(today)
+    afterTomorrow.setDate(afterTomorrow.getDate() + 2)
 
     let dayStr: string
     if (date >= today && date < tomorrow) {
       dayStr = locale === 'vi-VN' ? 'Hôm nay' : 'Today'
-    } else if (date >= tomorrow && date < new Date(tomorrow.getTime() + 24 * 60 * 60 * 1000)) {
+    } else if (date >= tomorrow && date < afterTomorrow) {
       dayStr = locale === 'vi-VN' ? 'Ngày mai' : 'Tomorrow'
     } else {
       dayStr = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })

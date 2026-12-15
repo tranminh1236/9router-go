@@ -168,12 +168,16 @@ const PERIOD_PATTERN = /^(\d{1,5})([dh])$/
 // periodLabel names any window the server accepts, including a custom one. A
 // value that is neither preset nor custom is still shown verbatim rather than
 // blank, so the control can never render an empty selection.
-export function periodLabel(period: Period): string {
+export function periodLabel(
+  period: Period,
+  translate: (message: string, values?: Record<string, string>) => string =
+    (message, values) => values ? message.replace('{count}', values.count) : message,
+): string {
   const preset = PERIODS.find((p) => p.value === period)
-  if (preset) return preset.label
+  if (preset) return translate(preset.label)
   const match = PERIOD_PATTERN.exec(period)
   if (!match) return period
-  return match[2] === 'd' ? `Last ${match[1]} days` : `Last ${match[1]} hours`
+  return translate(match[2] === 'd' ? 'Last {count} days' : 'Last {count} hours', { count: match[1] })
 }
 
 // normalizeCustomPeriod turns free text into the <n>d / <n>h form the server
@@ -218,8 +222,8 @@ export function providerDisplayName(
   return cat?.name || id
 }
 
-export function fmt(n?: number): string {
-  return (n || 0).toLocaleString()
+export function fmt(n?: number, locale?: string): string {
+  return (n || 0).toLocaleString(locale)
 }
 
 export function cachedTokensFor(detail: RequestDetailItem): number {

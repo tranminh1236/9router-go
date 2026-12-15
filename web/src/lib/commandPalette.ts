@@ -135,6 +135,7 @@ export interface PaletteQuery {
   text: string
   /** Caps the result list so a one-character query cannot render 7,000 rows. */
   limit?: number
+  localizedText?: (row: PaletteRow) => string
 }
 
 export interface PaletteResult {
@@ -150,7 +151,7 @@ export interface PaletteResult {
  * Nav and settings rows are ranked first: an operator typing a tab name wants
  * the tab, not the 400 models whose id happens to contain the same letters.
  */
-export function searchPalette({ text, limit = 40 }: PaletteQuery): PaletteResult {
+export function searchPalette({ text, limit = 40, localizedText }: PaletteQuery): PaletteResult {
   const index = buildPaletteIndex()
   const terms = text.toLowerCase().split(/\s+/).filter(Boolean)
   if (terms.length === 0) {
@@ -159,9 +160,10 @@ export function searchPalette({ text, limit = 40 }: PaletteQuery): PaletteResult
   const groupRank: Record<PaletteGroup, number> = { nav: 0, settings: 1, provider: 2, model: 3 }
   const matched: PaletteRow[] = []
   for (const row of index) {
+    const translated = localizedText && row.group !== 'model' ? localizedText(row).toLowerCase() : ''
     let ok = true
     for (const term of terms) {
-      if (!row.search.includes(term)) {
+      if (!row.search.includes(term) && !translated.includes(term)) {
         ok = false
         break
       }

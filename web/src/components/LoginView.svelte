@@ -15,9 +15,11 @@
   let showPassword = $state(false)
   let isLoading = $state(false)
   let errorMessage = $state('')
+  let remainingBeforeLock = $state<number | null>(null)
   let resetHint = $state('')
   let retryAfter = $state(0)
   let hasPassword = $state<boolean | null>(null)
+  let initialPasswordSet = $state(false)
   let authMode = $state('password')
   let ssoType = $state('oidc')
   let oidcConfigured = $state(false)
@@ -84,6 +86,7 @@
           return
         }
         hasPassword = !!data.hasPassword
+        initialPasswordSet = data.initialPasswordSet === true
         // The wizard applies only on a fresh install opened from the machine
         // itself: no stored hash, no INITIAL_PASSWORD, loopback peer. A remote
         // browser on a fresh install sees the normal login (the server refuses
@@ -129,11 +132,12 @@
   // attribute was refused. Asking for focus after mount gets the same result
   // without asking the browser to arbitrate.
   function focusPasswordField() {
-    document.querySelector<HTMLElement>('#login-password')?.focus()
+    document.querySelector<HTMLElement>('[data-login-focus]')?.focus()
   }
 
   type LoginFailure = Error & {
     retryAfter?: number
+    remainingBeforeLock?: number
     resetHint?: string
     mustChangePassword?: boolean
   }
@@ -144,6 +148,7 @@
 
     isLoading = true
     errorMessage = ''
+    remainingBeforeLock = null
     resetHint = ''
 
     try {
@@ -166,7 +171,12 @@
         mustChange = true
         errorMessage = err instanceof Error ? err.message : 'Default password must be changed before remote access.'
       } else {
-        errorMessage = err instanceof Error ? err.message : 'Invalid password'
+        if (typeof failure?.remainingBeforeLock === 'number') {
+          remainingBeforeLock = failure.remainingBeforeLock
+          errorMessage = 'Invalid password'
+        } else {
+          errorMessage = err instanceof Error ? err.message : 'Invalid password'
+        }
         if (typeof failure?.retryAfter === 'number') retryAfter = failure.retryAfter
         if (typeof failure?.resetHint === 'string') resetHint = failure.resetHint
       }
@@ -218,6 +228,8 @@
     // carries both, so a half-finished wizard never stores a password without
     // the mode it was chosen for.
     setupStep = 'mode'
+    await tick()
+    focusPasswordField()
     isLoading = false
   }
 
@@ -388,11 +400,10 @@
                 disabled={isLoading || skipLoading}
                 class="text-xs text-text-muted hover:text-text-main transition-colors cursor-pointer"
               >
-                {skipLoading ? 'Skipping...' : 'Skip — keep the default password (123456)'}
+                {skipLoading ? t('Skipping...') : t('Skip — keep the default password (123456)')}
               </button>
               <p class="text-xs text-center text-text-muted">
-                Step 1 of 2. This is accepted from the local machine only, while no
-                password is stored.
+                {t('Step 1 of 2. Set a password from this machine while no password is stored.')}
               </p>
             </form>
           {:else}
@@ -410,6 +421,7 @@
                   <input
                     type="radio"
                     name="setup-mode"
+                    data-login-focus
                     class="mt-0.5"
                     checked={!advancedChoice}
                     onchange={() => (advancedChoice = false)}
@@ -417,8 +429,7 @@
                   <span class="flex flex-col gap-0.5">
                     <span class="text-sm font-medium text-text-main">{t('Personal')}</span>
                     <span class="text-xs text-text-muted">
-                      Just me. Plans, budgets and prompt presets are hidden from the
-                      sidebar — fewer surfaces to think about. Nothing is removed.
+                      {t('For personal use. Plans, budgets and prompt presets are hidden from the sidebar.')}
                     </span>
                   </span>
                 </label>
@@ -437,8 +448,7 @@
                   <span class="flex flex-col gap-0.5">
                     <span class="text-sm font-medium text-text-main">{t('Advanced / sharing keys')}</span>
                     <span class="text-xs text-text-muted">
-                      Keys for other people. Plans, per-key budgets, usage export and
-                      prompt presets are on.
+                      {t('Share keys with others. Plans, per-key budgets, usage export and prompt presets are enabled.')}
                     </span>
                   </span>
                 </label>
@@ -460,16 +470,18 @@
               </button>
               <button
                 type="button"
-                onclick={() => {
+                onclick={async () => {
                   errorMessage = ''
                   setupStep = 'password'
+                  await tick()
+                  focusPasswordField()
                 }}
                 class="text-xs text-text-muted hover:text-text-main transition-colors cursor-pointer"
               >
                 {t('Back')}
               </button>
               <p class="text-xs text-center text-text-muted">
-                Step 2 of 2. You can change this later in Settings &rarr; Sidebar.
+                {t('Step 2 of 2. You can change this later in Settings → Sidebar.')}
               </p>
             </form>
           {/if}
@@ -547,7 +559,7 @@
                 {/if}
 
                 <div class="flex flex-col gap-2">
-                  <label for="login-password" class="text-sm font-medium text-text-main">Password</label>
+                  <label for="login-password" class="text-sm font-medium text-text-main">{t('Password')}</label>
                   <div class="relative">
                     <input
                       id="login-password"
@@ -570,11 +582,15 @@
                     </button>
                   </div>
                   {#if errorMessage}
-                    <p class="text-xs text-red-500" role="alert">{t(errorMessage)}</p>
+                    <p class="text-xs text-red-500" role="alert">
+                      {remainingBeforeLock === null
+                        ? t(errorMessage)
+                        : t(remainingBeforeLock === 1 ? 'Invalid password. {count} attempt left.' : 'Invalid password. {count} attempts left.', { count: remainingBeforeLock })}
+                    </p>
                   {/if}
                   {#if retryAfter > 0}
                     <p class="text-xs text-amber-600 dark:text-amber-400">
-                      Locked. Retry in <span class="font-mono">{retryAfter}s</span>.
+                      {t('Locked. Retry in {seconds}s.', { seconds: retryAfter })}
                     </p>
                   {/if}
                   {#if resetHint}
@@ -591,16 +607,16 @@
                     <span class="inline-block animate-spin rounded-full h-4 w-4 border-2 border-white/20 border-t-white"></span>
                     <span>{t('Logging in...')}</span>
                   {:else if retryAfter > 0}
-                    <span>Wait {retryAfter}s</span>
+                    <span>{t('Wait {seconds}s', { seconds: retryAfter })}</span>
                   {:else}
                     <span>{t('Login')}</span>
                   {/if}
                 </button>
 
-                <p class="text-xs text-center text-text-muted mt-2">
-                  Default password is <code class="bg-surface-2 px-1.5 py-0.5 rounded text-text-main font-mono">123456</code>
-                </p>
-                {#if hasPassword === false}
+                {#if hasPassword === false && !initialPasswordSet}
+                  <p class="text-xs text-center text-text-muted mt-2">
+                    {t('Default password is {password}.', { password: '123456' })}
+                  </p>
                   <p class="text-xs text-center text-amber-600 dark:text-amber-400">
                     {t('Security risk: no password set. You will be asked to set one when logging in remotely.')}
                   </p>

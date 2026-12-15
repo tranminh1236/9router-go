@@ -254,21 +254,21 @@
               </td>
               <td class="py-3 px-4 text-right">
                 <div class="flex flex-col items-end">
-                  <span>{fmt(getInputTokens(item.tokens))}</span>
+                  <span>{fmt(getInputTokens(item.tokens), locale())}</span>
                   {#if item.tokens?.saved_tokens}
-                    <span title={`Saved ${fmt(item.tokens.saved_tokens)} tokens`}>
+                    <span title={`Saved ${fmt(item.tokens.saved_tokens, locale())} tokens`}>
                       <Badge variant="success" size="sm" class="text-[10px] px-1.5 py-0 font-semibold">
-                        {item.tokens.saved_percent ? `-${item.tokens.saved_percent}% RTK` : `saved ${fmt(item.tokens.saved_tokens)}`}
+                        {item.tokens.saved_percent ? `-${item.tokens.saved_percent}% RTK` : `saved ${fmt(item.tokens.saved_tokens, locale())}`}
                       </Badge>
                     </span>
                   {/if}
                 </div>
               </td>
               <td class="py-3 px-4 text-right text-success">
-                {fmt(getOutputTokens(item.tokens))}
+                {fmt(getOutputTokens(item.tokens), locale())}
               </td>
               <td class="py-3 px-4 text-right text-info">
-                {fmt(cachedTokensFor(item))}
+                {fmt(cachedTokensFor(item), locale())}
               </td>
               <td class="py-3 px-4 text-right font-mono text-emerald-500 text-[11px]">
                 {item.cost ? costIn(item.cost, 4) : '—'}
@@ -476,27 +476,27 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 font-code">
               <span class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-bold">
-                Total In: {fmt(promptTokens)}
+                Total In: {fmt(promptTokens, locale())}
               </span>
               {#if cacheRead > 0}
                 <span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-xs font-bold">
-                  Cache Read: {fmt(cacheRead)}
+                  Cache Read: {fmt(cacheRead, locale())}
                   {#if promptTokens > 0}
                     <span class="font-normal opacity-85 font-sans text-[11px]">({Math.min(100, Math.round((cacheRead / promptTokens) * 100))}%)</span>
                   {/if}
                 </span>
               {/if}
               <span class="px-2 py-0.5 rounded bg-surface-3 text-text-muted text-xs">
-                Cache Write: {selectedDetail.tokens.cache_creation_input_tokens ? fmt(selectedDetail.tokens.cache_creation_input_tokens) : 'N/A'}
+                Cache Write: {selectedDetail.tokens.cache_creation_input_tokens ? fmt(selectedDetail.tokens.cache_creation_input_tokens, locale()) : 'N/A'}
                 {#if cacheWrite5m > 0 || cacheWrite1h > 0}
                   <span class="font-normal opacity-85 font-sans text-[11px]">
-                    (5m: {fmt(cacheWrite5m)} &middot; 1h: {fmt(cacheWrite1h)})
+                    (5m: {fmt(cacheWrite5m, locale())} &middot; 1h: {fmt(cacheWrite1h, locale())})
                   </span>
                 {/if}
               </span>
               {#if savedTokens > 0}
                 <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-700 dark:text-purple-300 text-xs font-bold">
-                  Compressed: {fmt(fromTokens)} &rarr; {fmt(promptTokens)} ({savedPct}% saved)
+                  Compressed: {fmt(fromTokens, locale())} &rarr; {fmt(promptTokens, locale())} ({savedPct}% saved)
                 </span>
               {/if}
             </div>
@@ -509,11 +509,11 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 font-code">
               <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-bold">
-                Total Out: {fmt(compTokens)}
+                Total Out: {fmt(compTokens, locale())}
               </span>
               {#if reasoningTokens > 0}
                 <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-bold">
-                  Reasoning: {fmt(reasoningTokens)}
+                  Reasoning: {fmt(reasoningTokens, locale())}
                 </span>
               {/if}
             </div>

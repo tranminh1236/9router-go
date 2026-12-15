@@ -40,28 +40,31 @@ const COMPACT_TOKEN_UNITS = [
 
 export function fmtTokens(n?: number, locale = 'en', force = false): string {
   const v = n || 0;
-  if (!force && !isCompactUnitsEnabled()) return v.toLocaleString();
+  if (!force && !isCompactUnitsEnabled()) return v.toLocaleString(locale);
   const zh = String(locale).startsWith('zh');
   if (zh) {
     if (v >= 1e8) return `${(v / 1e8).toFixed(1)}亿`;
     if (v >= 1e4) return `${(v / 1e4).toFixed(1)}万`;
-    return v.toLocaleString();
+    return v.toLocaleString(locale);
   }
   const abs = Math.abs(v);
   const sign = v < 0 ? '-' : '';
+  const decimal = (value: number) => Number(value.toFixed(1)).toLocaleString(locale, {
+    minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false,
+  });
   for (let i = 0; i < COMPACT_TOKEN_UNITS.length; i++) {
     const { value, suffix } = COMPACT_TOKEN_UNITS[i];
     if (abs >= value) {
       const scaled = abs / value;
       if (Number(scaled.toFixed(1)) >= 1000 && i > 0) {
         const upper = COMPACT_TOKEN_UNITS[i - 1];
-        return `${sign}${(abs / upper.value).toFixed(1)}${upper.suffix}`;
+        return `${sign}${decimal(abs / upper.value)}${upper.suffix}`;
       }
-      return `${sign}${scaled.toFixed(1)}${suffix}`;
+      return `${sign}${decimal(scaled)}${suffix}`;
     }
   }
   if (Math.round(abs) >= 1000) {
-    return `${sign}1.0K`;
+    return `${sign}${decimal(1)}K`;
   }
-  return v.toLocaleString();
+  return v.toLocaleString(locale);
 }

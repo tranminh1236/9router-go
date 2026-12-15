@@ -57,12 +57,21 @@
   }
 
   function run(action: () => void): void {
+    trigger?.focus()
     open = false
     action()
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (!open && event.key === 'ArrowDown' && event.currentTarget === trigger) {
+      event.preventDefault()
+      open = true
+      requestAnimationFrame(() => panel?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus())
+      return
+    }
     if (event.key === 'Escape') {
+      if (!open) return
+      event.preventDefault()
       open = false
       trigger?.focus()
       return

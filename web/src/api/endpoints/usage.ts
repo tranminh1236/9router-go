@@ -62,20 +62,14 @@ const usageEndpoints = {
     pagination?: { page: number; pageSize: number; total: number; totalPages: number }
     totals?: { eligibleConnections: number; providerFilteredConnections: number }
   }> => {
-    try {
-      const res = await request<{
-        connections: ProviderConnection[]
-        providerOptions?: string[]
-        pagination?: { page: number; pageSize: number; total: number; totalPages: number }
-        totals?: { eligibleConnections: number; providerFilteredConnections: number }
-      }>(`/api/providers/client${query ? `?${query}` : ''}`, { signal })
-      if (res && res.connections) {
-        return { ...res, connections: res.connections.map(normalizeConnection) }
-      }
-    } catch {}
-    signal?.throwIfAborted()
-    const fallback = await usageEndpoints.getProvidersClient(signal)
-    return { connections: fallback.connections }
+    const res = await request<{
+      connections: ProviderConnection[]
+      providerOptions?: string[]
+      pagination?: { page: number; pageSize: number; total: number; totalPages: number }
+      totals?: { eligibleConnections: number; providerFilteredConnections: number }
+    }>(`/api/providers/client${query ? `?${query}` : ''}`, { signal })
+    if (!Array.isArray(res?.connections)) throw new Error('Invalid quota account list')
+    return { ...res, connections: res.connections.map(normalizeConnection) }
   },
   // The quota tracker cancels a superseded pass with `signal`: the reading it
   // would receive belongs to a page the user has already navigated away from.
@@ -86,7 +80,7 @@ const usageEndpoints = {
   ): Promise<ConnectionUsageResponse> => {
     return request<ConnectionUsageResponse>(
       `/api/usage/${encodeURIComponent(connectionId)}${force ? '?force=1' : ''}`,
-      { signal },
+      { signal, verifySessionOn401: true },
     )
   },
   // Codex reset credits. The list is fetched when the user opens the chooser

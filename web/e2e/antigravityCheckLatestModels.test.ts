@@ -74,7 +74,7 @@ beforeAll(async () => {
       return Response.json({ error: { message: 'fixture token rejected' } }, { status: 401 })
     },
   })
-  app = await startDashboard(PORT, { binary, env: { E2E_ANTIGRAVITY_PORT: String(fixture.port) } })
+  app = await startDashboard(PORT, { binary, antigravityPort: fixture.port })
   page = app.page
   // One Antigravity connection whose Google token is already rejected — the
   // state every OAuth connection drifts into. authType oauth keeps the access
