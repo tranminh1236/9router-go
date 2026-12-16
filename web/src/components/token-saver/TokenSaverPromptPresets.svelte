@@ -78,6 +78,7 @@
         onChange={() => save({ customPromptEnabled: !settings.customPromptEnabled })} />
     </div>
     <p class="text-sm text-text-muted">{t('Add a system prompt and example conversations before the original messages.')}</p>
+    <p class="text-sm text-text-muted">{t('The active preset is sent to AI providers. Do not include secrets.')}</p>
     {#if active}
       <label class="grid gap-1 text-sm">
         {t('Active preset')}

@@ -1,10 +1,12 @@
 package usagetracker
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"9router/proxy/internal/db"
@@ -65,6 +67,57 @@ func TestTracker_Subscription(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Error("timed out waiting for subscription broadcast")
 	}
+}
+
+func TestTracker_CoalescedBroadcastKeepsConnectionName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "activity.sqlite")
+	synctest.Test(t, func(t *testing.T) {
+		database, err := db.OpenDatabase(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer database.Close()
+		if err := dbtest.CreateTables(database); err != nil {
+			t.Fatal(err)
+		}
+		repo := db.NewRepo(database)
+		if err := repo.CreateProviderConnection(context.Background(), "fixture-connection", "openai", "apikey", "Fixture account", "synthetic"); err != nil {
+			t.Fatal(err)
+		}
+		tracker := NewTracker()
+		ch, unsubscribe := tracker.Subscribe()
+		defer unsubscribe()
+
+		start := time.Now()
+		tracker.TrackPending("fixture-model", "openai", "fixture-connection", true, false)
+		time.Sleep(40 * time.Millisecond)
+		tracker.PushRecent(RecentRequest{Model: "completed-model", PromptTokens: 1}, repo)
+
+		read := func(wantCount int) {
+			t.Helper()
+			select {
+			case event := <-ch:
+				var state StreamPayload
+				if err := json.Unmarshal(event, &state); err != nil {
+					t.Fatal(err)
+				}
+				if len(state.ActiveRequests) != 1 || state.ActiveRequests[0].Account != "Fixture account" || state.ActiveRequests[0].Count != wantCount {
+					t.Fatalf("active requests = %+v, want %d under Fixture account", state.ActiveRequests, wantCount)
+				}
+				if len(state.RecentRequests) != 1 || state.RecentRequests[0].Model != "completed-model" {
+					t.Fatalf("recent requests = %+v, want completed-model", state.RecentRequests)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("timed out waiting for activity broadcast")
+			}
+		}
+		read(1)
+		if elapsed := time.Since(start); elapsed != 50*time.Millisecond {
+			t.Fatalf("broadcast after %v, want 50ms from first update", elapsed)
+		}
+		tracker.TrackPending("fixture-model", "openai", "fixture-connection", true, false)
+		read(2)
+	})
 }
 
 // The SSE stream carries the in-memory ring, which starts empty after a
