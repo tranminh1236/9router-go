@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"9router/proxy/internal/handlerutil"
 )
 
 // Claude Code: ~/.claude/settings.json, JSONC, all settings under "env".
@@ -44,6 +46,17 @@ func (a claudeAdapter) Plan(opts Options) ([]FilePlan, error) {
 		return nil, err
 	}
 	edits := claudeApplyEdits(paths.Files[0], opts)
+	if opts.CompactModel != nil {
+		model := strings.TrimSpace(*opts.CompactModel)
+		if *opts.CompactModel != "" && !handlerutil.ValidCompactModel(*opts.CompactModel) {
+			return nil, errors.New("invalid compact model")
+		}
+		compactEdits, err := claudeCompactEdits(paths.Files[0], model)
+		if err != nil {
+			return nil, err
+		}
+		edits = append(edits, compactEdits...)
+	}
 	return []FilePlan{{File: paths.Files[0], Edits: edits}}, nil
 }
 
@@ -72,7 +85,11 @@ func (a claudeAdapter) Reset(opts Options) (Result, error) {
 	if owned, err := claudePointsAtUs(paths.Files[0], opts.BaseURL); err == nil && owned {
 		edits = append(edits, Edit{KeyPath: []string{"model"}, Delete: true})
 	}
-	return applyPlans([]FilePlan{{File: paths.Files[0], Edits: edits}}, nil)
+	compactEdits, err := claudeCompactEdits(paths.Files[0], "")
+	if err != nil {
+		return Result{}, err
+	}
+	return applyPlans([]FilePlan{{File: paths.Files[0], Edits: append(edits, compactEdits...)}}, nil)
 }
 
 func isClaudeGatewayURL(rawURL, baseURL string) bool {
@@ -158,6 +175,10 @@ func (a claudeAdapter) Current(opts Options) (map[string]any, error) {
 					str, err := decodeJSONString(b[tok.off : tok.off+tok.len])
 					if err == nil {
 						switch m.key {
+						case claudeHeadersKey:
+							if model, _ := splitClaudeCompactHeader(str); model != "" {
+								res["compactModel"] = model
+							}
 						case "ANTHROPIC_BASE_URL":
 							res["baseUrl"] = str
 						case "ANTHROPIC_AUTH_TOKEN":

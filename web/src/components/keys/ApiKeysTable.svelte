@@ -2,7 +2,7 @@
   ApiKeysTable — the gateway's client tokens.
 
   Two changes in issue #224 reshaped this table. The seven per-row controls
-  (policy, rotate, reveal, copy, pause/resume, delete) collapsed into one "Menu"
+  (policy, rotate, reveal, copy, delete) collapsed into one "Menu"
   per row, and a selection checkbox per row added a batch bar, so an operator
   can pause, resume or delete many keys at once.
 
@@ -21,6 +21,7 @@
   import { notifications } from '../../lib/notifications'
   import { copyToClipboard } from '../../lib/clipboard'
   import Card from '../../lib/ui/Card.svelte'
+  import Toggle from "../../lib/ui/Toggle.svelte"
   import Menu from '../../lib/ui/Menu.svelte'
   import MenuItem from '../../lib/ui/MenuItem.svelte'
   import ApiKeyPolicyModal from './ApiKeyPolicyModal.svelte'
@@ -615,7 +616,6 @@
       </div>
     {/if}
     {#snippet keyActions(k: APIKey, fullWidth = false)}
-      {@const active = isActive(k)}
       <Menu
         label={`Actions for ${keyLabel(k)}`}
         triggerIcon="more_horiz"
@@ -644,15 +644,6 @@
             onSelect={() => handleResetQuota(k)}
           />
         {/if}
-
-        <div class="my-1 border-t border-border-subtle" role="separator"></div>
-
-        <MenuItem
-          label={active ? 'Pause key' : 'Resume key'}
-          icon={active ? 'pause' : 'play_arrow'}
-          disabled={busyId !== null}
-          onSelect={() => handleToggle(k)}
-        />
 
         <div class="my-1 border-t border-border-subtle" role="separator"></div>
 
@@ -751,6 +742,14 @@
     {/snippet}
     {#snippet policyCell(k: APIKey)}
       {@const badges = policyBadges(k)}
+      <button type="button" class="mb-1 text-xs text-brand-500 hover:underline"
+        onclick={() => (policyKey = k)}>
+        {k.access?.restricted
+          ? k.access.allow.length > 0
+            ? `${t("Allowed models")} (${k.access.allow.length})`
+            : t("Restricted model access")
+          : t("All models")}
+      </button>
       <div class="flex flex-wrap items-center gap-1">
         {#if badges.length === 0}
           <span class="text-text-subtle text-[11px]">unrestricted</span>
@@ -798,14 +797,12 @@
     {/snippet}
     {#snippet statusCell(k: APIKey)}
       {@const active = isActive(k)}
-      <span
-        class="inline-flex items-center gap-1.5 text-[11px] font-medium {active
-          ? 'text-success'
-          : 'text-text-muted'}"
-      >
-        <span class="w-1.5 h-1.5 rounded-full {active ? 'bg-success' : 'bg-danger opacity-60'}"></span>
-        {active ? t('Active') : 'Paused'}
-      </span>
+      <div class="flex items-center gap-1.5">
+        <Toggle size="sm" checked={active} disabled={busyId !== null}
+          label={`${t(active ? "Pause key" : "Resume key")} ${keyLabel(k)}`}
+          onChange={() => handleToggle(k)} />
+        <span class="text-[11px] text-text-muted">{t(active ? "Active" : "Paused")}</span>
+      </div>
     {/snippet}
     {#if visibleKeys.length === 0}
       <!-- No match. This is a different situation from having no keys at all,
@@ -886,6 +883,7 @@
                    drift from its row. -->
               {@render secretCell(k)}
               {@render policyCell(k)}
+              {@render statusCell(k)}
               {@render usageCell(k)}
               <!-- Footer actions. Regenerate sits on the left because it is the
                    one verb an operator reaches for without reading the menu;

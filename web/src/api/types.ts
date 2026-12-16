@@ -160,6 +160,7 @@ export interface ModelDeprecation {
 export type ModelDeprecationMap = Record<string, ModelDeprecation>
 
 export interface APIKey {
+  access?: { restricted: boolean; allow: string[] }
   id: string
   /**
    * The stored secret. Empty for a caller authenticated with an engine client
@@ -208,6 +209,7 @@ export interface APIKey {
 }
 
 export interface APIKeyPolicy {
+  models?: string[]
   rateLimitRpm?: number
   rateLimitRph?: number
   rateLimitRpd?: number
@@ -343,7 +345,16 @@ export interface ProviderStrategyConfig {
   [key: string]: unknown
 }
 
+export interface PromptPreset {
+  name: string
+  system: string
+  pairs: { user: string; assistant: string }[]
+}
+
 export interface Settings {
+  customPromptEnabled?: boolean
+  customPrompt?: string
+  customPromptConfig?: { active: string; presets: PromptPreset[] }
   appName?: string
   appLogoUrl?: string
   requireApiKey?: boolean

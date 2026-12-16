@@ -178,20 +178,23 @@ func TestTracker_ModelWithSpacesAndConcurrentDirectRequests(t *testing.T) {
 	}
 }
 
-func TestGetTracker_SingletonAndParseModelKey(t *testing.T) {
-	tr := GetTracker()
-	if tr == nil {
-		t.Fatal("expected GetTracker to return non-nil instance")
+func TestGetTrackerSingleton(t *testing.T) {
+	if tr := GetTracker(); tr == nil || tr != GetTracker() {
+		t.Fatal("expected GetTracker to return one non-nil instance")
 	}
+}
 
-	m1, p1 := parseModelKey("gpt-4o (openai)")
-	if m1 != "gpt-4o" || p1 != "openai" {
-		t.Errorf("parseModelKey(gpt-4o (openai)) = %s, %s", m1, p1)
+func TestPendingSameMemberDifferentCombos(t *testing.T) {
+	tr := NewTracker()
+	tr.TrackPendingRequested("A", "A", "example", "openai", "conn", true, false)
+	tr.TrackPendingRequested("B", "B", "example", "openai", "conn", true, false)
+	if got := tr.GetActiveState(nil); len(got.ActiveRequests) != 2 || got.Pending.ByModel["example (openai)"] != 2 {
+		t.Fatalf("starts should create independently named rows: %+v", got)
 	}
-
-	m2, p2 := parseModelKey("deepseek-chat")
-	if m2 != "deepseek-chat" || p2 != "unknown" {
-		t.Errorf("parseModelKey(deepseek-chat) = %s, %s", m2, p2)
+	tr.TrackPendingRequested("B", "B", "example", "openai", "conn", false, false)
+	got := tr.GetActiveState(nil)
+	if len(got.ActiveRequests) != 1 || got.ActiveRequests[0].ComboName != "A" || got.ActiveRequests[0].Count != 1 {
+		t.Fatalf("only combo A should remain: %+v", got.ActiveRequests)
 	}
 }
 

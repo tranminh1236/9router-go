@@ -277,6 +277,7 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 			}
 		}
 	}
+	out = h.TokenSaver.ApplyCustomPrompt(out, claudeNative)
 	return out, origTokens, savedTokens, savedPct
 }
 

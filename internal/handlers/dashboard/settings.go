@@ -17,6 +17,7 @@ import (
 	"9router/proxy/internal/config"
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/models"
 	"9router/proxy/internal/thinking"
 )
 
@@ -77,6 +78,27 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 	}
 	if updates == nil {
 		updates = map[string]any{}
+	}
+
+	if config, ok := updates["customPromptConfig"]; ok {
+		parsed, err := models.ParsePromptConfig(config)
+		if err != nil {
+			writePlainError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		updates["customPromptConfig"] = parsed
+	}
+	if enabled, ok := updates["customPromptEnabled"]; ok {
+		if _, valid := enabled.(bool); !valid {
+			writePlainError(w, http.StatusBadRequest, "Invalid custom prompt settings")
+			return
+		}
+	}
+	if prompt, ok := updates["customPrompt"]; ok {
+		if _, valid := prompt.(string); !valid {
+			writePlainError(w, http.StatusBadRequest, "Invalid custom prompt settings")
+			return
+		}
 	}
 
 	// A protected key is refused before anything is applied. Rejecting it after
@@ -409,6 +431,15 @@ func sanitizeSettings(raw map[string]any) map[string]any {
 		delete(out, key)
 	}
 	sanitizeNavVisibility(out)
+	if config, err := models.ParsePromptConfig(out["customPromptConfig"]); err == nil {
+		out["customPrompt"] = ""
+		for _, preset := range config.Presets {
+			if preset.Name == config.Active {
+				out["customPrompt"] = preset.System
+				break
+			}
+		}
+	}
 	sanitizeDisplayCurrency(out)
 	sanitizeWhitelabel(out)
 	out["hasPassword"] = hasPassword

@@ -76,6 +76,14 @@ func (h *ChatHandler) HandleMessages(w http.ResponseWriter, r *http.Request) {
 	if !h.enforceModelAccess(w, r, modelName) {
 		return
 	}
+	if target := requestedCompactModel(r); target != "" {
+		name, intent := thinking.ParseSuffix(target)
+		if !h.enforceModelAccess(w, r, name) {
+			return
+		}
+		reqBody.Model, modelName, suffixIntent = target, name, intent
+		body = handlerutil.UpdateModelInBody(body, target)
+	}
 
 	// Pre-filter on raw body bytes: only decode/inspect conversation history
 	// for stalled tool loops when the request actually carries tool calls.
@@ -288,6 +296,27 @@ func (h *ChatHandler) HandleMessages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.handleMessagesSingleModel(ctx, w, workingBody, modelInfo, reqBody.Stream, translateResponse)
+}
+
+func requestedCompactModel(r *http.Request) string {
+	values := r.Header.Values(handlerutil.CompactModelHeader)
+	// The preference is private to the gateway, even on ordinary turns.
+	r.Header.Del(handlerutil.CompactModelHeader)
+	if len(values) != 1 || !handlerutil.ValidCompactModel(values[0]) {
+		return ""
+	}
+	ua := strings.ToLower(r.UserAgent())
+	if !strings.Contains(ua, "claude-cli") && !strings.Contains(ua, "claude-code") && r.Header.Get("X-App") != "cli" {
+		return ""
+	}
+	if class := r.Header.Get("X-Claude-Code-Request-Class"); class != "" && class != "compaction" {
+		return ""
+	}
+	switch r.Header.Get("X-Claude-Code-Compaction") {
+	case "auto", "manual", "reactive":
+		return strings.TrimSpace(values[0])
+	}
+	return ""
 }
 
 // handleMessagesSingleModel forwards a translated Claude request for a single model.

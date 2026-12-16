@@ -1,7 +1,9 @@
 package dashboard
 
 import (
+	"database/sql"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -81,6 +83,7 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 		// the flat `models` list. Omitted leaves the stored allowlist alone;
 		// present is validated and written whole (see apikeys_access.go).
 		Access *keyAccessInput `json:"access"`
+		Models *[]string       `json:"models"`
 	}
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &req); err != nil {
@@ -142,21 +145,17 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 	// period is validated against the four windows the engine resolves, so a
 	// typo cannot silently fall back to monthly — the engine's own fallback
 	// would otherwise make a misconfigured key look correctly configured.
-	budgetMicros := existing.LimitMicros
 	if req.LimitMicros != nil {
 		if *req.LimitMicros < 0 {
 			handlerutil.WriteJSONError(w, http.StatusBadRequest, "limitMicros: must be zero or a positive amount")
 			return
 		}
-		budgetMicros = *req.LimitMicros
 	}
-	budgetTokens := existing.LimitTokens
 	if req.LimitTokens != nil {
 		if *req.LimitTokens < 0 {
 			handlerutil.WriteJSONError(w, http.StatusBadRequest, "limitTokens: must be zero or a positive count")
 			return
 		}
-		budgetTokens = *req.LimitTokens
 	}
 	budgetPeriod := existing.BudgetPeriod
 	if req.BudgetPeriod != nil {
@@ -167,13 +166,11 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	alertPct := existing.AlertPct
 	if req.AlertPct != nil {
 		if *req.AlertPct < 0 || *req.AlertPct > 100 {
 			handlerutil.WriteJSONError(w, http.StatusBadRequest, "alertPct: must be between 0 and 100")
 			return
 		}
-		alertPct = *req.AlertPct
 	}
 	hardCutoff := existing.HardCutoff
 	if req.HardCutoff != nil {
@@ -233,6 +230,18 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 	// Access is validated before the first write like every other field: the
 	// handler writes the governance columns unconditionally, so a body rejected
 	// here must not have applied the rate limits already.
+	if req.Access != nil && req.Models != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "send only one model access representation")
+		return
+	}
+	var modelPatterns []string
+	if req.Models != nil {
+		modelPatterns, err = validateModelAllowlist(cleanModelPatterns(*req.Models))
+		if err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	var accessPatterns []string
 	if req.Access != nil {
 		patterns, err := validateKeyAccess(req.Access)
@@ -242,70 +251,47 @@ func (h *DashboardHandler) HandleUpdateApiKey(w http.ResponseWriter, r *http.Req
 		}
 		accessPatterns = patterns
 	}
-	if err := h.Repo.SetApiKeyRateWindows(id, rpm, tpm, rph, rpd, conc); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-		return
+	edit := db.APIKeyPolicyPatch{
+		RPM: req.RateLimitRPM, TPM: req.RateLimitTPM, RPH: req.RateLimitRPH, RPD: req.RateLimitRPD,
+		Concurrency: req.RateLimitConcurrency, TokenQuota: req.TokenQuota, QueueTimeout: req.QueueTimeoutMs,
+		Context: req.ContextLimit, LimitMicros: req.LimitMicros, LimitTokens: req.LimitTokens,
+		AlertPct: req.AlertPct, Node: patch,
 	}
-	if err := h.Repo.SetApiKeyBudget(id, quota, queueMs); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-		return
+	if req.BudgetPeriod != nil {
+		edit.BudgetPeriod = &budgetPeriod
 	}
-	// The per-period budget is written unconditionally, like the rate limits
-	// above: the handler already holds the merged value, and a conditional
-	// write would leave a cleared axis stale.
-	if err := h.Repo.SetApiKeyPeriodBudget(id, budgetMicros, budgetTokens, budgetPeriod, alertPct, hardCutoff); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	// The context ceiling is written for the same reason: an explicit zero
-	// clears the axis, so a conditional write would leave it stale.
-	//
-	// On a legacy database opened without migrations, existing.ContextLimit
-	// is nil and this write fails rather than silently dropping the ceiling.
-	// In production, EnsureAdditiveColumns on boot guarantees the column
-	// exists before any policy write arrives.
-	if err := h.Repo.SetApiKeyContextLimit(r.Context(), id, contextLimit); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-		return
+	if req.HardCutoff != nil {
+		value := 0
+		if hardCutoff {
+			value = 1
+		}
+		edit.HardCutoff = &value
 	}
 	if req.Metadata != nil {
-		if err := h.Repo.SetApiKeyMetadata(id, meta); err != nil {
-			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
+		edit.Metadata = &meta
 	}
 	if req.Name != nil {
-		if err := h.Repo.SetApiKeyName(id, name); err != nil {
-			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
+		edit.Name = &name
 	}
 	if req.PlanID != nil {
-		if err := h.Repo.SetApiKeyPlan(id, planID); err != nil {
-			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
+		edit.PlanID = &planID
 	}
-	// Access was validated above with every other field and is written here, so
-	// a refused body leaves the allowlist exactly as it was.
+	if req.Models != nil {
+		edit.Models = &modelPatterns
+	}
 	if req.Access != nil {
-		restricted := *req.Access.Restricted
-		var err error
-		if planID != "" {
-			// Go plans keep their existing union with key patterns.
-			if restricted && len(accessPatterns) == 0 {
-				accessPatterns = []string{db.SentinelDenyAll}
-			}
-			err = h.Repo.SetAllowedModels(id, accessPatterns)
-		} else {
-			err = h.Repo.SetExactKeyModelAccess(id, restricted, accessPatterns)
-		}
-		if err != nil {
-			handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-			return
+		edit.Models = &accessPatterns
+		if planID == "" {
+			edit.ExactRestriction = req.Access.Restricted
+		} else if *req.Access.Restricted && len(accessPatterns) == 0 {
+			accessPatterns = []string{db.SentinelDenyAll}
 		}
 	}
-	if err := h.Repo.SetNodeKeyFields(r.Context(), id, patch); err != nil {
+	if err := h.Repo.UpdateAPIKeyPolicy(r.Context(), id, edit); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			handlerutil.WriteJSONError(w, http.StatusNotFound, "api key not found")
+			return
+		}
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
