@@ -4,6 +4,7 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"9router/proxy/internal/db"
@@ -105,7 +106,7 @@ type Tracker struct {
 	broadcastDebounce *time.Timer
 	// Keep the repository from snapshots and usage pushes so pending updates
 	// can resolve connection names even when they schedule the timer first.
-	broadcastRepo *db.Repo
+	broadcastRepo atomic.Pointer[db.Repo]
 	// breakerStatus is the hook that fills StreamPayload.Breakers. It is set
 	// by the wiring layer at boot, because the resilience package must not be
 	// imported here (see StreamPayload.Breakers). Nil means no resilience
@@ -171,7 +172,7 @@ func (t *Tracker) TrackPendingRequested(requested, combo, model, provider, conne
 // every broadcast. It is called once at boot by the wiring layer that owns the
 // resilience controller.
 //
-// The hook runs while the tracker lock is held, so it must not call
+// The hook runs while the tracker's read lock is held, so it must not call
 // back into the tracker. Reading the breaker registry takes its own lock and
 // releases it, which satisfies that.
 func (t *Tracker) SetBreakerStatus(fn func() []BreakerSnapshot) {
@@ -249,12 +250,12 @@ func (t *Tracker) ensureRingInitialized(repo *db.Repo) {
 func (t *Tracker) GetActiveState(repo *db.Repo) StreamPayload {
 	t.ensureRingInitialized(repo)
 
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	if repo != nil {
-		t.broadcastRepo = repo
+		t.broadcastRepo.Store(repo)
 	}
 
+	t.mu.RLock()
+	defer t.mu.RUnlock()
 	return t.buildPayloadLocked(repo)
 }
 
@@ -388,7 +389,7 @@ func (t *Tracker) Subscribe() (chan []byte, func()) {
 
 func (t *Tracker) scheduleBroadcastLocked(repo *db.Repo) {
 	if repo != nil {
-		t.broadcastRepo = repo
+		t.broadcastRepo.Store(repo)
 	}
 	if t.broadcastDebounce != nil {
 		return
@@ -399,7 +400,7 @@ func (t *Tracker) scheduleBroadcastLocked(repo *db.Repo) {
 		defer t.mu.Unlock()
 		t.broadcastDebounce = nil
 
-		payload := t.buildPayloadLocked(t.broadcastRepo)
+		payload := t.buildPayloadLocked(t.broadcastRepo.Load())
 		b, err := json.Marshal(payload)
 		if err != nil {
 			return
