@@ -6,6 +6,7 @@ import (
 
 	"9router/proxy/internal/codexplan"
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/models"
 	json "encoding/json/v2"
 )
 
@@ -151,6 +152,11 @@ func applyRTKSettings(s *SettingsData, raw map[string]any) {
 }
 
 func applyPromptSettings(s *SettingsData, raw map[string]any) {
+	s.CustomPromptEnabled, _ = raw["customPromptEnabled"].(bool)
+	s.CustomPrompt, _ = raw["customPrompt"].(string)
+	if config, ok := raw["customPromptConfig"]; ok {
+		s.CustomPromptConfig, _ = models.ParsePromptConfig(config)
+	}
 	if v, ok := raw["cavemanEnabled"].(bool); ok {
 		s.CavemanEnabled = v
 	}

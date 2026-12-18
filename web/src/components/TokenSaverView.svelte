@@ -5,6 +5,7 @@
   import Toggle from '../lib/ui/Toggle.svelte'
   import TokenSaverHeadroom from './token-saver/TokenSaverHeadroom.svelte'
   import TokenSaverCaveman from './token-saver/TokenSaverCaveman.svelte'
+  import TokenSaverPromptPresets from "./token-saver/TokenSaverPromptPresets.svelte"
   import TokenSaverRtk from './token-saver/TokenSaverRtk.svelte'
   import { api, type Settings } from '../api/client'
 
@@ -417,6 +418,8 @@
       >
       <span class="h-px flex-1 bg-border"></span>
     </div>
+
+<TokenSaverPromptPresets {settings} {onRefresh} />
 
 <TokenSaverHeadroom
   {settings}

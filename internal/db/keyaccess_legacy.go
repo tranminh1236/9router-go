@@ -53,6 +53,18 @@ func (r *Repo) SetExactKeyModelAccess(id string, restricted bool, entries []stri
 		}
 		return r.SetAllowedModels(id, entries)
 	}
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := writeExactKeyModelAccess(tx, id, restricted, entries); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func writeExactKeyModelAccess(tx *sql.Tx, id string, restricted bool, entries []string) error {
 	flag := 0
 	if restricted {
 		flag = 1
@@ -66,18 +78,13 @@ func (r *Repo) SetExactKeyModelAccess(id string, restricted bool, entries []stri
 	if err != nil {
 		return err
 	}
-	tx, err := r.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	if _, err := tx.Exec(`UPDATE apiKeys SET accessRestricted = ?, accessAllow = ? WHERE id = ?`, flag, string(encoded), id); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM api_key_model_access WHERE api_key_id = ?`, id); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // GetLegacyKeyAccess returns the Node-shaped access policy for one key.

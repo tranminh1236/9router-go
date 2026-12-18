@@ -1,10 +1,12 @@
 package shared
 
 import (
+	"slices"
 	"sync"
 
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/headroom"
+	"9router/proxy/internal/models"
 	"9router/proxy/internal/tokensaver"
 	"9router/proxy/internal/translator"
 )
@@ -33,6 +35,7 @@ type TokenSaverConfig struct {
 	ponytailLevel           string
 	adhdEnabled             bool
 	adhdLevel               string
+	customPrompt            models.PromptPreset
 	systemPromptEnabled     bool
 	systemPromptPrefix      string
 	systemPromptSuffix      string
@@ -205,6 +208,14 @@ func (c *TokenSaverConfig) SetADHD(v bool, level ...string) {
 	if len(level) > 0 && level[0] != "" {
 		c.adhdLevel = level[0]
 	}
+}
+
+// ApplyCustomPrompt reads one consistent preset snapshot for the request.
+func (c *TokenSaverConfig) ApplyCustomPrompt(body []byte, claudeNative bool) []byte {
+	c.mu.RLock()
+	preset := c.customPrompt
+	c.mu.RUnlock()
+	return tokensaver.ApplyPromptPreset(body, claudeNative, preset)
 }
 
 // SystemPromptEnabled reports whether global system prompt injection is on.
@@ -405,6 +416,20 @@ func (c *TokenSaverConfig) UpdateFromSettings(s *db.SettingsData) {
 	c.adhdEnabled = s.ADHDEnabled
 	if s.ADHDLevel != "" {
 		c.adhdLevel = s.ADHDLevel
+	}
+	c.customPrompt = models.PromptPreset{}
+	if s.CustomPromptEnabled {
+		c.customPrompt.System = s.CustomPrompt
+		if s.CustomPromptConfig != nil {
+			c.customPrompt.System = ""
+			for _, p := range s.CustomPromptConfig.Presets {
+				if p.Name == s.CustomPromptConfig.Active {
+					c.customPrompt = p
+					c.customPrompt.Pairs = slices.Clone(p.Pairs)
+					break
+				}
+			}
+		}
 	}
 	c.systemPromptEnabled = s.SystemPromptEnabled
 	c.systemPromptPrefix = s.SystemPromptPrefix

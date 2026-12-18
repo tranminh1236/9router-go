@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -120,7 +121,17 @@ func (r *Repo) SetAllowedModels(apiKeyID string, models []string) error {
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
 
-	if engineOf(r.db) != EnginePostgres {
+	if err := writeAllowedModels(tx, engineOf(r.db), apiKeyID, models); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("set allowed models %s: commit: %w", apiKeyID, err)
+	}
+	return nil
+}
+
+func writeAllowedModels(tx *sql.Tx, engine Engine, apiKeyID string, models []string) error {
+	if engine != EnginePostgres {
 		if _, err := tx.Exec(`UPDATE apiKeys SET accessRestricted = 0, accessAllow = '[]' WHERE id = ?`, apiKeyID); err != nil {
 			return fmt.Errorf("set allowed models %s: replace imported policy: %w", apiKeyID, err)
 		}
@@ -146,9 +157,6 @@ func (r *Repo) SetAllowedModels(apiKeyID string, models []string) error {
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("set allowed models %s: commit: %w", apiKeyID, err)
-	}
 	return nil
 }
 

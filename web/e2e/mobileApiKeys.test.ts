@@ -143,20 +143,18 @@ describe('api keys at 390px', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(viewport!.height)
   })
 
-  test('a key can be paused from the card menu', async () => {
+  test('the card switch pauses and resumes a key', async () => {
     const card = keyCard(page, 'Layout Probe B')
     await expandCard(page, 'Layout Probe B')
-    await card.getByRole('button', { name: 'Actions for Layout Probe B' }).click()
-    await page.locator('[role="menuitem"]').filter({ hasText: 'Pause key' }).click()
-
-    // bun:test's expect has no toContainText; waitFor with the same predicate is
-    // what the other dashboard suites use for a post-mutation read.
-    await page.waitForFunction(
-      () => document.body.innerText.includes('Paused'),
-      undefined,
-      { timeout: 10_000 },
-    )
-    expect((await card.innerText()).trim()).toContain('Paused')
+    const pause = card.getByRole('switch', { name: 'Pause key Layout Probe B', exact: true })
+    const resume = card.getByRole('switch', { name: 'Resume key Layout Probe B', exact: true })
+    expect(await pause.getAttribute('aria-checked')).toBe('true')
+    await pause.click()
+    await card.getByText('Paused', { exact: true }).first().waitFor()
+    expect(await resume.getAttribute('aria-checked')).toBe('false')
+    await resume.click()
+    await card.getByText('Active', { exact: true }).first().waitFor()
+    expect(await pause.getAttribute('aria-checked')).toBe('true')
   })
 })
 

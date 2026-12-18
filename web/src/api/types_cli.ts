@@ -11,6 +11,7 @@ export interface CliToolSettingsResponse {
     hasApiKey?: boolean
     model?: string
     tiers?: Record<string, string>
+    compactModel?: string
     autoCompactWindow?: string | number
   }
   message?: string
@@ -22,6 +23,7 @@ export interface CliToolSettingsApplyPayload {
   model?: string
   models?: unknown[]
   tiers?: Record<string, string>
+  compactModel?: string
   autoCompactWindow?: string
 }
 

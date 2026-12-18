@@ -68,6 +68,7 @@
   // for one dialog per key that edits the name and shows the policy, so
   // splitting it across two dialogs would undo that.
   let name = $state(apiKey.name ?? '')
+  let initialModels: string[] = []
   let models = $state<string[]>([])
   let modelDraft = $state('')
   let isModelPickerOpen = $state(false)
@@ -137,6 +138,7 @@
     try {
       const res = await api.getApiKeyModels(apiKey.id)
       models = res.models ?? []
+      initialModels = [...models]
       // Only a fetch that actually returned may unblock the save. Marking it
       // on failure too would leave `models` empty while the save believed the
       // list was authoritative — and "Save Policy" would then write that empty
@@ -343,12 +345,32 @@
         alertPct,
         hardCutoff,
       }
-      await api.updateApiKeyPolicy(apiKey.id, policy)
-      // The allowlist is part of the same policy the operator pressed Save for.
-      // Leaving it out meant a pattern added in this dialog was accepted with a
-      // 200 and then never stored, and — because the list started empty — the
-      // very next save also wiped whatever was already configured.
-      await api.setApiKeyModels(apiKey.id, models)
+      const initial: APIKeyPolicy = {
+        rateLimitRpm: apiKey.rateLimitRpm ?? 0,
+        rateLimitRph: apiKey.rateLimitRph ?? 0,
+        rateLimitRpd: apiKey.rateLimitRpd ?? 0,
+        rateLimitTpm: apiKey.rateLimitTpm ?? 0,
+        rateLimitConcurrency: apiKey.rateLimitConcurrency ?? 0,
+        tokenQuota: apiKey.tokenQuota ?? 0,
+        contextLimit: apiKey.contextLimit ?? 0,
+        queueTimeoutMs: apiKey.queueTimeoutMs ?? 0,
+        expiresAt: toRFC3339(toLocalInput(apiKey.expiresAt)),
+        metadata: apiKey.metadata ?? "",
+        name: apiKey.name ?? "",
+        planId: apiKey.planId ?? "",
+        limitMicros: apiKey.limitMicros ?? 0,
+        limitTokens: apiKey.limitTokens ?? 0,
+        budgetPeriod: apiKey.budgetPeriod || "monthly",
+        alertPct: apiKey.alertPct ?? 0,
+        hardCutoff: apiKey.hardCutoff ?? true,
+      }
+      for (const field of Object.keys(policy) as (keyof APIKeyPolicy)[]) {
+        if (policy[field] === initial[field]) delete policy[field]
+      }
+      if (hasLoadedModels && (models.length !== initialModels.length || models.some(model => !initialModels.includes(model)))) {
+        policy.models = models
+      }
+      if (Object.keys(policy).length > 0) await api.updateApiKeyPolicy(apiKey.id, policy)
       onSaved()
       onClose()
     } catch (err) {

@@ -36,6 +36,23 @@ test('a fresh Vietnamese dashboard remembers English and keeps the same route', 
   await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
 }, timeout)
 
+test('Token Saver localizes the active preset disclosure at 390px', async () => {
+  const { page, baseURL } = app
+  await page.setViewportSize({ width: 390, height: 850 })
+  try {
+    await page.goto(baseURL + '/dashboard/token-saver')
+    const vietnamese = 'Bộ mẫu đang dùng sẽ được gửi đến nhà cung cấp AI. Không nhập thông tin bí mật.'
+    const english = 'The active preset is sent to AI providers. Do not include secrets.'
+    await browserExpect(page.getByText(vietnamese, { exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+    await browserExpect(page.getByText(english, { exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+    await browserExpect(page.getByText(vietnamese, { exact: true })).toBeVisible()
+  } finally {
+    await page.setViewportSize({ width: 1440, height: 900 })
+  }
+}, timeout)
+
 test('the Combo editor localizes in place and the saved fallback order follows the keyboard', async () => {
   const { page, baseURL } = app
   const name = 'fixture-fallback'

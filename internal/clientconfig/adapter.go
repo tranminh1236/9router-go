@@ -44,6 +44,7 @@ type Options struct {
 	ServerTiers map[string]string
 	// AutoCompactWindow is an optional override for Claude Code's autoCompactWindow.
 	AutoCompactWindow string
+	CompactModel      *string
 	// ModelLimits carries the token capacity the gateway publishes for the
 	// models this connect names, keyed by the model id exactly as given in
 	// Model and in the Tiers values. It is how a client learns the real

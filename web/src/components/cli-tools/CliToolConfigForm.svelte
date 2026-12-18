@@ -65,6 +65,7 @@
   let tierOpus = $state('')
   let tierHaiku = $state('')
   let tierFable = $state('')
+  let compactModel = $state("")
   let autoCompactWindow = $state('default')
   let customCompactWindow = $state('')
 
@@ -162,6 +163,7 @@
           tierFable = cfg.tiers.fable || ''
         }
 
+        compactModel = cfg.compactModel ?? ""
         if (cfg.autoCompactWindow) {
           const raw = String(cfg.autoCompactWindow).trim()
           if (['100000', '150000', '180000', '200000', '330000'].includes(raw)) {
@@ -217,6 +219,7 @@
           payload.tiers = tiers
         }
 
+        payload.compactModel = compactModel.trim()
         if (autoCompactWindow !== 'default') {
           payload.autoCompactWindow =
             autoCompactWindow === 'custom' ? customCompactWindow.trim() : autoCompactWindow
@@ -272,6 +275,7 @@
         tierOpus = ''
         tierHaiku = ''
         tierFable = ''
+        compactModel = ''
         autoCompactWindow = 'default'
         customCompactWindow = ''
         if (onStatusChange) onStatusChange()
@@ -528,6 +532,14 @@
               class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono focus:outline-none focus:border-brand-500"
             />
           </div>
+
+          <label class="grid gap-1 text-xs font-medium text-text-main">
+            {t("Compact Model")}
+            <input type="text" list="cli-tool-models-datalist" bind:value={compactModel}
+              maxlength={512}
+              class="w-full px-3 py-1.5 rounded-lg bg-surface border border-border text-xs text-text-main font-mono"
+            />
+          </label>
 
           <!-- Auto-Compact Window Setting -->
           <div class="pt-2 border-t border-border/60 space-y-2">

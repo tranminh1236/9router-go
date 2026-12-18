@@ -3,8 +3,8 @@ package usagetracker
 import (
 	json "encoding/json/v2"
 	"fmt"
-	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"9router/proxy/internal/db"
@@ -96,28 +96,17 @@ type PendingState struct {
 
 // Tracker tracks in-flight requests, recent completions, and broadcasts SSE updates.
 type Tracker struct {
-	mu        sync.RWMutex
-	byModel   map[string]int
-	byAccount map[string]map[string]int
-	// requestedByKey maps the same "model (provider)" key the counters use to
-	// the names behind the request. The counters cannot tell two requests for
-	// the same member apart, so neither can this: if two combos are in flight
-	// on one member at once, the later start names the row and the row goes
-	// back to unnamed once the count drains. Completed requests do not rely on
-	// it — each carries its own names on the ring entry.
-	// requestedByKey maps the same "model (provider)" key the counters use to
-	// the names behind the request. The counters cannot tell two requests for
-	// the same member apart, so neither can this: if two combos are in flight
-	// on one member at once, the later start names the row and the row goes
-	// back to unnamed once the count drains. Completed requests do not rely on
-	// it — each carries its own names on the ring entry.
-	requestedByKey    map[string]pendingNames
+	mu                sync.RWMutex
+	pending           map[pendingRequest]int
 	lastErrorProvider string
 	lastErrorTs       int64
 	recentRing        []RecentRequest
 	ringInitialized   bool
 	subscribers       map[chan []byte]struct{}
 	broadcastDebounce *time.Timer
+	// Keep the repository from snapshots and usage pushes so pending updates
+	// can resolve connection names even when they schedule the timer first.
+	broadcastRepo atomic.Pointer[db.Repo]
 	// breakerStatus is the hook that fills StreamPayload.Breakers. It is set
 	// by the wiring layer at boot, because the resilience package must not be
 	// imported here (see StreamPayload.Breakers). Nil means no resilience
@@ -139,19 +128,14 @@ func GetTracker() *Tracker {
 // NewTracker creates a new Tracker instance.
 func NewTracker() *Tracker {
 	return &Tracker{
-		byModel:        make(map[string]int),
-		byAccount:      make(map[string]map[string]int),
-		requestedByKey: make(map[string]pendingNames),
-		recentRing:     make([]RecentRequest, 0, ringCap),
-		subscribers:    make(map[chan []byte]struct{}),
+		pending:     make(map[pendingRequest]int),
+		recentRing:  make([]RecentRequest, 0, ringCap),
+		subscribers: make(map[chan []byte]struct{}),
 	}
 }
 
-// pendingNames are the names behind one in-flight request: what the client
-// asked for, and the combo that served it when one did.
-type pendingNames struct {
-	Requested string
-	Combo     string
+type pendingRequest struct {
+	requested, combo, model, provider, connection string
 }
 
 // TrackPending updates the in-flight count for a given model, provider, and connection.
@@ -159,65 +143,21 @@ func (t *Tracker) TrackPending(model, provider, connectionID string, started boo
 	t.TrackPendingRequested("", "", model, provider, connectionID, started, isError)
 }
 
-// TrackPendingRequested additionally records the names the client asked for and
-// the combo that served it. A combo request asks for the combo and is served by
-// a member, so both names describe one in-flight request: they share the same
-// counter and key, and they ride along for as long as that counter is above
-// zero.
+// TrackPendingRequested keeps requests to the same upstream model distinct
+// when they came through different combos, aliases or connections.
 func (t *Tracker) TrackPendingRequested(requested, combo, model, provider, connectionID string, started bool, isError bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-
-	modelKey := model
-	if provider != "" {
-		modelKey = fmt.Sprintf("%s (%s)", model, provider)
+	if connectionID == "" {
+		connectionID = "__direct__"
 	}
-
-	delta := 1
-	if !started {
-		delta = -1
-	}
-
-	// Update byModel
-	newModelCount := t.byModel[modelKey] + delta
-	if newModelCount <= 0 {
-		delete(t.byModel, modelKey)
+	key := pendingRequest{requested, combo, model, provider, connectionID}
+	if started {
+		t.pending[key]++
+	} else if t.pending[key] <= 1 {
+		delete(t.pending, key)
 	} else {
-		t.byModel[modelKey] = newModelCount
-	}
-
-	// Pair the names with the counter. Started sets them, zero clears them: a
-	// stale pairing would keep calling a finished combo request a combo.
-	if started && newModelCount > 0 && (requested != "" || combo != "") {
-		if t.requestedByKey == nil {
-			t.requestedByKey = make(map[string]pendingNames)
-		}
-		t.requestedByKey[modelKey] = pendingNames{Requested: requested, Combo: combo}
-	}
-	if newModelCount <= 0 && t.requestedByKey != nil {
-		delete(t.requestedByKey, modelKey)
-	}
-
-	// Update byAccount (track public/direct requests under "__direct__" so they are never dropped)
-	connKey := connectionID
-	if connKey == "" {
-		connKey = "__direct__"
-	}
-	accountMap, ok := t.byAccount[connKey]
-	if !ok && started {
-		accountMap = make(map[string]int)
-		t.byAccount[connKey] = accountMap
-	}
-	if accountMap != nil {
-		newAccCount := accountMap[modelKey] + delta
-		if newAccCount <= 0 {
-			delete(accountMap, modelKey)
-			if len(accountMap) == 0 {
-				delete(t.byAccount, connKey)
-			}
-		} else {
-			accountMap[modelKey] = newAccCount
-		}
+		t.pending[key]--
 	}
 
 	if !started && isError && provider != "" {
@@ -310,9 +250,12 @@ func (t *Tracker) ensureRingInitialized(repo *db.Repo) {
 func (t *Tracker) GetActiveState(repo *db.Repo) StreamPayload {
 	t.ensureRingInitialized(repo)
 
+	if repo != nil {
+		t.broadcastRepo.Store(repo)
+	}
+
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-
 	return t.buildPayloadLocked(repo)
 }
 
@@ -332,11 +275,15 @@ func (t *Tracker) buildPayloadLocked(repo *db.Repo) StreamPayload {
 			}
 		}
 	}
-	var active []ActiveRequest
-	accountCountedModels := make(map[string]int)
-	for connID, models := range t.byAccount {
+	active := make([]ActiveRequest, 0, len(t.pending))
+	pending := PendingState{
+		ByModel:   make(map[string]int),
+		ByAccount: make(map[string]map[string]int),
+	}
+	for request, count := range t.pending {
+		connID := request.connection
 		accName := connMap[connID]
-		if connID == "__direct__" || connID == "" {
+		if connID == "__direct__" {
 			accName = "Public / Direct"
 		} else if accName == "" {
 			if len(connID) > 8 {
@@ -345,39 +292,22 @@ func (t *Tracker) buildPayloadLocked(repo *db.Repo) StreamPayload {
 				accName = "Account " + connID
 			}
 		}
-		for modelKey, count := range models {
-			if count > 0 {
-				mName, pName := parseModelKey(modelKey)
-				accountCountedModels[modelKey] += count
-				active = append(active, ActiveRequest{
-					Model:          mName,
-					Provider:       pName,
-					Account:        accName,
-					Count:          count,
-					RequestedModel: t.requestedByKey[modelKey].Requested,
-
-					ComboName: t.requestedByKey[modelKey].Combo,
-				})
-			}
+		provider := request.provider
+		modelKey := request.model
+		if provider != "" {
+			modelKey += " (" + provider + ")"
+		} else {
+			provider = "unknown"
 		}
-	}
-
-	// If any active requests were in byModel but not captured in byAccount, include them as Public / Direct
-	for modelKey, totalCount := range t.byModel {
-		alreadyCounted := accountCountedModels[modelKey]
-		remaining := totalCount - alreadyCounted
-		if remaining > 0 {
-			mName, pName := parseModelKey(modelKey)
-			active = append(active, ActiveRequest{
-				Model:          mName,
-				Provider:       pName,
-				Account:        "Public / Direct",
-				Count:          remaining,
-				RequestedModel: t.requestedByKey[modelKey].Requested,
-
-				ComboName: t.requestedByKey[modelKey].Combo,
-			})
+		pending.ByModel[modelKey] += count
+		if pending.ByAccount[connID] == nil {
+			pending.ByAccount[connID] = make(map[string]int)
 		}
+		pending.ByAccount[connID][modelKey] += count
+		active = append(active, ActiveRequest{
+			Model: request.model, Provider: provider, Account: accName, Count: count,
+			RequestedModel: request.requested, ComboName: request.combo,
+		})
 	}
 
 	recent := make([]RecentRequest, 0, len(t.recentRing))
@@ -405,19 +335,6 @@ func (t *Tracker) buildPayloadLocked(repo *db.Repo) StreamPayload {
 		errProv = t.lastErrorProvider
 	}
 
-	byModelCopy := make(map[string]int, len(t.byModel))
-	for k, v := range t.byModel {
-		byModelCopy[k] = v
-	}
-
-	byAccountCopy := make(map[string]map[string]int, len(t.byAccount))
-	for k, v := range t.byAccount {
-		inner := make(map[string]int, len(v))
-		for ik, iv := range v {
-			inner[ik] = iv
-		}
-		byAccountCopy[k] = inner
-	}
 	var breakers []BreakerSnapshot
 	if t.breakerStatus != nil {
 		breakers = t.breakerStatus()
@@ -426,11 +343,8 @@ func (t *Tracker) buildPayloadLocked(repo *db.Repo) StreamPayload {
 		ActiveRequests: active,
 		RecentRequests: recent,
 		ErrorProvider:  errProv,
-		Pending: PendingState{
-			ByModel:   byModelCopy,
-			ByAccount: byAccountCopy,
-		},
-		Breakers: breakers,
+		Pending:        pending,
+		Breakers:       breakers,
 	}
 }
 
@@ -456,14 +370,6 @@ func recentFromHistoryRow(rh db.UsageHistoryRow) RecentRequest {
 	}
 }
 
-func parseModelKey(key string) (model, provider string) {
-	// key format: "modelName (providerName)"
-	if idx := strings.LastIndex(key, " ("); idx != -1 && strings.HasSuffix(key, ")") {
-		return key[:idx], key[idx+2 : len(key)-1]
-	}
-	return key, "unknown"
-}
-
 // Subscribe registers a channel to receive encoded SSE payload events.
 func (t *Tracker) Subscribe() (chan []byte, func()) {
 	ch := make(chan []byte, 16)
@@ -482,22 +388,25 @@ func (t *Tracker) Subscribe() (chan []byte, func()) {
 }
 
 func (t *Tracker) scheduleBroadcastLocked(repo *db.Repo) {
+	if repo != nil {
+		t.broadcastRepo.Store(repo)
+	}
 	if t.broadcastDebounce != nil {
-		t.broadcastDebounce.Stop()
+		return
 	}
 
 	t.broadcastDebounce = time.AfterFunc(50*time.Millisecond, func() {
-		t.ensureRingInitialized(repo)
-		t.mu.RLock()
-		defer t.mu.RUnlock()
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		t.broadcastDebounce = nil
 
-		payload := t.buildPayloadLocked(repo)
+		payload := t.buildPayloadLocked(t.broadcastRepo.Load())
 		b, err := json.Marshal(payload)
 		if err != nil {
 			return
 		}
 
-		// The send stays under the read lock: unsubscribe closes the channel
+		// The send stays under the tracker lock: unsubscribe closes the channel
 		// while holding the write lock, and a send racing that close panics
 		// with "send on closed channel". Snapshotting the channels first and
 		// sending after RUnlock left exactly that window open — the map was

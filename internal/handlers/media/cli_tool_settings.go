@@ -31,6 +31,7 @@ import (
 // the per-tier model overrides only claude uses; an adapter that has no tiers
 // ignores it.
 type cliToolSettingsRequest struct {
+	CompactModel      *string           `json:"compactModel"`
 	BaseURL           string            `json:"baseUrl"`
 	APIKey            string            `json:"apiKey"`
 	Model             string            `json:"model"`
@@ -204,6 +205,10 @@ func (h *CLIToolHandler) HandleCLIToolPost(w http.ResponseWriter, r *http.Reques
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Invalid JSON body")
 		return
 	}
+	if adapter.ID() == "claude" && req.CompactModel != nil && *req.CompactModel != "" && !handlerutil.ValidCompactModel(*req.CompactModel) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Invalid compact model")
+		return
+	}
 	baseURL := strings.TrimSpace(req.BaseURL)
 	if baseURL == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "baseUrl is required")
@@ -215,6 +220,7 @@ func (h *CLIToolHandler) HandleCLIToolPost(w http.ResponseWriter, r *http.Reques
 		Model:             strings.TrimSpace(req.Model),
 		Tiers:             req.Tiers,
 		AutoCompactWindow: strings.TrimSpace(req.AutoCompactWindow),
+		CompactModel:      req.CompactModel,
 	}
 	h.attachModelLimits(r.Context(), &opts, opts.Model, req.Tiers["fable"], req.Tiers["opus"], req.Tiers["sonnet"], req.Tiers["haiku"])
 	result, err := adapter.Apply(opts)

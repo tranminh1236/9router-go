@@ -6,6 +6,8 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+
+	"9router/proxy/internal/models"
 )
 
 // GetKVScope retrieves all key-value pairs for a given scope.
@@ -191,8 +193,31 @@ func (r *Repo) readSettingsRawRow() (map[string]any, error) {
 // setting the operator had set.
 func (r *Repo) UpdateSettingsRaw(updates map[string]any) error {
 	return r.updateSettings(func(existing map[string]any) error {
+		legacy, legacyChanged := updates["customPrompt"].(string)
+		_, configChanged := updates["customPromptConfig"]
 		for k, v := range updates {
 			existing[k] = v
+		}
+		if legacyChanged && !configChanged {
+			config, err := models.ParsePromptConfig(existing["customPromptConfig"])
+			if err == nil {
+				for i := range config.Presets {
+					if config.Presets[i].Name == config.Active {
+						config.Presets[i].System = legacy
+					}
+				}
+				if len(config.Presets) == 0 && legacy != "" {
+					config.Active = "Default"
+					config.Presets = []models.PromptPreset{{Name: "Default", System: legacy, Pairs: []models.PromptPair{}}}
+				}
+				if _, err := models.ParsePromptConfig(config); err != nil {
+					return err
+				}
+				existing["customPromptConfig"] = config
+			}
+		}
+		if configChanged || legacyChanged && existing["customPromptConfig"] != nil {
+			delete(existing, "customPrompt")
 		}
 		return nil
 	})

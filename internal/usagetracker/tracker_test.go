@@ -1,10 +1,12 @@
 package usagetracker
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"9router/proxy/internal/db"
@@ -65,6 +67,57 @@ func TestTracker_Subscription(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Error("timed out waiting for subscription broadcast")
 	}
+}
+
+func TestTracker_CoalescedBroadcastKeepsConnectionName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "activity.sqlite")
+	synctest.Test(t, func(t *testing.T) {
+		database, err := db.OpenDatabase(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer database.Close()
+		if err := dbtest.CreateTables(database); err != nil {
+			t.Fatal(err)
+		}
+		repo := db.NewRepo(database)
+		if err := repo.CreateProviderConnection(context.Background(), "fixture-connection", "openai", "apikey", "Fixture account", "synthetic"); err != nil {
+			t.Fatal(err)
+		}
+		tracker := NewTracker()
+		ch, unsubscribe := tracker.Subscribe()
+		defer unsubscribe()
+
+		start := time.Now()
+		tracker.TrackPending("fixture-model", "openai", "fixture-connection", true, false)
+		time.Sleep(40 * time.Millisecond)
+		tracker.PushRecent(RecentRequest{Model: "completed-model", PromptTokens: 1}, repo)
+
+		read := func(wantCount int) {
+			t.Helper()
+			select {
+			case event := <-ch:
+				var state StreamPayload
+				if err := json.Unmarshal(event, &state); err != nil {
+					t.Fatal(err)
+				}
+				if len(state.ActiveRequests) != 1 || state.ActiveRequests[0].Account != "Fixture account" || state.ActiveRequests[0].Count != wantCount {
+					t.Fatalf("active requests = %+v, want %d under Fixture account", state.ActiveRequests, wantCount)
+				}
+				if len(state.RecentRequests) != 1 || state.RecentRequests[0].Model != "completed-model" {
+					t.Fatalf("recent requests = %+v, want completed-model", state.RecentRequests)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("timed out waiting for activity broadcast")
+			}
+		}
+		read(1)
+		if elapsed := time.Since(start); elapsed != 50*time.Millisecond {
+			t.Fatalf("broadcast after %v, want 50ms from first update", elapsed)
+		}
+		tracker.TrackPending("fixture-model", "openai", "fixture-connection", true, false)
+		read(2)
+	})
 }
 
 // The SSE stream carries the in-memory ring, which starts empty after a
@@ -178,20 +231,23 @@ func TestTracker_ModelWithSpacesAndConcurrentDirectRequests(t *testing.T) {
 	}
 }
 
-func TestGetTracker_SingletonAndParseModelKey(t *testing.T) {
-	tr := GetTracker()
-	if tr == nil {
-		t.Fatal("expected GetTracker to return non-nil instance")
+func TestGetTrackerSingleton(t *testing.T) {
+	if tr := GetTracker(); tr == nil || tr != GetTracker() {
+		t.Fatal("expected GetTracker to return one non-nil instance")
 	}
+}
 
-	m1, p1 := parseModelKey("gpt-4o (openai)")
-	if m1 != "gpt-4o" || p1 != "openai" {
-		t.Errorf("parseModelKey(gpt-4o (openai)) = %s, %s", m1, p1)
+func TestPendingSameMemberDifferentCombos(t *testing.T) {
+	tr := NewTracker()
+	tr.TrackPendingRequested("A", "A", "example", "openai", "conn", true, false)
+	tr.TrackPendingRequested("B", "B", "example", "openai", "conn", true, false)
+	if got := tr.GetActiveState(nil); len(got.ActiveRequests) != 2 || got.Pending.ByModel["example (openai)"] != 2 {
+		t.Fatalf("starts should create independently named rows: %+v", got)
 	}
-
-	m2, p2 := parseModelKey("deepseek-chat")
-	if m2 != "deepseek-chat" || p2 != "unknown" {
-		t.Errorf("parseModelKey(deepseek-chat) = %s, %s", m2, p2)
+	tr.TrackPendingRequested("B", "B", "example", "openai", "conn", false, false)
+	got := tr.GetActiveState(nil)
+	if len(got.ActiveRequests) != 1 || got.ActiveRequests[0].ComboName != "A" || got.ActiveRequests[0].Count != 1 {
+		t.Fatalf("only combo A should remain: %+v", got.ActiveRequests)
 	}
 }
 
