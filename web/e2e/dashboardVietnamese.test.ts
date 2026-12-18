@@ -153,6 +153,21 @@ test('quota displays a mock rate limit and refreshes the same account', async ()
   if (shots) await page.getByRole('main').screenshot({ path: join(shots, 'go-quota-light-vi.png') })
 }, timeout)
 
+test('brand reflects the running binary baseline in VI and EN', async () => {
+  const { page, baseURL } = app
+  const expected = process.env.PARITY_EXPECT_NODE_TAG || ''
+  await page.goto(baseURL + '/dashboard/profile')
+  const response = await page.request.get(baseURL + '/api/version')
+  expect(response.ok()).toBe(true)
+  const build = await response.json() as { currentVersion: string; nodeTag?: string; nodeSha?: string }
+  expect(build.nodeTag || '').toBe(expected)
+  await browserExpect(page.getByTestId('brand-go-version')).toHaveText(`Go v${build.currentVersion}`)
+  await browserExpect(page.getByTestId('brand-node-baseline')).toHaveText(expected ? `Mốc Node: ${expected}` : 'Chưa có mốc Node của bản dựng')
+  await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+  await browserExpect(page.getByTestId('brand-node-baseline')).toHaveText(expected ? `Node baseline: ${expected}` : 'Node baseline unavailable')
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+}, timeout)
+
 test('About uses binary Node metadata and a truthful fallback in VI and EN', async () => {
   const { page, baseURL } = app
   await page.route('**/api/version', (route) => route.fulfill({
