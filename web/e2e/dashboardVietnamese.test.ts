@@ -153,16 +153,27 @@ test('quota displays a mock rate limit and refreshes the same account', async ()
   if (shots) await page.getByRole('main').screenshot({ path: join(shots, 'go-quota-light-vi.png') })
 }, timeout)
 
-test('About separates the Node reference from Go release information', async () => {
+test('About uses binary Node metadata and a truthful fallback in VI and EN', async () => {
   const { page, baseURL } = app
   await page.route('**/api/version', (route) => route.fulfill({
-    json: { currentVersion: '1.9.19-exp.1', releaseTag: 'v0.6.1', buildSha: 'fixture-go-sha' },
+    json: { currentVersion: '1.9.19-exp.1', releaseTag: 'v0.6.1', buildSha: 'fixture-go-sha', nodeTag: 'v0.6.1', nodeSha: '2fb8f56fc8c3ea1a6c583e13a6dd46f8788563ce' },
   }))
   await page.goto(baseURL + '/dashboard/profile')
   await browserExpect(page.getByRole('heading', { name: 'Giới thiệu' })).toBeVisible()
   await browserExpect(page.getByText('fixture-go-sha')).toBeVisible()
-  await browserExpect(page.getByRole('link', { name: '467e8ed720641e9fb1fbb22545c56036c10078be' })).toBeVisible()
-  await browserExpect(page.getByText('Chờ QA trình duyệt và review độc lập')).toBeVisible()
+  await browserExpect(page.getByText('v0.6.1')).toHaveCount(2)
+  await browserExpect(page.getByRole('link', { name: '2fb8f56fc8c3ea1a6c583e13a6dd46f8788563ce' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+  await browserExpect(page.getByText('v0.6.1')).toHaveCount(2)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+  await page.unroute('**/api/version')
+  await page.route('**/api/version', (route) => route.fulfill({ json: { currentVersion: '1.9.19-exp.1' } }))
+  await page.reload()
+  await browserExpect(page.getByText('Chưa có mốc Node của bản dựng')).toHaveCount(2)
+  await page.evaluate(() => localStorage.setItem('9router-language', 'en'))
+  await page.reload()
+  await browserExpect(page.getByText('Node baseline unavailable')).toHaveCount(2)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
 }, timeout)
 
 test('OAuth denial and unavailable usage are announced without outbound requests', async () => {

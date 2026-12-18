@@ -4,8 +4,6 @@
   import { t } from '../../lib/i18n.svelte'
   import Card from '../../lib/ui/Card.svelte'
 
-  const nodeTag = 'v0.6.2'
-  const nodeSha = '467e8ed720641e9fb1fbb22545c56036c10078be'
   const releaseRepository = 'tranminh1236/9router-go'
 
   let version = $state<SystemVersionInfo | null>(null)
@@ -29,11 +27,15 @@
       <dt class="text-text-muted">{t('Build SHA')}</dt>
       <dd class="break-all font-mono">{version.buildSha || t('Build identity unavailable')}</dd>
     {/if}
-    <dt class="text-text-muted">{t('Node UI reference')}</dt>
-    <dd>{nodeTag}</dd>
+    <dt class="text-text-muted">{t('Node compatibility baseline')}</dt>
+    <dd>{version?.nodeTag || t('Node baseline unavailable')}</dd>
     <dt class="text-text-muted">{t('Node Git SHA')}</dt>
     <dd class="break-all font-mono">
-      <a class="underline" href={`https://github.com/decolua/9router/tree/${nodeSha}`}>{nodeSha}</a>
+      {#if version?.nodeSha}
+        <a class="underline" href={`https://github.com/decolua/9router/tree/${version.nodeSha}`}>{version.nodeSha}</a>
+      {:else}
+        {t('Node baseline unavailable')}
+      {/if}
     </dd>
     <dt class="text-text-muted">{t('UI acceptance')}</dt>
     <dd>{t('Pending browser QA and independent review')}</dd>

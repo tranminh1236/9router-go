@@ -22,6 +22,10 @@ var CurrentVersion = "1.9.19-exp.1"
 // BuildSHA and ReleaseTag identify the externally managed Linux release build.
 var BuildSHA, ReleaseTag string
 
+// NodeTag and NodeSHA identify the reviewed Node baseline embedded in this binary.
+// Empty values mean the build did not carry verified compatibility metadata.
+var NodeTag, NodeSHA string
+
 // ExternallyManaged reports whether systemd owns the binary lifecycle.
 func ExternallyManaged() bool {
 	return os.Getenv("ROUTER_GO_MANAGED_UPDATE") == "1"

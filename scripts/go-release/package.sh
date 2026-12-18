@@ -50,7 +50,7 @@ for arch in amd64 arm64; do
     asset="9router-go-linux-$arch"
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOAMD64=v1 GOARM64=v8.0 go build \
         -mod=readonly -trimpath -buildvcs=false \
-        -ldflags="-s -w -X 9router/proxy/internal/updater.CurrentVersion=$version -X 9router/proxy/internal/updater.BuildSHA=$sha -X 9router/proxy/internal/updater.ReleaseTag=$tag" \
+        -ldflags="-s -w -X 9router/proxy/internal/updater.CurrentVersion=$version -X 9router/proxy/internal/updater.BuildSHA=$sha -X 9router/proxy/internal/updater.ReleaseTag=$tag -X 9router/proxy/internal/updater.NodeTag=$node_tag -X 9router/proxy/internal/updater.NodeSHA=$node_sha" \
         -o "$output/$asset" ./cmd/9router-go
 done
 

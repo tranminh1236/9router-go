@@ -25,7 +25,9 @@ func (h *ChatHandler) HandleVersion(w http.ResponseWriter, r *http.Request) {
 		*updater.UpdateInfo
 		BuildSHA   string `json:"buildSha,omitempty"`
 		ReleaseTag string `json:"releaseTag,omitempty"`
-	}{updater.GetCachedInfo(), versionBuildSHA(), updater.ReleaseTag})
+		NodeTag    string `json:"nodeTag,omitempty"`
+		NodeSHA    string `json:"nodeSha,omitempty"`
+	}{updater.GetCachedInfo(), versionBuildSHA(), updater.ReleaseTag, updater.NodeTag, updater.NodeSHA})
 }
 
 // Release builds carry an explicit SHA. Local builds use Go's VCS stamp

@@ -34,6 +34,38 @@ func TestHandleVersion(t *testing.T) {
 	}
 }
 
+func TestHandleVersionNodeMetadata(t *testing.T) {
+	oldTag, oldSHA := updater.NodeTag, updater.NodeSHA
+	t.Cleanup(func() { updater.NodeTag, updater.NodeSHA = oldTag, oldSHA })
+	handler := NewChatHandler(nil, nil)
+	for _, tc := range []struct{ name, tag, sha string }{
+		{"release", "v0.6.1", "2fb8f56fc8c3ea1a6c583e13a6dd46f8788563ce"},
+		{"local build", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			updater.NodeTag, updater.NodeSHA = tc.tag, tc.sha
+			rec := httptest.NewRecorder()
+			handler.HandleVersion(rec, httptest.NewRequest("GET", "/api/version", nil))
+			var got map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got["nodeTag"] != nil && got["nodeTag"] != tc.tag {
+				t.Errorf("nodeTag = %v", got["nodeTag"])
+			}
+			if got["nodeSha"] != nil && got["nodeSha"] != tc.sha {
+				t.Errorf("nodeSha = %v", got["nodeSha"])
+			}
+			if tc.tag != "" && (got["nodeTag"] != tc.tag || got["nodeSha"] != tc.sha) {
+				t.Errorf("missing metadata: %v", got)
+			}
+			if tc.tag == "" && (got["nodeTag"] != nil || got["nodeSha"] != nil) {
+				t.Errorf("unexpected baseline: %v", got)
+			}
+		})
+	}
+}
+
 func TestHandleVersionStatus(t *testing.T) {
 	handler := NewChatHandler(nil, nil)
 	req := httptest.NewRequest("GET", "/api/version/status", nil)
