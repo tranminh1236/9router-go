@@ -1,0 +1,1 @@
+- Prefill each provider's custom header editor with registry values and persist only changed values. Keep legacy overrides case-insensitive, protect provider authentication and hop-by-hop headers, and retain per-provider scope. Upstream decolua/9router@b3cf3fde, present in Node v0.6.3 (44e0aa4f).

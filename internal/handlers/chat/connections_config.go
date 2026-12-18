@@ -241,9 +241,20 @@ func (h *ChatHandler) applyProviderOverrides(ctx context.Context, provider strin
 	if err != nil || stored == nil || len(stored.Headers) == 0 {
 		return cfg
 	}
+	// Imported settings can predate validation. Never let those entries replace
+	// account credentials or HTTP framing on the outbound request.
+	safe := make(map[string]string, len(stored.Headers))
+	for name, value := range stored.Headers {
+		if providers.HeaderOverrideSafe(name, cfg.AuthHeader) {
+			safe[name] = value
+		}
+	}
+	if len(safe) == 0 {
+		return cfg
+	}
 	merged := *cfg
-	merged.StaticHeaders = providers.MergeHeaderOverrides(cfg.StaticHeaders, stored.Headers)
-	merged.HeaderOverrides = stored.Headers
+	merged.StaticHeaders = providers.ApplyHeaderOverrides(cfg.StaticHeaders, safe)
+	merged.HeaderOverrides = safe
 	return &merged
 }
 

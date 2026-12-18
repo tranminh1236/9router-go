@@ -41,13 +41,19 @@ const (
 // Authorization/Cookie would let an override silently re-point the traffic at
 // another account. The list is upstream's.
 var blockedOverrideHeaders = map[string]bool{
-	"host":              true,
-	"content-length":    true,
-	"content-type":      true,
-	"connection":        true,
-	"transfer-encoding": true,
-	"authorization":     true,
-	"cookie":            true,
+	"host":                true,
+	"content-length":      true,
+	"content-type":        true,
+	"connection":          true,
+	"transfer-encoding":   true,
+	"authorization":       true,
+	"cookie":              true,
+	"keep-alive":          true,
+	"proxy-authorization": true,
+	"proxy-connection":    true,
+	"te":                  true,
+	"trailer":             true,
+	"upgrade":             true,
 }
 
 // NormalizeProviderOverrides validates a payload and returns the stored form.

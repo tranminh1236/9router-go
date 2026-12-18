@@ -258,3 +258,44 @@ func TestProviderOverridesClearKeepsCapOverride(t *testing.T) {
 		t.Errorf("cap after clear = %v, want 2", entry.ComboMemberAttemptCap)
 	}
 }
+
+func TestCommandCodeDefaultsAndProviderAuthProtection(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	r := overridesRouter(repo)
+	get := httptest.NewRecorder()
+	r.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/providers/commandcode/overrides", nil))
+	var data struct {
+		BuiltinHeaders map[string]string `json:"builtinHeaders"`
+		Headers        map[string]string `json:"headers"`
+	}
+	if err := json.Unmarshal(get.Body.Bytes(), &data); err != nil {
+		t.Fatal(err)
+	}
+	if len(data.BuiltinHeaders) != 5 || len(data.Headers) != 0 {
+		t.Fatalf("Command Code defaults=%v override=%v", data.BuiltinHeaders, data.Headers)
+	}
+	for name, want := range map[string]string{"User-Agent": "cli", "x-cli-environment": "production", "x-cli-surface": "cli", "x-taste-learning": "false"} {
+		if data.BuiltinHeaders[name] != want {
+			t.Errorf("%s = %q, want %q", name, data.BuiltinHeaders[name], want)
+		}
+	}
+	put := httptest.NewRecorder()
+	r.ServeHTTP(put, httptest.NewRequest(http.MethodPut, "/api/providers/commandcode/overrides", strings.NewReader(`{"headers":{"x-command-code-version":"1.98.1"}}`)))
+	if put.Code != http.StatusOK {
+		t.Fatalf("PUT status %d: %s", put.Code, put.Body.String())
+	}
+	reopen := httptest.NewRecorder()
+	r.ServeHTTP(reopen, httptest.NewRequest(http.MethodGet, "/api/providers/commandcode/overrides", nil))
+	if err := json.Unmarshal(reopen.Body.Bytes(), &data); err != nil {
+		t.Fatal(err)
+	}
+	if data.Headers["X-Command-Code-Version"] != "1.98.1" {
+		t.Errorf("saved version = %v", data.Headers)
+	}
+	blocked := httptest.NewRecorder()
+	r.ServeHTTP(blocked, httptest.NewRequest(http.MethodPut, "/api/providers/anthropic/overrides", strings.NewReader(`{"headers":{"X-API-Key":"synthetic"}}`)))
+	if blocked.Code != http.StatusBadRequest {
+		t.Errorf("auth override status = %d", blocked.Code)
+	}
+}

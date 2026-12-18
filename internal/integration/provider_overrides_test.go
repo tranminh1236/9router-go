@@ -121,3 +121,36 @@ func TestProviderHeaderOverrideCannotStealCredentials(t *testing.T) {
 		t.Errorf("the rejected write disturbed the stored entry: %s", truncate(read.Body))
 	}
 }
+
+// The dashboard image's five Command Code fields are registry defaults except
+// for the edited CLI version. The override belongs to Command Code only.
+func TestCommandCodeHeaderDraftReachesOnlyCommandCode(t *testing.T) {
+	env := newEnv(t)
+	commandUpstream := env.NewUpstream(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = w.Write([]byte(`{"type":"text-delta","text":"mock"}` + "\n" + `{"type":"finish","finishReason":"stop","totalUsage":{"inputTokens":1,"outputTokens":1,"totalTokens":2}}` + "\n"))
+	}))
+	otherUpstream := env.NewUpstream(t, chatCompletionResponder())
+	env.AddConnection(t, "conn-commandcode", "commandcode", "Command Code", commandUpstream, "test-command-key")
+	env.AddConnection(t, "conn-deepseek", "deepseek", "DeepSeek", otherUpstream, "test-deepseek-key")
+	if err := env.Repo.SetProviderOverride("commandcode", &db.ProviderOverrides{Headers: map[string]string{"X-Command-Code-Version": "1.98.1"}}); err != nil {
+		t.Fatal(err)
+	}
+	res := env.Post(t, "/v1/chat/completions", ChatBody("commandcode/deepseek/deepseek-v4.1-flash", false))
+	if res.Status != http.StatusOK {
+		t.Fatalf("Command Code status %d: %s", res.Status, truncate(res.Body))
+	}
+	got := commandUpstream.Last(t).Header
+	for name, want := range map[string]string{"User-Agent": "cli", "x-command-code-version": "1.98.1", "x-cli-environment": "production", "x-cli-surface": "cli", "x-taste-learning": "false"} {
+		if got.Get(name) != want {
+			t.Errorf("Command Code %s = %q, want %q", name, got.Get(name), want)
+		}
+	}
+	res = env.Post(t, "/v1/chat/completions", ChatBody("deepseek/deepseek-chat", false))
+	if res.Status != http.StatusOK {
+		t.Fatalf("DeepSeek status %d: %s", res.Status, truncate(res.Body))
+	}
+	if otherUpstream.Last(t).Header.Get("x-command-code-version") != "" {
+		t.Error("Command Code override leaked to DeepSeek")
+	}
+}

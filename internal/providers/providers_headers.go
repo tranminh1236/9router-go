@@ -4,6 +4,18 @@ import (
 	"strings"
 )
 
+// HeaderOverrideSafe also guards old imported settings at dispatch time.
+func HeaderOverrideSafe(name, authHeader string) bool {
+	if authHeader != "" && strings.EqualFold(name, authHeader) {
+		return false
+	}
+	switch strings.ToLower(name) {
+	case "authorization", "cookie", "host", "content-length", "content-type", "connection", "transfer-encoding", "keep-alive", "proxy-authorization", "proxy-connection", "te", "trailer", "upgrade":
+		return false
+	}
+	return true
+}
+
 // AnthropicBetaRedactThinking asks Anthropic to return thinking blocks as a
 // signature only. That is right for clients that never render thinking, but it
 // blanks the very summaries a client requested with
