@@ -40,6 +40,15 @@ if [[ "$manifest" == .github/go-release.json ]]; then
     [[ $(sed -n 's/^NODE_SHA=//p' docs/parity/harness/versions.env) == "$node_sha" ]]
     [[ $(git show "$sha:$manifest" | git hash-object --stdin) == "$(git hash-object "$manifest")" ]]
 fi
+# The release pin must describe this source, not merely a historical parity run.
+# A newer merged parity record means the old release manifest needs review first.
+source_pin=$(find docs/parity/harness -maxdepth 1 -name 'versions-v*.env' | sort -V | tail -1)
+source_node_tag=$(sed -n 's/^NODE_TAG=//p' "$source_pin")
+source_node_sha=$(sed -n 's/^NODE_SHA=//p' "$source_pin")
+if [[ "$node_tag" != "$source_node_tag" || "$node_sha" != "$source_node_sha" ]]; then
+    echo "release Node $node_tag/$node_sha differs from source $source_node_tag/$source_node_sha ($source_pin)" >&2
+    exit 1
+fi
 version=$(tr -d '\r\n' < VERSION)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.-]+)?$ ]]
 mkdir "$output"

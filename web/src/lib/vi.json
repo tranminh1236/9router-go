@@ -368,6 +368,7 @@
   "No secret was returned for “{name}”.": "Máy chủ chưa trả về khóa bí mật cho “{name}”.",
   "Node Git SHA": "SHA Git của Node",
   "Node baseline unavailable": "Chưa có mốc Node của bản dựng",
+  "Node baseline": "Mốc Node",
   "Node Health": "Tình trạng nút",
   "Node compatibility baseline": "Mốc tương thích Node",
   "Not configured": "Chưa cấu hình",
