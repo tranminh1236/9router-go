@@ -47,6 +47,7 @@
     brandLogo?: string
   } = $props()
   let version = $state<string>(__APP_VERSION__ || '')
+  let nodeTag = $state('')
   // The white-label branding card in Settings writes these two; an empty value
   // falls back to the project's own name and favicon, so an operator who never
   // opens that card sees exactly what the sidebar showed before.
@@ -122,6 +123,7 @@
       .then((v) => {
         if (v) {
           version = v.currentVersion || ''
+          nodeTag = v.nodeTag || ''
           if (v.hasUpdate) {
             updateInfo = v
           }
@@ -135,6 +137,7 @@
         .then((v) => {
           if (v) {
             version = v.currentVersion || version
+            nodeTag = v.nodeTag || nodeTag
             if (v.hasUpdate) {
               updateInfo = v
             }
@@ -249,8 +252,11 @@
           <h1 class="text-lg font-semibold tracking-tight text-text-main truncate leading-snug">
             {displayBrandName}
           </h1>
-          <span class="text-xs text-text-muted leading-tight">
-            {version ? `v${version}` : ''}
+          <span class="text-xs text-text-muted leading-tight" data-testid="brand-go-version">
+            {version ? `Go v${version}` : ''}
+          </span>
+          <span class="text-xs text-text-muted leading-tight" data-testid="brand-node-baseline">
+            {nodeTag ? `${t('Node baseline')}: ${nodeTag}` : t('Node baseline unavailable')}
           </span>
         </div>
       {/if}

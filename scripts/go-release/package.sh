@@ -40,6 +40,23 @@ if [[ "$manifest" == .github/go-release.json ]]; then
     [[ $(sed -n 's/^NODE_SHA=//p' docs/parity/harness/versions.env) == "$node_sha" ]]
     [[ $(git show "$sha:$manifest" | git hash-object --stdin) == "$(git hash-object "$manifest")" ]]
 fi
+# The release pin must describe this source, not merely a historical parity run.
+# A newer merged parity record means the old release manifest needs review first.
+source_pin=$(find docs/parity/harness -maxdepth 1 -name 'versions-v*.env' | sort -V | tail -1)
+source_node_tag=$(sed -n 's/^NODE_TAG=//p' "$source_pin")
+source_node_sha=$(sed -n 's/^NODE_SHA=//p' "$source_pin")
+embed_node_tag=$node_tag
+embed_node_sha=$node_sha
+if [[ "$node_tag" != "$source_node_tag" || "$node_sha" != "$source_node_sha" ]]; then
+    echo "release Node $node_tag/$node_sha differs from source $source_node_tag/$source_node_sha ($source_pin)" >&2
+    if [[ "$dry_run" == false ]]; then
+        exit 1
+    fi
+    # A rehearsal may exercise an older fixture, but its binary makes no
+    # compatibility claim about this newer source checkout.
+    embed_node_tag=
+    embed_node_sha=
+fi
 version=$(tr -d '\r\n' < VERSION)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.-]+)?$ ]]
 mkdir "$output"
@@ -50,7 +67,7 @@ for arch in amd64 arm64; do
     asset="9router-go-linux-$arch"
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOAMD64=v1 GOARM64=v8.0 go build \
         -mod=readonly -trimpath -buildvcs=false \
-        -ldflags="-s -w -X 9router/proxy/internal/updater.CurrentVersion=$version -X 9router/proxy/internal/updater.BuildSHA=$sha -X 9router/proxy/internal/updater.ReleaseTag=$tag" \
+        -ldflags="-s -w -X 9router/proxy/internal/updater.CurrentVersion=$version -X 9router/proxy/internal/updater.BuildSHA=$sha -X 9router/proxy/internal/updater.ReleaseTag=$tag -X 9router/proxy/internal/updater.NodeTag=$embed_node_tag -X 9router/proxy/internal/updater.NodeSHA=$embed_node_sha" \
         -o "$output/$asset" ./cmd/9router-go
 done
 
@@ -70,7 +87,8 @@ jq -S --arg repo "$repo" --arg sha "$sha" --arg v "$version" --arg tag "$tag" \
 {
     printf '# 9Router Go %s\n\n' "$tag"
     printf -- '- Go build %s at https://github.com/%s/commit/%s\n' "$version" "$repo" "$sha"
-    printf -- '- Node baseline %s at https://github.com/%s/commit/%s\n' "$node_tag" "$node_repo" "$node_sha"
+    printf -- '- Node reference %s at https://github.com/%s/commit/%s\n' "$node_tag" "$node_repo" "$node_sha"
+    if [[ -z "$embed_node_tag" ]]; then printf -- '- Binary Node baseline unavailable for this source\n'; fi
     if [[ "$dry_run" == true ]]; then
         printf -- '- Rehearsal only\n'
     else

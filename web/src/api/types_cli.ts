@@ -193,6 +193,8 @@ export interface SystemVersionInfo {
   currentVersion: string
   buildSha?: string
   releaseTag?: string
+  nodeTag?: string
+  nodeSha?: string
   latestVersion?: string
   hasUpdate?: boolean
   downloadUrl?: string
