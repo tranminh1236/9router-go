@@ -1,0 +1,6 @@
+[Unit]
+Description=Fetch 9router Go source main and tags into isolated checkout
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/9router-go-source-sync

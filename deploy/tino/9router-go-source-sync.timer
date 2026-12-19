@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily 9router Go source sync
+
+[Timer]
+OnCalendar=*-*-* 04:15:00 Asia/Ho_Chi_Minh
+Persistent=true
+Unit=9router-go-source-sync.service
+
+[Install]
+WantedBy=timers.target
