@@ -54,11 +54,12 @@ func TestForwardCommandcodeGoat_RoutesToMessagesForClaude(t *testing.T) {
 }
 
 func TestForwardCommandcodeGoat_RoutesToChatForOpenModel(t *testing.T) {
-	var gotPath, gotAuth, gotZDR string
+	var gotPath, gotAuth, gotZDR, gotSession string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		gotAuth = r.Header.Get("Authorization")
 		gotZDR = r.Header.Get("x-cmd-zdr")
+		gotSession = r.Header.Get("CommandCode-Session-Id")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"id":"chatcmpl-1","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`))
@@ -71,13 +72,14 @@ func TestForwardCommandcodeGoat_RoutesToChatForOpenModel(t *testing.T) {
 		AuthScheme: "bearer",
 	}
 	req := &Request{
-		Ctx:      context.Background(),
-		Client:   srv.Client(),
-		Config:   &cfg,
-		Provider: "commandcode-goat",
-		APIKey:   "user_testkey123",
-		ConnData: map[string]any{"zdr": true},
-		Body:     []byte(`{"model":"zai-org/GLM-5.3","messages":[{"role":"user","content":"hi"}]}`),
+		Ctx:       context.Background(),
+		Client:    srv.Client(),
+		Config:    &cfg,
+		Provider:  "commandcode-goat",
+		APIKey:    "user_testkey123",
+		SessionID: "qa-conversation-1",
+		ConnData:  map[string]any{"zdr": true},
+		Body:      []byte(`{"model":"zai-org/GLM-5.3","messages":[{"role":"user","content":"hi"}]}`),
 	}
 	rec := httptest.NewRecorder()
 	if err := ForwardCommandcodeGoat(rec, req); err != nil {
@@ -91,6 +93,22 @@ func TestForwardCommandcodeGoat_RoutesToChatForOpenModel(t *testing.T) {
 	}
 	if gotZDR != "1" {
 		t.Errorf("got x-cmd-zdr %q, want 1", gotZDR)
+	}
+	if gotSession != "qa-conversation-1" {
+		t.Errorf("got session %q, want qa-conversation-1", gotSession)
+	}
+}
+
+func TestCommandcodeGoatHeaders_ExplicitSessionOverridesClient(t *testing.T) {
+	req := &Request{SessionID: "client-session", Config: &providers.ProviderConfig{
+		HeaderOverrides: map[string]string{"commandcode-session-id": "configured-session"},
+	}}
+	got := commandcodeGoatHeaders(req)
+	if got["CommandCode-Session-Id"] != "" {
+		t.Fatalf("duplicate session header: %v", got)
+	}
+	if got["commandcode-session-id"] != "configured-session" {
+		t.Fatalf("configured session was not preserved: %v", got)
 	}
 }
 
