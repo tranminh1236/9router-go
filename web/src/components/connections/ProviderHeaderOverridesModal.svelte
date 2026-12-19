@@ -5,6 +5,7 @@
   import { api } from '../../api/client'
   import type { ProviderOverridesResponse } from '../../api/client'
   import { headerNameError, headerValueError } from './headerOverrideValidation'
+  import { effectiveHeaderRows, changedHeaders } from './headerOverrideDraft'
 
   interface Props {
     isOpen: boolean
@@ -35,16 +36,7 @@
   // A blank name is a row being typed, not a header. A blank value is not: the
   // server drops those, so sending them would show an override in the UI that
   // never reaches a request.
-  let payload = $derived.by(() => {
-    const out: Record<string, string> = {}
-    for (const row of rows) {
-      const key = row.key.trim()
-      const value = row.value.trim()
-      if (!key || !value) continue
-      out[key] = value
-    }
-    return out
-  })
+  let payload = $derived(changedHeaders(rows, builtin))
 
   let tooMany = $derived(Object.keys(payload).length > MAX_HEADERS)
 
@@ -58,11 +50,14 @@
     if (!key) return ''
     const nameError = headerNameError(key)
     if (nameError) return nameError
-    if (blockedSet.has(key.toLowerCase())) return 'The gateway owns this header.'
+    const defaultName = Object.keys(builtin).find((name) => name.toLowerCase() === key.toLowerCase())
+    if (blockedSet.has(key.toLowerCase()) && (!defaultName || builtin[defaultName] !== row.value)) return t('The gateway owns this header.')
     return headerValueError(row.value)
   }
 
-  let anyRowError = $derived(rows.some((r) => rowError(r) !== ''))
+  let anyRowError = $derived(rows.some((r) => rowError(r) !== '') ||
+    new Set(rows.map((r) => r.key.trim().toLowerCase()).filter(Boolean)).size !==
+    rows.filter((r) => r.key.trim()).length)
 
   $effect(() => {
     if (!isOpen) return
@@ -77,8 +72,7 @@
       const data: ProviderOverridesResponse = await api.getProviderOverrides(providerId)
       builtin = data.builtinHeaders ?? {}
       blocked = data.blockedHeaders ?? []
-      rows = Object.entries(data.headers ?? {}).map(([key, value]) => ({ key, value }))
-      if (rows.length === 0) rows = [{ key: '', value: '' }]
+      rows = effectiveHeaderRows(builtin, data.headers ?? {})
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
       rows = [{ key: '', value: '' }]
@@ -103,8 +97,7 @@
     saved = false
     try {
       await api.saveProviderOverrides(providerId, payload)
-      const next = Object.entries(payload)
-      rows = next.length > 0 ? next.map(([key, value]) => ({ key, value })) : [{ key: '', value: '' }]
+      rows = effectiveHeaderRows(builtin, payload)
       saved = true
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
@@ -135,8 +128,7 @@
         <div>
           <h3 id="provider-overrides-title" class="text-sm font-semibold text-text-main">{t('Custom headers')}</h3>
           <p class="mt-0.5 text-xs text-text-muted">
-            Added to every request this provider receives. An override replaces what the gateway
-            sends.
+            {t('These headers are sent to this provider. Changes replace registry defaults.')}
           </p>
         </div>
         <button
@@ -155,7 +147,7 @@
         {#if Object.keys(builtin).length > 0}
           <details class="mb-4 rounded-lg border border-border-subtle bg-surface-2 px-3 py-2">
             <summary class="cursor-pointer text-xs font-medium text-text-muted">
-              Sent by default ({Object.keys(builtin).length})
+              {t('Sent by default')} ({Object.keys(builtin).length})
             </summary>
             <dl class="mt-2 space-y-1">
               {#each Object.entries(builtin) as [name, value] (name)}
@@ -174,8 +166,8 @@
               <div class="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
-                  placeholder="Header name"
-                  aria-label={`Header name ${index + 1}`}
+                  placeholder={t('Header name')}
+                  aria-label={`${t('Header name')} ${index + 1}`}
                   value={row.key}
                   oninput={(e) => {
                     const value = (e.target as HTMLInputElement).value
@@ -185,8 +177,8 @@
                 />
                 <input
                   type="text"
-                  placeholder="Value"
-                  aria-label={`Header value ${index + 1}`}
+                  placeholder={t('Value')}
+                  aria-label={`${t('Header value')} ${index + 1}`}
                   value={row.value}
                   oninput={(e) => {
                     const value = (e.target as HTMLInputElement).value
@@ -197,7 +189,7 @@
                 <button
                   type="button"
                   onclick={() => removeRow(index)}
-                  aria-label={`Remove header ${index + 1}`}
+                  aria-label={`${t('Remove header')} ${index + 1}`}
                   class="shrink-0 rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-text-main"
                 >
                   <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
@@ -218,23 +210,25 @@
             class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-text-muted hover:bg-surface-2 hover:text-text-main disabled:opacity-50"
           >
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
-            Add header
+            {t('Add header')}
           </button>
           <span class="text-[11px] text-text-muted">{Object.keys(payload).length} / {MAX_HEADERS}</span>
         </div>
 
         {#if tooMany}
-          <p class="mt-2 text-[11px] text-red-600 dark:text-red-400">At most {MAX_HEADERS} headers.</p>
+          <p class="mt-2 text-[11px] text-red-600 dark:text-red-400">{t('At most {count} headers.', { count: MAX_HEADERS })}</p>
         {/if}
         {#if error}
           <p class="mt-2 text-[11px] text-red-600 dark:text-red-400" role="alert">{error}</p>
         {/if}
         {#if saved && !error}
-          <p class="mt-2 text-[11px] text-text-muted" role="status">Saved.</p>
+          <p class="mt-2 text-[11px] text-text-muted" role="status">{t('Saved.')}</p>
         {/if}
       {/if}
 
       <div class="mt-5 flex justify-end gap-2">
+        <button type="button" onclick={() => (rows = effectiveHeaderRows(builtin, {}))}
+          class="rounded-lg px-3 py-1.5 text-xs font-semibold text-text-muted hover:bg-surface-2">{t('Reset')}</button>
         <button
           type="button"
           onclick={onClose}
@@ -248,7 +242,7 @@
           disabled={saving || loading || tooMany || anyRowError || (!hasRows && saved)}
           class="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
         >
-          {saving ? t('Saving…') : 'Save headers'}
+          {saving ? t('Saving…') : t('Save headers')}
         </button>
       </div>
     </div>

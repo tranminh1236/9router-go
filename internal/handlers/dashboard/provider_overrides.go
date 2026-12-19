@@ -36,11 +36,15 @@ func (h *DashboardHandler) HandleGetProviderOverrides(w http.ResponseWriter, r *
 	if override != nil {
 		headers = override.Headers
 	}
+	blocked := blockedOverrideHeaderNames()
+	if cfg, ok := providers.KnownProviders[canonical]; ok && cfg.AuthHeader != "" {
+		blocked = append(blocked, strings.ToLower(cfg.AuthHeader))
+	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"provider":       canonical,
 		"headers":        headers,
 		"builtinHeaders": builtinProviderHeaders(canonical),
-		"blockedHeaders": blockedOverrideHeaderNames(),
+		"blockedHeaders": blocked,
 	})
 }
 
@@ -77,6 +81,16 @@ func (h *DashboardHandler) HandleSaveProviderOverrides(w http.ResponseWriter, r 
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if override != nil {
+		if cfg, ok := providers.KnownProviders[canonical]; ok && cfg.AuthHeader != "" {
+			for name := range override.Headers {
+				if strings.EqualFold(name, cfg.AuthHeader) {
+					handlerutil.WriteJSONError(w, http.StatusBadRequest, "provider auth header cannot be overridden")
+					return
+				}
+			}
+		}
 	}
 	if err := h.Repo.SetProviderOverride(canonical, override); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
@@ -122,6 +136,7 @@ func builtinProviderHeaders(canonical string) map[string]string {
 func blockedOverrideHeaderNames() []string {
 	return []string{
 		"authorization", "connection", "content-length", "content-type",
-		"cookie", "host", "transfer-encoding",
+		"cookie", "host", "transfer-encoding", "keep-alive", "proxy-authorization",
+		"proxy-connection", "te", "trailer", "upgrade",
 	}
 }

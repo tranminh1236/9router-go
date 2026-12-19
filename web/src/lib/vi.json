@@ -766,5 +766,15 @@
   "Allowed models": "Model được phép",
   "Pause key": "Tạm dừng khóa",
   "Resume key": "Bật lại khóa",
-  "Paused": "Đã tạm dừng"
+  "Paused": "Đã tạm dừng",
+  "These headers are sent to this provider. Changes replace registry defaults.": "Các header này được gửi tới nhà cung cấp. Giá trị đã sửa sẽ thay thế mặc định của hệ thống.",
+  "Sent by default": "Gửi theo mặc định",
+  "Add header": "Thêm header",
+  "Save headers": "Lưu header",
+  "Saved.": "Đã lưu.",
+  "The gateway owns this header.": "Gateway quản lý header này.",
+  "Header name": "Tên header",
+  "Header value": "Giá trị header",
+  "Remove header": "Xóa header",
+  "At most {count} headers.": "Tối đa {count} header."
 }
