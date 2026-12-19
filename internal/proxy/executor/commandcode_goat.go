@@ -105,6 +105,20 @@ func commandcodeGoatHeaders(req *Request) map[string]string {
 			headers[k] = v
 		}
 	}
+	// The Provider API requires one stable, caller-owned ID per conversation.
+	// Prefer the explicit connection header, then the client's session ID.
+	// Do not synthesize a new ID per request: that would break conversation
+	// affinity and can hide a missing client configuration.
+	hasSession := false
+	for k, v := range headers {
+		if strings.EqualFold(k, "CommandCode-Session-Id") && v != "" {
+			hasSession = true
+			break
+		}
+	}
+	if !hasSession && req.SessionID != "" {
+		headers["CommandCode-Session-Id"] = req.SessionID
+	}
 	return headers
 }
 
