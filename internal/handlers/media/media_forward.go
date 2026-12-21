@@ -482,6 +482,12 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 		}
 		return
 	}
+	if isTranscriptionEndpoint(endpoint) && (modelInfo.Provider == "deepgram" || modelInfo.Provider == "dg") {
+		if err := h.handleDeepgramSTT(w, r, body, modelInfo); err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
+		}
+		return
+	}
 
 	// Codex OAuth transcription: a fixed ChatGPT endpoint addressed with the
 	// Codex account's own identity, so no connection URL override applies and
