@@ -279,6 +279,60 @@ def archive(transaction):
     print(f"Backup retained at {destination}", flush=True)
 
 
+def retention(dry_run=False):
+    """Prune only fully verified, unreferenced archives after a healthy start."""
+    require(not (STATE / "transaction").exists(), "Pending transaction blocks retention")
+    active = read_json(STATE / "installed.json")
+    binary = INSTALL / "9router-go"
+    regular_file(binary, 0)
+    require(digest(binary) == active["digest"], "Active binary checksum changed")
+    archives = []
+    staging = []
+    for path in STATE.iterdir():
+        info = path.lstat()
+        require(not stat.S_ISLNK(info.st_mode), f"Unsafe state entry: {path}")
+        if path.name.startswith("backup-"):
+            require(stat.S_ISDIR(info.st_mode), f"Unsafe archive: {path}")
+            require(set(child.name for child in path.iterdir()) ==
+                    {"journal.json", "previous-binary", "previous.sqlite"},
+                    f"Incomplete archive: {path}")
+            for child in path.iterdir():
+                regular_file(child, 0)
+            journal = read_json(path / "journal.json")
+            require(journal.get("snapshot_sha256") and journal.get("old", {}).get("digest"),
+                    f"Missing rollback evidence: {path}")
+            verify_rollback_files(path, {**journal, "snapshot_ready": True})
+            archives.append((path, info.st_mtime, journal["old"]["digest"]))
+        elif path.name.startswith("9router-go-download-"):
+            require(stat.S_ISDIR(info.st_mode), f"Unsafe staging: {path}")
+            for child in path.iterdir():
+                regular_file(child, 0)
+            staging.append(path)
+        else:
+            require(path.name in {"installed.json", "failed.json", "fixture"},
+                    f"Unknown state entry blocks retention: {path}")
+    archives.sort(key=lambda entry: entry[1], reverse=True)
+    now = time.time()
+    keep = set()
+    binary_versions = {active["digest"]}
+    for path, _stamp, checksum in archives:
+        if checksum not in binary_versions and len(binary_versions) < 3:
+            binary_versions.add(checksum)
+            keep.add(path)
+    for index, (path, stamp, _checksum) in enumerate(archives):
+        if index < 3 or now - stamp <= 7 * 86400:
+            keep.add(path)
+    remove = [path for path, _stamp, _checksum in archives if path not in keep] + staging
+    bytes_freed = sum(child.stat().st_size for path in remove for child in path.iterdir())
+    if not dry_run:
+        for path in remove:
+            shutil.rmtree(path)
+        sync_directory(STATE)
+    print(f"Retention {'would free' if dry_run else 'freed'} {bytes_freed} bytes; "
+          f"kept {len(keep)} verified backups and {len(binary_versions)} binary versions", flush=True)
+    return bytes_freed
+
+
 def verify_rollback_files(transaction, journal):
     previous = transaction / "previous-binary"
     regular_file(previous, 0)
@@ -367,6 +421,8 @@ def apply(cfg, dry_run=False, retry_failed=False):
         if active["tag"] == cfg["tag"]:
             require(active["sha"] == cfg["go_sha"], "Attempted to change the SHA of the installed tag")
             wait_healthy(cfg["port"], binary, active)
+            if not dry_run:
+                retention()
             print("Approved release is already healthy")
             return
         if active["tag"] is not None:
@@ -414,6 +470,7 @@ def apply(cfg, dry_run=False, retry_failed=False):
                     rollback(transaction, read_json(transaction / "journal.json"), binary, db)
                 raise
             archive(transaction)
+            retention()
             print(f"Installed {candidate['tag']} ({candidate['sha']})")
 
 
@@ -436,6 +493,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("serve")
     commands.add_parser("dry-run")
+    commands.add_parser("retention-dry-run", help="Show verified post-health cleanup without changes")
     commands.add_parser("apply").add_argument("--retry-failed", action="store_true")
     validate = commands.add_parser("validate-bundle", help="Validate a live bundle and print its release tag")
     validate.add_argument("directory", type=Path)
@@ -454,7 +512,14 @@ def main():
             serve(cfg)
         else:
             require(os.geteuid() == 0, "The update command requires root")
-            apply(cfg, dry_run=args.command == "dry-run", retry_failed=getattr(args, "retry_failed", False))
+            if args.command == "retention-dry-run":
+                private_directory(STATE, 0)
+                with update_lock(True):
+                    active = read_json(STATE / "installed.json")
+                    wait_healthy(cfg["port"], INSTALL / "9router-go", active)
+                    retention(dry_run=True)
+            else:
+                apply(cfg, dry_run=args.command == "dry-run", retry_failed=getattr(args, "retry_failed", False))
     except (UpdateError, OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as error:
         print(f"9Router Go update: {error}", file=sys.stderr)
         return 1

@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -38,10 +39,11 @@ class Rehearsal(unittest.TestCase):
         self.binary.write_bytes(self.baseline)
         self.binary.chmod(0o755)
         self.db = self.data / "data.sqlite"
-        with sqlite3.connect(self.db) as conn:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("CREATE TABLE logs (val TEXT)")
-            conn.execute("INSERT INTO logs VALUES ('original')")
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+            with conn:
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("CREATE TABLE logs (val TEXT)")
+                conn.execute("INSERT INTO logs VALUES ('original')")
         self.process = None
         self.starts = 0
         self.stops = 0
@@ -160,6 +162,45 @@ class Rehearsal(unittest.TestCase):
         self.select_release(0, "c" * 40)
         with self.assertRaisesRegex(update.UpdateError, "change the SHA"):
             update.apply(update.load_config())
+
+    def test_post_health_retention_and_fail_closed(self):
+        update.apply(update.load_config())
+        active = json.loads((self.state / "installed.json").read_text())
+        original = next(self.state.glob("backup-*"))
+        original.rename(self.state / "backup-0")
+        for index in range(1, 6):
+            archive = self.state / f"backup-{index}"
+            archive.mkdir()
+            prior = self.baseline if index in (4, 5) else self.baseline + bytes([index])
+            (archive / "previous-binary").write_bytes(prior)
+            update.backup_sqlite(self.db, archive / "previous.sqlite")
+            (archive / "journal.json").write_text(json.dumps({
+                "old": {"digest": hashlib.sha256(prior).hexdigest()},
+                "snapshot_sha256": sha(archive / "previous.sqlite"),
+                "snapshot_ready": True,
+            }))
+            os.utime(archive, (time.time() - (10 + 5 - index) * 86400,) * 2)
+        staging = self.state / "9router-go-download-orphan"
+        staging.mkdir()
+        (staging / "asset").write_bytes(b"staged")
+        self.assertGreater(update.retention(dry_run=True), 0)
+        self.assertTrue(staging.exists())
+        freed = update.retention()
+        self.assertGreater(freed, 0)
+        self.assertEqual(update.retention(), 0)
+        self.assertFalse(staging.exists())
+        # Indices 4 and 5 repeat the original binary; index 3 supplies the
+        # second distinct previous version even though it is older.
+        self.assertEqual(len(list(self.state.glob("backup-*"))), 4)
+        self.assertEqual(sha(self.binary), active["digest"])
+        unsafe = self.state / "backup-unsafe"
+        unsafe.symlink_to(self.data, target_is_directory=True)
+        with self.assertRaisesRegex(update.UpdateError, "Unsafe state entry"):
+            update.retention()
+        unsafe.unlink()
+        (self.state / "transaction").mkdir()
+        with self.assertRaisesRegex(update.UpdateError, "Pending transaction"):
+            update.retention()
 
     def test_bad_checksum_before_stop(self):
         (self.fixture / ("9router-go-linux-" + self.arch)).write_bytes(b"wrong")

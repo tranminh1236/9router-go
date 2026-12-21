@@ -14,3 +14,15 @@ systemctl --user start 9router-go-source-sync.service
 ```
 
 View the schedule and logs with `systemctl --user list-timers 9router-go-source-sync.timer` and `journalctl --user -u 9router-go-source-sync.service -n 50 --no-pager`. Disable with `systemctl --user disable --now 9router-go-source-sync.timer`. The timer needs user lingering to run when logged out (`loginctl show-user "$USER" -p Linger`).
+
+## Deploy and post-health cleanup handoff
+
+Source sync does not activate a binary. The isolated Go rehearsal deploy entry point is
+`/opt/9router-go-rehearsal/update.py apply`, invoked by
+`9router-go-rehearsal-update.service` only for a PM-approved artifact. See
+[the DevOps runbook](../systemd/README.md#post-health-retention) for setup and
+the exact dry-run command. The updater calls retention itself after the new
+process passes PID, `/health`, version, build SHA and release tag checks and
+after its rollback snapshot is archived. A failed deploy or pending rollback
+journal never calls cleanup. This source timer does not call the updater or
+publish a release.

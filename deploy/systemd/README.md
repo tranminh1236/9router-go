@@ -57,4 +57,29 @@ journalctl -u 9router-go-rehearsal-update.service -u 9router-go-rehearsal.servic
 
 The updater checks version, build SHA and tag after start. Dry-run takes a shared lock on the update state directory and stages downloads in a temporary directory. It leaves the gateway, SQLite and update state unchanged. Apply takes an exclusive lock, stops Go, creates and verifies a SQLite snapshot, records its checksum in the journal, and atomically replaces the executable. Recovery verifies the previous binary digest, recorded snapshot digest and SQLite integrity before stopping the gateway or changing its files. Invalid backups leave the current service state, binary, DB, sidecars and journal intact. Preserve the backup directories and service logs as evidence. Routine reruns should report the release already healthy without a restart. For an approved retry after diagnosis, invoke `update.py apply --retry-failed` as root with the same config and verified artifact.
 
+## Post-health retention
+
+The Tino source-sync timer only fetches code. For the isolated rehearsal, DevOps
+calls `update.py apply` through the update systemd unit after artifact approval;
+its post-health hook runs automatically after the candidate PID, health endpoint,
+version, SHA and tag have been verified. To inspect cleanup without changing
+anything, run as root after a successful rehearsal deploy:
+
+```sh
+python3 /opt/9router-go-rehearsal/update.py retention-dry-run
+```
+
+The command checks the live binary digest, live health, every archive binary
+digest, SQLite snapshot digest and SQLite integrity before proposing deletion.
+It retains the running binary and two distinct previous binary versions, and
+retains all valid DB snapshots from the last seven days plus at least the three
+newest valid snapshots. An archive needed for either rule remains whole so its
+journal, binary and DB rollback references stay together. Identical binary
+copies do not consume a version slot. Verified obsolete archives and abandoned
+download staging directories are removed; the log states bytes freed. A symlink,
+unexpected state entry, incomplete archive, checksum failure, or pending
+transaction blocks all deletion. Failed deploys archive rollback evidence and
+do not invoke retention. A healthy rerun applies the same policy idempotently.
+The updater does not touch the Node service or production paths.
+
 Stop the update timer and wait for any active updater before replacing the script from an older rehearsal. If rollback fails, retain the journal and backup, resolve the failure, then run apply again. Pending snapshots created by older updaters without a recorded checksum require manual verification and recovery. Coordinate manual restore with PM. Hold an exclusive `flock` on `/var/lib/9router-go-rehearsal-updater`, stop the Go test unit, and verify the chosen backup's journal, binary digest, SQLite checksum and integrity. Restore the previous binary under root ownership. Before replacing the stopped DB and removing its sidecars, keep a forensic snapshot of the current data. Restore `previous.sqlite` with service user ownership and mode 0600. Reconcile `installed.json` with the journal's prior identity, or remove that state file for the original bootstrap. Verify the previous build and DB contents after startup. Leave the tino timer disabled pending separate approval.
