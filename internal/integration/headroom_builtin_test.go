@@ -5,12 +5,66 @@ package integration
 import (
 	"context"
 	json "encoding/json/v2"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"9router/proxy/internal/analyticsrange"
 	"9router/proxy/internal/headroom"
 )
+
+func TestExternalHeadroomUsageThroughRouter(t *testing.T) {
+	env, upstream := newProviderEnv(t)
+	compressor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.Path != "/v1/compress" {
+			t.Errorf("unexpected compressor request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(404)
+			return
+		}
+		var payload struct {
+			Messages []map[string]any `json:"messages"`
+		}
+		if err := json.UnmarshalRead(r.Body, &payload); err != nil {
+			t.Errorf("decode compressor request: %v", err)
+			w.WriteHeader(400)
+			return
+		}
+		payload.Messages[len(payload.Messages)-1]["content"] = "build complete"
+		_ = json.MarshalWrite(w, map[string]any{"messages": payload.Messages, "tokens_before": 500, "tokens_after": 50, "tokens_saved": 450, "compression_skipped": false, "ccr_hashes": []string{}})
+	}))
+	defer compressor.Close()
+	res := env.Dashboard(t).Put(t, "/api/settings", map[string]any{"headroomEnabled": true, "headroomEngine": "external", "headroomUrl": compressor.URL})
+	if res.Status != 200 {
+		t.Fatalf("settings: %d %s", res.Status, truncate(res.Body))
+	}
+	body := map[string]any{"model": "deepseek-chat", "messages": []map[string]any{
+		{"role": "assistant", "content": "", "tool_calls": []map[string]any{{"id": "call_1", "type": "function", "function": map[string]any{"name": "bash", "arguments": `{ "command": "build" }`}}}},
+		{"role": "tool", "tool_call_id": "call_1", "content": strings.Repeat("build complete\n", 200)},
+	}}
+	res = env.Post(t, "/v1/chat/completions", body)
+	if res.Status != 200 {
+		t.Fatalf("route: %d %s", res.Status, truncate(res.Body))
+	}
+	if !strings.Contains(string(upstream.Last(t).Body), "build complete") {
+		t.Fatal("compressed body did not reach upstream")
+	}
+	usage := env.Dashboard(t).Get(t, "/api/analytics/headroom?period=24h")
+	if usage.Status != 200 {
+		t.Fatalf("usage: %d %s", usage.Status, truncate(usage.Body))
+	}
+	var summary struct {
+		Requests     int64 `json:"requests"`
+		BeforeTokens int64 `json:"beforeTokens"`
+		AfterTokens  int64 `json:"afterTokens"`
+		SavedTokens  int64 `json:"savedTokens"`
+		Estimated    bool  `json:"estimated"`
+	}
+	usage.Decode(t, &summary)
+	if summary.Requests != 1 || summary.BeforeTokens <= summary.AfterTokens || summary.SavedTokens != summary.BeforeTokens-summary.AfterTokens || !summary.Estimated {
+		t.Fatalf("summary: %+v", summary)
+	}
+}
 
 // jsonMarshal encodes a request body the same way Env.Post does, so the size
 // sent can be compared with the size the upstream received.

@@ -233,6 +233,16 @@ func coreSchema() []tableDef {
 			},
 		},
 		{
+			name: "headroomUsage",
+			columns: [][2]string{
+				{"requestId", "TEXT PRIMARY KEY"},
+				{"timestamp", "TEXT NOT NULL"},
+				{"beforeTokens", "INTEGER NOT NULL"},
+				{"afterTokens", "INTEGER NOT NULL"},
+			},
+			indexes: []string{"CREATE INDEX IF NOT EXISTS idx_headroom_usage_ts ON headroomUsage(timestamp DESC)"},
+		},
+		{
 			name: "compressionAnalytics",
 			columns: [][2]string{
 				{"id", "INTEGER PRIMARY KEY AUTOINCREMENT"},

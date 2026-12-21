@@ -21,6 +21,7 @@
   } from './types'
   import CacheAnalyticsView from '../CacheAnalyticsView.svelte'
   import CompressionAnalyticsView from '../CompressionAnalyticsView.svelte'
+  import HeadroomUsageCard from './HeadroomUsageCard.svelte'
   import PeriodSelect from './PeriodSelect.svelte'
   import SectionMenu from './SectionMenu.svelte'
   import SummaryKpiCards from './SummaryKpiCards.svelte'
@@ -580,6 +581,9 @@
 
       <PeriodSelect value={period} busy={isFetching} onChange={(next) => (period = next)} />
     </div>
+  {/if}
+  {#if section === 'overview'}
+    <HeadroomUsageCard {period} />
   {/if}
 
   <!-- A failed read leaves the previous period's numbers below, so say what

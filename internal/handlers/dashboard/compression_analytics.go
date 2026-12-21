@@ -33,3 +33,17 @@ func (h *DashboardHandler) HandleGetCompressionAnalytics(w http.ResponseWriter, 
 
 	handlerutil.WriteJSON(w, http.StatusOK, summary)
 }
+
+// HandleGetHeadroomUsage reports only accepted Headroom reductions on
+// successful Go gateway requests. Older requests have no dedicated telemetry.
+func (h *DashboardHandler) HandleGetHeadroomUsage(w http.ResponseWriter, r *http.Request) {
+	raw := r.URL.Query().Get("period")
+	win := analyticsrange.Resolve(raw, time.Now())
+	summary, err := h.Repo.GetHeadroomUsage(r.Context(), win)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	summary.Period = win.Label(raw)
+	handlerutil.WriteJSON(w, http.StatusOK, summary)
+}

@@ -359,6 +359,7 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 
 		// Compression Analytics
 		r.Get("/analytics/compression", h.HandleGetCompressionAnalytics)
+		r.Get("/analytics/headroom", h.HandleGetHeadroomUsage)
 	})
 	// Operator-supplied dashboard assets (the white-label logo). Registered
 	// here as well as in SetupServerRouter because that table is mounted by
