@@ -1,3 +1,4 @@
 ### Changed
 
 - The isolated Tino Go rehearsal updater now prunes only verified rollback archives after successful health checks, retaining the running binary, two prior binary versions, and SQLite snapshots for seven days with at least three valid snapshots. It reports freed bytes and offers a read-only retention preview.
+- The versioned Tino user systemd unit can run a configured post-health hook that verifies direct `ExecStart`, MainPID executable, build SHA and backup contents before pruning; the hook refuses uncertain state and has a dry run. Native Linux fixtures run in CI.

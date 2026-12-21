@@ -10,6 +10,18 @@ permissions:
   contents: read
 
 jobs:
+  tino-retention:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run native Linux amd64 Tino retention fixtures
+        run: |
+          test "$(uname -m)" = x86_64
+          python3 -m unittest discover -s deploy/tino -p 'test_*.py' -v
+
   core:
     runs-on: macos-15
     timeout-minutes: 25

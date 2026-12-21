@@ -1,0 +1,13 @@
+{
+  "root": "/ABSOLUTE/DEPLOY/ROOT",
+  "unit": "9router-go-test.service",
+  "active_binary": "9router-go-01234567",
+  "go_sha": "01234567",
+  "binary_sha256": "REPLACE_WITH_SHA256",
+  "health_url": "http://127.0.0.1:REPLACE_PORT/health",
+  "version_url": "http://127.0.0.1:REPLACE_PORT/api/version",
+  "rollback_refs": [],
+  "binaries": {},
+  "backups": {},
+  "staging": []
+}
