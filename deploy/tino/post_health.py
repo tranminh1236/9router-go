@@ -84,6 +84,7 @@ def health(cfg):
             with client.open(cfg["version_url"], timeout=3) as response:
                 version = json.loads(response.read(8192))
             need(isinstance(version.get("buildSha"), str) and
+                 re.fullmatch(r"[0-9a-f]{40}", version["buildSha"]) and
                  version["buildSha"].startswith(cfg["go_sha"]), "version SHA mismatch")
             return
         except (URLError, OSError, ValueError, KeyError, Refuse):

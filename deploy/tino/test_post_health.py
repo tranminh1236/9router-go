@@ -93,6 +93,17 @@ class TinoRetention(unittest.TestCase):
         self.assertEqual(json.loads(config.read_text()), first)
         self.assertEqual(len(first["backups"]), 3)
 
+    def test_full_sha_binary_name(self):
+        full_sha = "6bb356f5" + "a" * 32
+        renamed = self.active.with_name("9router-go-" + full_sha)
+        self.active.rename(renamed)
+        (self.root / "current").unlink()
+        (self.root / "current").symlink_to(renamed.name)
+        self.cfg["active_binary"] = renamed.name
+        self.cfg["go_sha"] = full_sha
+        with patch.object(hook, "active_unit", return_value=(123, renamed)):
+            self.assertGreater(hook.run(self.cfg, dry_run=True), 0)
+
     def test_failed_health_and_rollback_reference_do_not_delete(self):
         with patch.object(hook, "health", side_effect=hook.Refuse("health failed")):
             with self.assertRaisesRegex(hook.Refuse, "health failed"):
