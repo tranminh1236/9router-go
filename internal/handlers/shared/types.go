@@ -159,6 +159,8 @@ type UsageLogInfo struct {
 	SavedTokens           int
 	SavedPercent          int
 	CompressionDurationMs int
+	HeadroomBeforeTokens  int
+	HeadroomAfterTokens   int
 }
 
 // AccountLabel returns a human-readable account identifier (email, name, or connection ID).

@@ -164,6 +164,8 @@ const authEndpoints = {
       request<CompressionAnalyticsSummary>(
         `/api/analytics/compression?period=${encodeURIComponent(period)}`
       ),
+    getHeadroomUsage: (period = '24h') =>
+      request<import('../types').HeadroomUsage>(`/api/analytics/headroom?period=${encodeURIComponent(period)}`),
     // Per-model circuit breaker: one provider/model pair, distinct from the
     // provider breaker. `retryAfterMs` is 0 for a pair that does not come
     // back on a timer (closed, or disabled).

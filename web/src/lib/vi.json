@@ -776,5 +776,15 @@
   "Header name": "Tên header",
   "Header value": "Giá trị header",
   "Remove header": "Xóa header",
-  "At most {count} headers.": "Tối đa {count} header."
+  "At most {count} headers.": "Tối đa {count} header.",
+  "Headroom Go token savings": "Token tiết kiệm nhờ Headroom Go",
+  "Go gateway only · estimated tokens (bytes ÷ 4)": "Chỉ lưu lượng Go · token ước tính (byte ÷ 4)",
+  "Loading Headroom usage…": "Đang tải dữ liệu Headroom…",
+  "Could not load Headroom usage.": "Không thể tải dữ liệu Headroom.",
+  "No Headroom Go data for this period. Older history cannot be reconstructed.": "Chưa có số liệu Headroom Go trong kỳ này. Không thể khôi phục lịch sử cũ.",
+  "Estimated tokens saved": "Token tiết kiệm ước tính",
+  "Before compression": "Trước nén",
+  "After compression": "Sau nén",
+  "Total reduction · successful requests": "Mức giảm tổng · lượt thành công",
+  "Node traffic is separate and requires its own integration to appear here.": "Lưu lượng Node tách riêng; cần tích hợp riêng để hiển thị tại đây."
 }

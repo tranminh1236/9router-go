@@ -261,6 +261,7 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 
 	// Compression Analytics
 	r.Get("/api/analytics/compression", dashH.HandleGetCompressionAnalytics)
+	r.Get("/api/analytics/headroom", dashH.HandleGetHeadroomUsage)
 
 	// Per-model circuit breaker (one provider/model pair, distinct from the
 	// provider breaker). Registered here and in dashboard.RegisterRoutes (a

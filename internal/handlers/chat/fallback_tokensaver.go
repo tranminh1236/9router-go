@@ -20,6 +20,14 @@ func (h *ChatHandler) claudeCacheTTL() string {
 }
 
 func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeNative bool, provider, model string) ([]byte, int, int, int) {
+	return h.applyTokenSaversMeasured(ctx, body, claudeNative, provider, model, nil)
+}
+
+// headroomMeasurement belongs to one outbound attempt. It is persisted only
+// after that attempt succeeds, so a failed fallback cannot inflate savings.
+type headroomMeasurement struct{ before, after int }
+
+func (h *ChatHandler) applyTokenSaversMeasured(ctx context.Context, body []byte, claudeNative bool, provider, model string, measurement *headroomMeasurement) ([]byte, int, int, int) {
 	// X-9Router-Token-Saver: off|0|false|bypass opts the whole request out of
 	// every token saver — RTK, Caveman, Ponytail, ADHD, Headroom, system prompt
 	// prefix/suffix — and the body is forwarded untouched with 0 tokens saved.
@@ -237,6 +245,9 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 				nextCompressed := len(next) / 4
 				nextSaved := nextOrig - nextCompressed
 				if nextSaved > 0 {
+					if measurement != nil {
+						measurement.before, measurement.after = nextOrig, nextCompressed
+					}
 					// Headroom runs after RTK, so its saving is on top of the one
 					// already measured: the totals are cumulative, matching what
 					// the provider is about to be billed for.

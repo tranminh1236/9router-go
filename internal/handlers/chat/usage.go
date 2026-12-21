@@ -18,6 +18,7 @@ import (
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/translator"
 	"9router/proxy/internal/usagetracker"
+	"github.com/google/uuid"
 )
 
 // shouldLogRequestDetail reports whether a request detail row may be written.
@@ -205,6 +206,12 @@ func (h *ChatHandler) logUsage(ctx context.Context, info *UsageLogInfo, usage *t
 
 	now := time.Now().UTC()
 	reqID := fmt.Sprintf("%d-%s", now.UnixMilli(), info.Model)
+	if h.Repo != nil && info.HeadroomBeforeTokens > info.HeadroomAfterTokens && info.HeadroomAfterTokens >= 0 {
+		repo := h.Repo
+		before, after := info.HeadroomBeforeTokens, info.HeadroomAfterTokens
+		headroomID := uuid.NewString()
+		enqueueUsageWrite(func() { _ = repo.InsertHeadroomUsage(context.Background(), headroomID, before, after) })
+	}
 
 	if h.Repo != nil && (info.SavedTokens > 0 || info.OriginalInputTokens > 0) {
 		mode := resolveCompressionMode(h.TokenSaver)

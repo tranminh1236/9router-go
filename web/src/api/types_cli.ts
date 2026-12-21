@@ -629,6 +629,15 @@ export interface CompressionAnalyticsSummary {
   roiTokensPerMs?: number
   topSavers?: CompressionTopSaver[]
 }
+export interface HeadroomUsage {
+  requests: number
+  beforeTokens: number
+  afterTokens: number
+  savedTokens: number
+  reductionPct: number
+  estimated: boolean
+  period: string
+}
 /** Jailbreak: the default injected document (upstream decolua/9router parity). */
 export interface JailbreakDoc {
   prompt: string
