@@ -48,6 +48,15 @@ func validateProviderKey(ctx context.Context, provider string, cfg providers.Pro
 	}
 
 	switch provider {
+	case "deepgram":
+		status, _, err := validateProbeDo(ctx, http.MethodGet, "https://api.deepgram.com/v1/projects", map[string]string{"Authorization": "Token " + apiKey}, nil)
+		if err != nil {
+			return validateOutcome{supported: true, message: "Deepgram verification failed"}
+		}
+		if status >= 200 && status < 300 {
+			return validateOutcome{valid: true, supported: true}
+		}
+		return validateOutcome{supported: true, message: "Deepgram verification failed"}
 	case "kimi":
 		if providers.IsKimiPlatformAPIKey(apiKey) {
 			status, _, err := validateProbeDo(ctx, http.MethodGet, providers.KimiPlatformAPIBaseURL+"/models", validateAuthHeaders(cfg, apiKey), nil)
