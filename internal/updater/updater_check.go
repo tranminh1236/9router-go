@@ -187,7 +187,7 @@ func matchReleaseAsset(assets []releaseAsset, targetOS, targetArch string) strin
 	// Fallback to first non-checksum asset
 	for _, asset := range assets {
 		name := strings.ToLower(asset.Name)
-		if strings.Contains(name, "tray") {
+		if strings.Contains(name, "tray") || strings.EqualFold(asset.Name, checksumsAssetName) {
 			continue
 		}
 		if !strings.HasSuffix(name, ".sha256") && !strings.HasSuffix(name, ".md5") && !strings.HasSuffix(name, ".txt") {

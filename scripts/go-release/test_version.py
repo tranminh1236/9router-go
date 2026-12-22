@@ -39,6 +39,11 @@ class VersionTest(unittest.TestCase):
     def test_valid_declared_bump(self):
         self.assertEqual(self.version("v0.7.0").stdout.strip(), "v0.7.0")
 
+    def test_next_patch_after_go_release_tag(self):
+        subprocess.run(["git", "-C", str(self.root), "tag", "v0.6.2"], check=True)
+        self.assertEqual(self.version().stdout.strip(), "v0.6.3")
+        self.assertNotEqual(self.version("v0.6.2").returncode, 0)
+
     def test_rejects_reused_and_invalid_declaration(self):
         for value in ("v0.6.1", "v0.6.0", "v0.06.2", "v0.6.2-rc.1"):
             with self.subTest(value=value):

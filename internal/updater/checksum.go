@@ -14,7 +14,7 @@ import (
 
 // checksumsAssetName is the manifest release.yml publishes next to every
 // binary asset; nothing else in the Go code used to read it.
-const checksumsAssetName = "SHA256SUMS.txt"
+const checksumsAssetName = "SHA256SUMS"
 
 // releaseAsset mirrors the subset of the GitHub release asset payload the
 // updater needs. A named type keeps the JSON and the selection helpers on one
