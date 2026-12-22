@@ -22,9 +22,11 @@ jobs:
         id: versions
         run: |
           source docs/parity/harness/versions.env
-          echo "node=$NODE_VERSION" >> "$GITHUB_OUTPUT"
-          echo "go=${GO_VERIFIED_TOOLCHAIN#go}" >> "$GITHUB_OUTPUT"
-          echo "bun=$BUN_VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "node=$NODE_VERSION"
+            echo "go=${GO_VERIFIED_TOOLCHAIN#go}"
+            echo "bun=$BUN_VERSION"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
