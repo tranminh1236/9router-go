@@ -23,8 +23,18 @@ for file in "${files[@]}" release-notes.md; do
     fi
 done
 tag=$(python3 "$validator" validate-bundle . "$sha" "$CORE_RUN_ID" "$P0_RUN_ID")
-current_main=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)
-[[ "$current_main" == "$sha" ]] || { echo "Main moved after CI; refusing stale release" >&2; exit 1; }
+assert_main() {
+    local current_main
+    current_main=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha) || {
+        echo "Unable to verify current main SHA" >&2
+        return 1
+    }
+    [[ "$current_main" == "$sha" ]] || {
+        echo "Main moved after CI; refusing stale release" >&2
+        return 1
+    }
+}
+assert_main
 
 checksums=$(sha256sum "${files[@]}")
 asset_digests=$(printf '%s\n' "$checksums" |
@@ -106,6 +116,7 @@ fi
 release=$(lookup_release)
 if [[ "$release" == '{}' ]]; then
     [[ "$ref" == '{}' ]] || { echo "Existing tag without a matching release draft: $tag" >&2; exit 1; }
+    assert_main
     release=$(gh api --method POST "repos/$repo/releases" \
         -f tag_name="$tag" -f target_commitish="$sha" -f name="$name" -f body="$body" \
         -F draft=true -F prerelease=false -f make_latest=false)
@@ -129,10 +140,12 @@ verify_draft "$release"
 verify_assets "$release" false
 ref=$(lookup_ref)
 if [[ "$ref" == '{}' ]]; then
+    assert_main
     gh api --method POST "repos/$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
     ref=$(lookup_ref)
 fi
 verify_ref "$ref"
+assert_main
 gh api --method PATCH "repos/$repo/releases/$id" -f tag_name="$tag" -F draft=false -f make_latest=false >/dev/null
 release=$(gh api "repos/$repo/releases/$id")
 if ! actual_id=$(release_id "$release") || [[ "$actual_id" != "$id" ]]; then

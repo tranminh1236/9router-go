@@ -37,7 +37,12 @@ def mock_github(args):
     result = {}
     fail = None
     if endpoint == f"repos/{REPO}/git/ref/heads/main":
-        result = state.get("main_sha", SHA)
+        index = state.get("main_checks", 0)
+        state["main_checks"] = index + 1
+        values = state.get("main_shas", [state.get("main_sha", SHA)])
+        result = values[min(index, len(values) - 1)]
+        if result == "error":
+            fail = "main lookup failed"
     elif "/matching-refs/" in endpoint:
         result = [[state["ref"]] if state["ref"] else []]
     elif endpoint == RELEASE + "?per_page=100":
@@ -245,6 +250,38 @@ class Publisher(unittest.TestCase):
                 self.assertEqual(self.publish(succeeds=False)["calls"], [])
         self.manifest.write_text(json.dumps(self.provenance))
         self.assertTrue(self.publish()["release"]["immutable"])
+
+    def test_main_moves_before_creating_draft(self):
+        state = self.state()
+        self.configure(**state, main_shas=[SHA, "b" * 40])
+        stopped = self.publish(succeeds=False, error="Main moved")
+        self.assertIsNone(stopped["release"])
+        self.assertIsNone(stopped["ref"])
+        self.assertTrue(all(method == "GET" for method, _ in stopped["calls"]))
+
+    def test_main_moves_before_tag_and_retry_refuses_old_draft(self):
+        self.configure(main_shas=[SHA, SHA, "b" * 40])
+        stopped = self.publish(succeeds=False, error="Main moved")
+        self.assertTrue(stopped["release"]["draft"])
+        self.assertIsNone(stopped["ref"])
+        self.configure(main_shas=["b" * 40], main_checks=0, calls=[])
+        retried = self.publish(succeeds=False, error="Main moved")
+        self.assertTrue(retried["release"]["draft"])
+        self.assertIsNone(retried["ref"])
+        self.assertTrue(all(method == "GET" for method, _ in retried["calls"]))
+
+    def test_main_moves_before_publish_and_never_publishes_draft(self):
+        self.configure(main_shas=[SHA, SHA, SHA, "b" * 40])
+        stopped = self.publish(succeeds=False, error="Main moved")
+        self.assertTrue(stopped["release"]["draft"])
+        self.assertIsNotNone(stopped["ref"])
+        self.assertNotIn(["PATCH", RELEASE_BY_ID], stopped["calls"])
+
+    def test_main_lookup_error_before_publish_is_fail_closed(self):
+        self.configure(main_shas=[SHA, SHA, SHA, "error"])
+        stopped = self.publish(succeeds=False, error="Unable to verify")
+        self.assertTrue(stopped["release"]["draft"])
+        self.assertNotIn(["PATCH", RELEASE_BY_ID], stopped["calls"])
 
 
 if __name__ == "mock":

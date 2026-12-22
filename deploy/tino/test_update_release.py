@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 import update_release as update
@@ -188,6 +189,43 @@ class TinoUpdate(unittest.TestCase):
         payload = json.loads(request.data)
         self.assertEqual(set(payload), {"event", "tag", "sha", "link", "result"})
         self.assertNotIn("orca-private-hook", json.dumps(payload))
+
+    def assert_notification_failure_does_not_rollback(self, failure=None):
+        def fake_open(request, **_kwargs):
+            if isinstance(request, str):
+                return Response({"buildSha": OLD, "releaseTag": ""})
+            raise failure
+        with patch.object(update, "notify", side_effect=REAL_NOTIFY), patch.object(
+                update.OPENER, "open", side_effect=fake_open), patch.object(
+                update, "ctl") as ctl, patch("sys.stderr") as stderr:
+            self.assertEqual(update.apply(self.cfg), "v0.6.2")
+        self.assertEqual(json.loads(self.manifest.read_text())["manifest_version"], 1)
+        self.assertEqual(ctl.call_count, 3)
+        self.assertIn("Orca notification failed:", "".join(str(call) for call in stderr.write.call_args_list))
+
+    def test_public_webhook_file_does_not_rollback(self):
+        Path(self.cfg["webhook_file"]).chmod(0o644)
+        self.assert_notification_failure_does_not_rollback()
+
+    def test_missing_webhook_file_does_not_rollback(self):
+        Path(self.cfg["webhook_file"]).unlink()
+        self.assert_notification_failure_does_not_rollback()
+
+    def test_webhook_timeout_does_not_rollback(self):
+        self.assert_notification_failure_does_not_rollback(TimeoutError("private URL"))
+
+    def test_webhook_http_error_does_not_rollback(self):
+        self.assert_notification_failure_does_not_rollback(
+            HTTPError("https://private.invalid/hook", 500, "fail", {}, None))
+
+    def test_notification_error_preserves_original_health_failure(self):
+        with patch.object(update, "health", side_effect=update.Refuse("original health failure")), patch.object(
+                update, "notify", side_effect=TimeoutError("private URL")), patch("sys.stderr") as stderr:
+            with self.assertRaisesRegex(update.Refuse, "original health failure"):
+                update.apply(self.cfg)
+        self.assertEqual(json.loads(self.manifest.read_text())["manifest_version"], 0)
+        self.assertIn("Orca notification failed: TimeoutError",
+                      "".join(str(call) for call in stderr.write.call_args_list))
 
 
 if __name__ == "__main__":

@@ -228,10 +228,16 @@ def notify(cfg, event, tag, commit, result, link):
     url = path.read_text().strip()
     need(url.startswith("https://"), "Webhook URL must use HTTPS")
     payload = json.dumps({"event": event, "tag": tag, "sha": commit, "link": link, "result": result}).encode()
+    with OPENER.open(Request(url, payload, {"Content-Type": "application/json"}), timeout=10):
+        pass
+
+
+def safe_notify(cfg, event, tag, commit, result, link):
     try:
-        with OPENER.open(Request(url, payload, {"Content-Type": "application/json"}), timeout=10):
-            pass
-    except OSError as error:
+        notify(cfg, event, tag, commit, result, link)
+    except Exception as error:
+        # Notifications are outside the deployment transaction. Never turn a
+        # committed update or successful rollback into another deploy attempt.
         print(f"Orca notification failed: {type(error).__name__}", file=sys.stderr)
 
 
@@ -245,7 +251,6 @@ def apply(cfg):
     need(all(cfg.get(key) for key in ("unit", "unit_path", "env_path", "db_path", "health_url",
                                       "version_url", "models_url", "minimum_tag", "webhook_file")),
          "Missing updater configuration")
-    need(Path(cfg["webhook_file"]).is_file(), "Webhook URL file missing")
     need(all(cfg[key].startswith("http://127.0.0.1:") for key in
              ("health_url", "version_url", "models_url")), "Runtime probes must be loopback")
     with OPENER.open(cfg["version_url"], timeout=3) as response:
@@ -321,11 +326,11 @@ def apply(cfg):
                 shutil.rmtree(backup)
                 if changed:
                     retention.run(manifest, dry_run=True)
-                notify(cfg, "go_release_update", tag, commit, "rolled_back", link)
+                safe_notify(cfg, "go_release_update", tag, commit, "rolled_back", link)
                 raise
         finally:
             os.close(fd)
-    notify(cfg, "go_release_update", tag, commit, "success", link)
+    safe_notify(cfg, "go_release_update", tag, commit, "success", link)
     return tag
 
 
@@ -340,11 +345,8 @@ def main():
     except Exception as error:
         print(f"Tino update refused: {error}", file=sys.stderr)
         if isinstance(cfg, dict) and cfg.get("webhook_file"):
-            try:
-                notify(cfg, "go_release_update", None, None, "failed",
-                       f"https://github.com/{REPO}/releases")
-            except (OSError, Refuse):
-                pass
+            safe_notify(cfg, "go_release_update", None, None, "failed",
+                        f"https://github.com/{REPO}/releases")
         return 1
     return 0
 
