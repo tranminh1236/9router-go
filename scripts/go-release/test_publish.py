@@ -36,7 +36,9 @@ def mock_github(args):
     release = state["release"]
     result = {}
     fail = None
-    if "/matching-refs/" in endpoint:
+    if endpoint == f"repos/{REPO}/git/ref/heads/main":
+        result = state.get("main_sha", SHA)
+    elif "/matching-refs/" in endpoint:
         result = [[state["ref"]] if state["ref"] else []]
     elif endpoint == RELEASE + "?per_page=100":
         result = [[release] if release else []]
@@ -92,7 +94,7 @@ def mock_github(args):
     state_path.write_text(json.dumps(state))
     if fail:
         sys.exit("simulated HTTP 502")
-    print(json.dumps(result))
+    print(result if "--jq" in args else json.dumps(result))
 
 
 class Publisher(unittest.TestCase):

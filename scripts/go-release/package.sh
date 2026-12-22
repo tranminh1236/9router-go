@@ -12,7 +12,7 @@ jq -e '
   def sha: type == "string" and test("^[0-9a-f]{40}$");
   def prose: type == "string" and (length > 0 and length < 10000) and test("\\S");
   type == "object" and
-  (keys == ["compatibility","node_sha","node_tag","notes","revision","sqlite_keep_from"]) and
+  ((keys - ["go_version"]) == ["compatibility","node_sha","node_tag","notes","revision","sqlite_keep_from"]) and
   (.node_tag | node_tag) and (.node_sha | sha) and
   (.revision | type == "number" and . == floor and . >= 0 and . <= 999999) and
   (.compatibility | prose) and (.notes | prose) and
@@ -21,10 +21,7 @@ jq -e '
 node_tag=$(jq -r .node_tag "$manifest")
 node_sha=$(jq -r .node_sha "$manifest")
 revision=$(jq -r .revision "$manifest")
-tag=$node_tag
-if [[ "$revision" != 0 ]]; then
-    tag="$node_tag-go.$revision"
-fi
+tag=$(scripts/go-release/version.sh "$manifest")
 node_ref=$(git ls-remote --exit-code "https://github.com/$node_repo.git" "refs/tags/$node_tag" "refs/tags/$node_tag^{}")
 resolved=$(awk -v ref="refs/tags/$node_tag" '$2==ref {tag=$1} $2==ref"^{}" {peeled=$1} END {print (peeled?peeled:tag)}' <<< "$node_ref")
 [[ "$resolved" == "$node_sha" ]]

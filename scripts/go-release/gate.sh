@@ -15,12 +15,10 @@ sha=$(jq -er --arg repo "$repo" '
       and .head_repository.full_name == $repo and .conclusion == "success")
     | .head_sha | select(test("^[0-9a-f]{40}$"))' "$GITHUB_EVENT_PATH")
 git merge-base --is-ancestor "$sha" HEAD
-if ! git cat-file -e "$sha:$manifest" 2>/dev/null; then
-    echo "No release declaration at $sha"
-    exit
-fi
-if git diff --quiet "$sha^1" "$sha" -- "$manifest"; then
-    echo "No release declaration change at $sha"
+[[ "$sha" == "$(git rev-parse HEAD)" ]] || { echo "Only the current main tip may release"; exit; }
+if gh api --paginate --slurp "repos/$repo/releases?per_page=100" |
+    jq -e --arg sha "$sha" 'add | any(.[]; .draft == false and .target_commitish == $sha)' >/dev/null; then
+    echo "A published release already targets $sha"
     exit
 fi
 
@@ -29,8 +27,6 @@ pr=$(gh api --paginate --slurp "repos/$repo/commits/$sha/pulls?per_page=100" |
       add | map(select(.merge_commit_sha == $sha and .merged_at != null
         and .base.ref == "main" and .base.repo.full_name == $repo))
       | select(length == 1) | .[0].number')
-gh api --paginate --slurp "repos/$repo/pulls/$pr/files?per_page=100" |
-    jq -e --arg manifest "$manifest" 'add | any(.filename == $manifest and (.status == "added" or .status == "modified"))' >/dev/null
 
 successful_run() {
     gh api "repos/$repo/actions/workflows/$1/runs?event=push&branch=main&head_sha=$sha&per_page=1" |

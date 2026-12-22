@@ -23,6 +23,8 @@ for file in "${files[@]}" release-notes.md; do
     fi
 done
 tag=$(python3 "$validator" validate-bundle . "$sha" "$CORE_RUN_ID" "$P0_RUN_ID")
+current_main=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)
+[[ "$current_main" == "$sha" ]] || { echo "Main moved after CI; refusing stale release" >&2; exit 1; }
 
 checksums=$(sha256sum "${files[@]}")
 asset_digests=$(printf '%s\n' "$checksums" |
