@@ -31,6 +31,7 @@ class TinoRetention(unittest.TestCase):
         self.active.write_bytes(b"active")
         (self.root / "current").symlink_to(self.active.name)
         self.cfg = {
+            "manifest_version": 0,
             "root": str(self.root), "unit": "9router-go-test.service",
             "active_binary": self.active.name, "go_sha": "6bb356f5",
             "binary_sha256": digest(self.active),
@@ -92,6 +93,134 @@ class TinoRetention(unittest.TestCase):
             hook.main()
         self.assertEqual(json.loads(config.read_text()), first)
         self.assertEqual(len(first["backups"]), 3)
+
+    def test_writer_during_slow_health_invalidates_cleanup_plan(self):
+        config = self.root / "retention.json"
+        config.write_text(json.dumps(self.cfg))
+        entered = threading.Event()
+        release = threading.Event()
+        result = []
+
+        def slow(_cfg):
+            entered.set()
+            self.assertTrue(release.wait(3))
+
+        def cleanup():
+            with patch.object(sys, "argv", ["post_health.py", "apply", "--config", str(config)]):
+                try:
+                    hook.main()
+                except SystemExit as error:
+                    result.append(error.code)
+
+        with patch.object(hook, "health", side_effect=slow):
+            worker = threading.Thread(target=cleanup)
+            worker.start()
+            self.assertTrue(entered.wait(1))
+            newer = dict(self.cfg, manifest_version=1,
+                         rollback_refs=["backup-deploy-00000004/data-prestart.sqlite"])
+            candidate = self.root / "candidate.json"
+            candidate.write_text(json.dumps(newer))
+            with patch.object(sys, "argv", ["post_health.py", "update-manifest", "--config", str(config),
+                                          "--candidate", str(candidate), "--expected-version", "0"]):
+                hook.main()
+            release.set()
+            worker.join(3)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(result, [1])
+        self.assertTrue((self.root / "backup-deploy-00000004").exists())
+        self.assertEqual(json.loads(config.read_text()), newer)
+
+    def test_writer_before_cleanup_preserves_rollback_ref(self):
+        config = self.root / "retention.json"
+        config.write_text(json.dumps(self.cfg))
+        newer = dict(self.cfg, manifest_version=1,
+                     rollback_refs=["backup-deploy-00000004/data-prestart.sqlite"])
+        candidate = self.root / "candidate.json"
+        candidate.write_text(json.dumps(newer))
+        with patch.object(sys, "argv", ["post_health.py", "update-manifest", "--config", str(config),
+                                      "--candidate", str(candidate), "--expected-version", "0"]):
+            hook.main()
+        with patch.object(sys, "argv", ["post_health.py", "apply", "--config", str(config)]):
+            hook.main()
+        saved = json.loads(config.read_text())
+        self.assertEqual(saved["rollback_refs"], newer["rollback_refs"])
+        self.assertTrue((self.root / "backup-deploy-00000004").exists())
+        self.assertIn("backup-deploy-00000004", saved["backups"])
+
+    def test_cleanup_before_stale_writer_refuses_overwrite(self):
+        config = self.root / "retention.json"
+        config.write_text(json.dumps(self.cfg))
+        candidate = self.root / "candidate.json"
+        candidate.write_text(json.dumps(dict(self.cfg, manifest_version=1,
+                                             rollback_refs=["backup-deploy-00000004/data-prestart.sqlite"])))
+        with patch.object(sys, "argv", ["post_health.py", "apply", "--config", str(config)]):
+            hook.main()
+        saved = config.read_bytes()
+        with patch.object(sys, "argv", ["post_health.py", "update-manifest", "--config", str(config),
+                                      "--candidate", str(candidate), "--expected-version", "0"]):
+            with self.assertRaises(SystemExit):
+                hook.main()
+        self.assertEqual(config.read_bytes(), saved)
+        self.assertEqual(json.loads(saved)["manifest_version"], 1)
+
+    def test_atomic_manifest_replace_during_final_check_aborts(self):
+        config = self.root / "retention.json"
+        config.write_text(json.dumps(self.cfg))
+        candidate = self.root / "candidate.json"
+        newer = dict(self.cfg, manifest_version=1,
+                     rollback_refs=["backup-deploy-00000004/data-prestart.sqlite"])
+        candidate.write_text(json.dumps(newer))
+        calls = 0
+
+        def replace_on_second_health(_cfg):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                candidate.replace(config)
+
+        with patch.object(hook, "health", side_effect=replace_on_second_health):
+            with patch.object(sys, "argv", ["post_health.py", "apply", "--config", str(config)]):
+                with self.assertRaises(SystemExit):
+                    hook.main()
+        self.assertEqual(calls, 2)
+        self.assertEqual(json.loads(config.read_text()), newer)
+        self.assertTrue((self.root / "backup-deploy-00000004").exists())
+
+    def test_writer_lock_blocks_cleanup_until_manifest_commit(self):
+        config = self.root / "retention.json"
+        config.write_text(json.dumps(self.cfg))
+        candidate = self.root / "candidate.json"
+        newer = dict(self.cfg, manifest_version=1,
+                     rollback_refs=["backup-deploy-00000004/data-prestart.sqlite"])
+        candidate.write_text(json.dumps(newer))
+        script = self.root / "writer.sh"
+        script.write_text("#!/bin/sh\nexit 0\n")
+        script.chmod(0o700)
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_writer(*_args, **_kwargs):
+            entered.set()
+            self.assertTrue(release.wait(3))
+
+        def writer():
+            with patch.object(sys, "argv", ["post_health.py", "with-lock", "--config", str(config),
+                                          "--candidate", str(candidate), "--expected-version", "0",
+                                          "--writer-script", str(script)]):
+                hook.main()
+
+        with patch.object(hook.subprocess, "run", side_effect=slow_writer):
+            thread = threading.Thread(target=writer)
+            thread.start()
+            self.assertTrue(entered.wait(1))
+            with patch.object(sys, "argv", ["post_health.py", "apply", "--config", str(config)]):
+                with self.assertRaises(SystemExit):
+                    hook.main()
+            self.assertTrue((self.root / "backup-deploy-00000004").exists())
+            release.set()
+            thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(json.loads(config.read_text()), newer)
 
     def test_full_sha_binary_name(self):
         full_sha = "6bb356f5" + "a" * 32

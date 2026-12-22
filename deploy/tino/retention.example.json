@@ -1,4 +1,5 @@
 {
+  "manifest_version": 0,
   "root": "/ABSOLUTE/DEPLOY/ROOT",
   "unit": "9router-go-test.service",
   "active_binary": "9router-go-01234567",

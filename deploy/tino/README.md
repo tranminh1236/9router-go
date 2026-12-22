@@ -45,14 +45,57 @@ in `rollback_refs`. The hook refuses unknown archives, missing files, changed
 digests and links outside the root. Do not put private host values or env
 contents in Git.
 
-Refresh the private manifest **before every deploy and rollback restart**:
-record the candidate or rollback binary name, full SHA256, SHA prefix or full
-commit, and current inventories; hash every archived SQLite, binary, unit and
-env file. Include newly created backups and staging paths. Check the actual
-unit and loopback URLs again, and run `dry-run` before enabling the candidate.
-After a successful apply, the hook removes pruned entries from the private
-manifest atomically. A failed or interrupted update that leaves a stale
-manifest blocks the next cleanup until DevOps reconciles it against disk.
+Refresh the private manifest **before every deploy and rollback restart** with
+`update-manifest`. Every deploy, rollback or cleanup writer must use this
+command and the same deployment root lock; do not edit, copy or atomically
+replace `retention.json` directly. Read its current `manifest_version`, build
+a complete private candidate with the next integer version, and record the
+candidate or rollback binary name, full SHA256, SHA prefix or full commit, and
+current inventories. Hash every archived SQLite, binary, unit and env file;
+include new backups, staging and rollback references. Then run:
+
+```sh
+python3 ~/.local/lib/9router-go/post_health.py update-manifest \
+  --config ~/.config/9router-go-test/retention.json \
+  --candidate /path/to/private/next-retention.json --expected-version CURRENT_VERSION
+```
+
+The writer locks the root, checks the expected version and references, then
+replaces the manifest atomically. A stale writer refuses without overwriting
+newer data. Cleanup first validates health and files without holding the lock,
+then takes it, compares the exact manifest bytes and repeats runtime, reference,
+inventory, hash and SQLite checks under the lock before deletion. A manifest
+change during verification cancels that cleanup plan without deleting anything.
+The lock stays held through deletion and manifest replacement. The hook removes
+pruned entries and increments `manifest_version` only when cleanup changes the
+inventory. An interrupted cleanup with a stale manifest blocks the next run
+until DevOps reconciles disk and manifest with `update-manifest`.
+
+Check the actual unit and loopback URLs again, and run `dry-run` after updating
+the manifest. A deploy or rollback writer that cannot obtain the shared lock
+must retry from the latest manifest and disk state, not replay a stale candidate.
+
+For a deploy or rollback that mutates files, use `with-lock` around the **entire**
+writer script, including binary/backup creation, unit and env replacement, and
+candidate manifest preparation. The script writes a complete candidate file at
+the private `--candidate` path but must not replace `retention.json` itself.
+The wrapper checks the version before executing it, holds the same root lock
+through the script, validates the candidate and commits it before unlocking:
+
+```sh
+python3 ~/.local/lib/9router-go/post_health.py with-lock \
+  --config ~/.config/9router-go-test/retention.json \
+  --candidate /path/to/private/next-retention.json --expected-version CURRENT_VERSION \
+  --writer-script /path/to/private/deploy-or-rollback-script
+systemctl --user start --no-block 9router-go-retention.service
+```
+
+The explicit retention start after unlocking is needed if the writer restarted
+the gateway while holding the lock: its automatic oneshot will refuse a busy
+lock, while the gateway continues running. A writer failure leaves the manifest
+unchanged; reconcile any partial files before another cleanup. `update-manifest`
+is for metadata-only updates such as adding a rollback reference when no files
+change.
 
 Run the preview as the service user **after a healthy deploy**:
 

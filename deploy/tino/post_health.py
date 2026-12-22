@@ -2,6 +2,7 @@
 """Fail-closed retention hook for a versioned Tino systemd deployment."""
 
 import argparse
+import copy
 import fcntl
 import hashlib
 import json
@@ -12,6 +13,7 @@ import shutil
 import sqlite3
 import stat
 import subprocess
+import tempfile
 import time
 from urllib.request import ProxyHandler, build_opener
 from urllib.error import URLError
@@ -35,6 +37,35 @@ def regular(path):
     info = path.lstat()
     need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, f"unsafe file: {path}")
     return info
+
+
+def manifest(path):
+    regular(path)
+    raw = path.read_bytes()
+    cfg = json.loads(raw)
+    need(type(cfg.get("manifest_version")) is int and cfg["manifest_version"] >= 0,
+         "missing manifest version")
+    return raw, cfg
+
+
+def save_manifest(path, cfg):
+    fd, name = tempfile.mkstemp(prefix=".retention-", dir=path.parent)
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(cfg, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o600)
+            os.fsync(stream.fileno())
+        temp.replace(path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def within(root, path):
@@ -98,7 +129,7 @@ def sqlite_valid(path):
         need(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], f"invalid SQLite: {path}")
 
 
-def run(cfg, dry_run=False, clock=time.time):
+def run(cfg, dry_run=False, clock=time.time, guard=None):
     root = Path(cfg["root"])
     need(root.is_absolute() and root.resolve() == root, "unsafe deploy root")
     need(stat.S_ISDIR(root.lstat().st_mode), "deploy root is not a directory")
@@ -178,6 +209,8 @@ def run(cfg, dry_run=False, clock=time.time):
     if not dry_run:
         need(active_unit(cfg["unit"]) == (pid, executable) and sha(executable) == cfg["binary_sha256"],
              "runtime changed before cleanup")
+        if guard is not None:
+            guard()
         for path in remove:
             if path.is_dir():
                 shutil.rmtree(path)
@@ -193,26 +226,50 @@ def run(cfg, dry_run=False, clock=time.time):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("dry-run", "apply"))
+    parser.add_argument("mode", choices=("dry-run", "apply", "update-manifest", "with-lock"))
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--candidate", type=Path, help="Complete private manifest for update-manifest")
+    parser.add_argument("--expected-version", type=int, help="Current manifest version for update-manifest")
+    parser.add_argument("--writer-script", type=Path, help="No-argument deploy or rollback script run under the root lock")
     args = parser.parse_args()
     try:
-        regular(args.config)
-        cfg = json.loads(args.config.read_text())
+        raw, cfg = manifest(args.config)
         root = Path(cfg["root"])
+        if args.mode == "apply":
+            # Expensive health, hashing and SQLite checks happen before taking
+            # the writer lock. Any manifest change invalidates this plan.
+            run(cfg, dry_run=True)
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             fcntl.flock(fd, (fcntl.LOCK_SH if args.mode == "dry-run" else fcntl.LOCK_EX) | fcntl.LOCK_NB)
-            run(cfg, dry_run=args.mode == "dry-run")
-            if args.mode == "apply":
-                temp = args.config.with_name(args.config.name + ".tmp")
-                with temp.open("x") as stream:
-                    json.dump(cfg, stream, indent=2)
-                    stream.write("\n")
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.chmod(temp, 0o600)
-                temp.replace(args.config)
+            current_raw, current = manifest(args.config)
+            need(current_raw == raw and current["root"] == str(root),
+                 "manifest changed during verification; retry from new state")
+            if args.mode in ("update-manifest", "with-lock"):
+                need(args.candidate is not None and args.expected_version is not None,
+                     "candidate and expected version required")
+                need(args.expected_version == current["manifest_version"], "stale manifest version")
+                if args.mode == "with-lock":
+                    need(args.writer_script is not None, "writer script required")
+                    regular(args.writer_script)
+                    need(os.access(args.writer_script, os.X_OK), "writer script is not executable")
+                    subprocess.run([str(args.writer_script)], check=True)
+                _candidate_raw, replacement = manifest(args.candidate)
+                need(replacement["manifest_version"] == args.expected_version + 1 and
+                     replacement["root"] == str(root), "invalid next manifest version or root")
+                for ref in replacement.get("rollback_refs", []):
+                    need(checked(root, ref).exists(), f"missing rollback reference: {ref}")
+                need(manifest(args.config)[0] == current_raw, "manifest replaced during update")
+                save_manifest(args.config, replacement)
+            else:
+                original = copy.deepcopy(current)
+                run(current, dry_run=args.mode == "dry-run",
+                    guard=lambda: need(manifest(args.config)[0] == current_raw,
+                                       "manifest replaced before deletion"))
+                if args.mode == "apply" and current != original:
+                    need(manifest(args.config)[0] == current_raw, "manifest replaced during cleanup")
+                    current["manifest_version"] += 1
+                    save_manifest(args.config, current)
         finally:
             os.close(fd)
     except (Refuse, OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as error:
