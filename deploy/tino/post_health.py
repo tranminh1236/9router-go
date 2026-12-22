@@ -68,6 +68,26 @@ def save_manifest(path, cfg):
         temp.unlink(missing_ok=True)
 
 
+def bootstrap_manifest(path, cfg):
+    fd, name = tempfile.mkstemp(prefix=".retention-bootstrap-", dir=path.parent)
+    temp = Path(name)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            json.dump(cfg, stream, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o600)
+            os.fsync(stream.fileno())
+        os.link(temp, path, follow_symlinks=False)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def within(root, path):
     need(path == root or root in path.parents, f"outside deploy root: {path}")
     return path
@@ -226,15 +246,24 @@ def run(cfg, dry_run=False, clock=time.time, guard=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("dry-run", "apply", "update-manifest", "with-lock"))
+    parser.add_argument("mode", choices=("dry-run", "apply", "bootstrap", "update-manifest", "with-lock"))
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--root", type=Path, help="Existing deploy root for one-time bootstrap")
     parser.add_argument("--candidate", type=Path, help="Complete private manifest for update-manifest")
     parser.add_argument("--expected-version", type=int, help="Current manifest version for update-manifest")
     parser.add_argument("--writer-script", type=Path, help="No-argument deploy or rollback script run under the root lock")
     args = parser.parse_args()
     try:
-        raw, cfg = manifest(args.config)
-        root = Path(cfg["root"])
+        if args.mode == "bootstrap":
+            need(args.root is not None and args.candidate is not None, "bootstrap root and candidate required")
+            root = args.root
+            need(root.is_absolute() and root.resolve() == root, "unsafe bootstrap root")
+            need(not args.config.exists() and not args.config.is_symlink(), "manifest already exists")
+            raw = None
+            cfg = None
+        else:
+            raw, cfg = manifest(args.config)
+            root = Path(cfg["root"])
         if args.mode == "apply":
             # Expensive health, hashing and SQLite checks happen before taking
             # the writer lock. Any manifest change invalidates this plan.
@@ -242,6 +271,16 @@ def main():
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             fcntl.flock(fd, (fcntl.LOCK_SH if args.mode == "dry-run" else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+            if args.mode == "bootstrap":
+                need(not args.config.exists() and not args.config.is_symlink(), "manifest already exists")
+                _raw, replacement = manifest(args.candidate)
+                need(replacement["manifest_version"] == 0 and replacement["root"] == str(root),
+                     "bootstrap requires version zero for this root")
+                run(replacement, dry_run=True)
+                need(not args.config.exists() and not args.config.is_symlink(), "manifest appeared during bootstrap")
+                # An exclusive link publishes a fully fsynced manifest at once.
+                bootstrap_manifest(args.config, replacement)
+                return
             current_raw, current = manifest(args.config)
             need(current_raw == raw and current["root"] == str(root),
                  "manifest changed during verification; retry from new state")
@@ -254,11 +293,15 @@ def main():
                     regular(args.writer_script)
                     need(os.access(args.writer_script, os.X_OK), "writer script is not executable")
                     subprocess.run([str(args.writer_script)], check=True)
+                root_info = root.lstat()
+                locked_info = os.fstat(fd)
+                need(stat.S_ISDIR(root_info.st_mode) and
+                     (root_info.st_dev, root_info.st_ino) == (locked_info.st_dev, locked_info.st_ino),
+                     "deploy root changed while locked")
                 _candidate_raw, replacement = manifest(args.candidate)
                 need(replacement["manifest_version"] == args.expected_version + 1 and
                      replacement["root"] == str(root), "invalid next manifest version or root")
-                for ref in replacement.get("rollback_refs", []):
-                    need(checked(root, ref).exists(), f"missing rollback reference: {ref}")
+                run(replacement, dry_run=True)
                 need(manifest(args.config)[0] == current_raw, "manifest replaced during update")
                 save_manifest(args.config, replacement)
             else:

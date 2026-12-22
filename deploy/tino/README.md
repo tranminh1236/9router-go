@@ -45,6 +45,25 @@ in `rollback_refs`. The hook refuses unknown archives, missing files, changed
 digests and links outside the root. Do not put private host values or env
 contents in Git.
 
+For an existing deployment with no manifest, create a **complete** private
+candidate from the actual binary and every archive already on disk, with
+`manifest_version: 0`. Bootstrap it once as the service user after the
+gateway is healthy:
+
+```sh
+python3 ~/.local/lib/9router-go/post_health.py bootstrap \
+  --root /ABSOLUTE/DEPLOY/ROOT \
+  --config ~/.config/9router-go-test/retention.json \
+  --candidate /path/to/private/bootstrap-v0.json
+```
+
+Bootstrap refuses to overwrite any existing manifest. It holds the root lock
+and verifies the runtime, links, full binary and backup inventory, all digests,
+SQLite integrity and rollback references before exclusive creation. A rejected
+candidate leaves the old manifest untouched, or leaves no manifest on first
+bootstrap. Cleanup requires the manifest, so an unbootstrapped or unsynchronized
+deployment is never pruned.
+
 Refresh the private manifest **before every deploy and rollback restart** with
 `update-manifest`. Every deploy, rollback or cleanup writer must use this
 command and the same deployment root lock; do not edit, copy or atomically
@@ -60,7 +79,8 @@ python3 ~/.local/lib/9router-go/post_health.py update-manifest \
   --candidate /path/to/private/next-retention.json --expected-version CURRENT_VERSION
 ```
 
-The writer locks the root, checks the expected version and references, then
+The writer locks the root, checks the expected version and complete candidate
+inventory, active runtime, links, digests, SQLite integrity and references, then
 replaces the manifest atomically. A stale writer refuses without overwriting
 newer data. Cleanup first validates health and files without holding the lock,
 then takes it, compares the exact manifest bytes and repeats runtime, reference,
@@ -90,12 +110,15 @@ python3 ~/.local/lib/9router-go/post_health.py with-lock \
 systemctl --user start --no-block 9router-go-retention.service
 ```
 
-The explicit retention start after unlocking is needed if the writer restarted
+The explicit retention start runs **only after** the writer exits successfully
+and releases the lock. It is needed if the writer restarted
 the gateway while holding the lock: its automatic oneshot will refuse a busy
 lock, while the gateway continues running. A writer failure leaves the manifest
 unchanged; reconcile any partial files before another cleanup. `update-manifest`
 is for metadata-only updates such as adding a rollback reference when no files
-change.
+change. Do not run retention after a failed deploy or rollback. The rollback
+writer must restore the old binary, unit, env and database under the same lock,
+then commit a validated candidate for that restored state before any cleanup.
 
 Run the preview as the service user **after a healthy deploy**:
 
@@ -117,7 +140,7 @@ the unit/URL details. Do not use the source-sync timer as a deploy trigger.
 ```sh
 install -d -m 700 ~/.local/lib/9router-go ~/.config/9router-go-test
 install -m 755 deploy/tino/post_health.py ~/.local/lib/9router-go/post_health.py
-install -m 600 /path/to/private/retention.json ~/.config/9router-go-test/retention.json
+# Run the one-time bootstrap command above before enabling the drop-in.
 install -m 644 deploy/tino/9router-go-retention.service.example ~/.config/systemd/user/9router-go-retention.service
 install -d -m 755 ~/.config/systemd/user/9router-go-test.service.d
 install -m 644 deploy/tino/retention-post-health.conf.example ~/.config/systemd/user/9router-go-test.service.d/retention.conf

@@ -1,5 +1,6 @@
 """Isolated fixture for the versioned Tino systemd layout."""
 
+import copy
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -74,6 +75,146 @@ class TinoRetention(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def single_history(self):
+        for index in range(2, 6):
+            name = f"{index:08x}"
+            (self.root / f"9router-go-{name}").unlink()
+            shutil.rmtree(self.root / f"backup-deploy-{name}")
+            del self.cfg["binaries"][f"9router-go-{name}"]
+            del self.cfg["backups"][f"backup-deploy-{name}"]
+        shutil.rmtree(self.root / "staging-old")
+        self.cfg["staging"] = []
+
+    def test_bootstrap_once_from_existing_binary_and_archive(self):
+        self.single_history()
+        config = self.root / "retention.json"
+        candidate = self.root / "candidate.json"
+        candidate.write_text(json.dumps(self.cfg))
+        argv = ["post_health.py", "bootstrap", "--config", str(config),
+                "--candidate", str(candidate), "--root", str(self.root)]
+        with patch.object(sys, "argv", argv):
+            hook.main()
+            saved = config.read_bytes()
+            with self.assertRaises(SystemExit):
+                hook.main()
+        self.assertEqual(config.read_bytes(), saved)
+        self.assertEqual(json.loads(saved)["manifest_version"], 0)
+        self.assertEqual(len(json.loads(saved)["backups"]), 1)
+
+    def test_invalid_candidates_preserve_old_manifest(self):
+        self.single_history()
+        config = self.root / "retention.json"
+        config.write_text(json.dumps(self.cfg))
+        baseline = config.read_bytes()
+        candidate = self.root / "candidate.json"
+        snapshot = self.root / "backup-deploy-00000001/data-prestart.sqlite"
+        original_snapshot = snapshot.read_bytes()
+        backup_binary = self.root / "backup-deploy-00000001/9router-go-00000001"
+        original_binary = backup_binary.read_bytes()
+        for damage in ("active-sha", "snapshot-sha", "sqlite-integrity", "missing-file"):
+            with self.subTest(damage=damage):
+                replacement = copy.deepcopy(self.cfg)
+                replacement["manifest_version"] = 1
+                if damage == "active-sha":
+                    replacement["binary_sha256"] = "0" * 64
+                elif damage == "snapshot-sha":
+                    replacement["backups"]["backup-deploy-00000001"]["data-prestart.sqlite"] = "0" * 64
+                elif damage == "sqlite-integrity":
+                    snapshot.write_bytes(b"not SQLite")
+                    replacement["backups"]["backup-deploy-00000001"]["data-prestart.sqlite"] = digest(snapshot)
+                else:
+                    backup_binary.unlink()
+                candidate.write_text(json.dumps(replacement))
+                with patch.object(sys, "argv", ["post_health.py", "update-manifest", "--config", str(config),
+                                              "--candidate", str(candidate), "--expected-version", "0"]):
+                    with self.assertRaises(SystemExit):
+                        hook.main()
+                self.assertEqual(config.read_bytes(), baseline)
+                snapshot.write_bytes(original_snapshot)
+                backup_binary.write_bytes(original_binary)
+
+    def test_bootstrap_deploy_failure_and_rollback_under_one_lock(self):
+        self.single_history()
+        config = self.root / "retention.json"
+        candidate = self.root / "candidate.json"
+        candidate.write_text(json.dumps(self.cfg))
+        with patch.object(sys, "argv", ["post_health.py", "bootstrap", "--root", str(self.root),
+                                      "--config", str(config), "--candidate", str(candidate)]):
+            hook.main()
+        script = self.root / "writer.sh"
+        script.write_text("#!/bin/sh\nexit 0\n")
+        script.chmod(0o700)
+        running = [self.active]
+        self.unit.stop()
+        second = self.root / "9router-go-22222222"
+        failed = self.root / "9router-go-33333333"
+
+        def invoke(expected, action):
+            with patch.object(hook, "active_unit", side_effect=lambda _unit: (123, running[0])):
+                with patch.object(hook.subprocess, "run", side_effect=action):
+                    with patch.object(sys, "argv", ["post_health.py", "with-lock", "--config", str(config),
+                                                  "--candidate", str(candidate), "--expected-version", str(expected),
+                                                  "--writer-script", str(script)]):
+                        hook.main()
+
+        def deploy(*_args, **_kwargs):
+            second.write_bytes(b"new binary")
+            archive = self.root / "backup-deploy-6bb356f5"
+            archive.mkdir()
+            (archive / "data-prestart.sqlite").write_bytes(
+                (self.root / "backup-deploy-00000001/data-prestart.sqlite").read_bytes())
+            (archive / "binary-before").write_bytes(self.active.read_bytes())
+            (archive / "unit-before.service").write_text("ExecStart=old\n")
+            (archive / "env-before").write_text("SAFE=1\n")
+            self.cfg["backups"][archive.name] = {
+                "data-prestart.sqlite": digest(archive / "data-prestart.sqlite"),
+                "binary": {"name": "binary-before", "sha256": digest(archive / "binary-before")},
+                "unit": {"name": "unit-before.service", "sha256": digest(archive / "unit-before.service")},
+                "env": {"name": "env-before", "sha256": digest(archive / "env-before")},
+            }
+            self.cfg["binaries"][self.active.name] = digest(self.active)
+            self.cfg.update(manifest_version=1, active_binary=second.name, go_sha="22222222",
+                            binary_sha256=digest(second))
+            (self.root / "current").unlink()
+            (self.root / "current").symlink_to(second.name)
+            running[0] = second
+            candidate.write_text(json.dumps(self.cfg))
+
+        invoke(0, deploy)
+        self.assertEqual(json.loads(config.read_text())["manifest_version"], 1)
+        self.assertEqual(len(list(self.root.glob("backup-deploy-*"))), 2)
+
+        def fail_deploy(*_args, **_kwargs):
+            failed.write_bytes(b"failed candidate")
+            running[0] = failed
+            raise subprocess.CalledProcessError(1, str(script))
+
+        with self.assertRaises(SystemExit):
+            invoke(1, fail_deploy)
+        self.assertEqual(json.loads(config.read_text())["active_binary"], second.name)
+        with patch.object(hook, "active_unit", return_value=(123, failed)):
+            with patch.object(sys, "argv", ["post_health.py", "apply", "--config", str(config)]):
+                with self.assertRaises(SystemExit):
+                    hook.main()
+        self.assertEqual(len(list(self.root.glob("backup-deploy-*"))), 2)
+
+        def rollback(*_args, **_kwargs):
+            failed.unlink()
+            running[0] = self.active
+            (self.root / "current").unlink()
+            (self.root / "current").symlink_to(self.active.name)
+            self.cfg["binaries"].pop(self.active.name)
+            self.cfg["binaries"][second.name] = digest(second)
+            self.cfg.update(manifest_version=2, active_binary=self.active.name, go_sha="6bb356f5",
+                            binary_sha256=digest(self.active))
+            candidate.write_text(json.dumps(self.cfg))
+
+        invoke(1, rollback)
+        saved = json.loads(config.read_text())
+        self.assertEqual(saved["manifest_version"], 2)
+        self.assertEqual(saved["active_binary"], self.active.name)
+        self.assertEqual(len(saved["backups"]), 2)
+
     def test_dry_run_apply_and_idempotence(self):
         before = set(self.root.iterdir())
         self.assertGreater(hook.run(self.cfg, dry_run=True), 0)
@@ -100,10 +241,14 @@ class TinoRetention(unittest.TestCase):
         entered = threading.Event()
         release = threading.Event()
         result = []
+        health_calls = 0
 
         def slow(_cfg):
-            entered.set()
-            self.assertTrue(release.wait(3))
+            nonlocal health_calls
+            health_calls += 1
+            if health_calls == 1:
+                entered.set()
+                self.assertTrue(release.wait(3))
 
         def cleanup():
             with patch.object(sys, "argv", ["post_health.py", "apply", "--config", str(config)]):
