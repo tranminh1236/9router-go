@@ -26,7 +26,9 @@ class VersionTest(unittest.TestCase):
     def version(self, declared=None):
         manifest = self.root / "manifest.json"
         manifest.write_text(json.dumps({"node_tag": "v9.9.9", **({"go_version": declared} if declared else {})}))
-        return subprocess.run(["bash", str(SCRIPT), str(manifest)], cwd=self.root,
+        # package.sh executes version.sh directly, so this must catch a missing
+        # executable bit in a clean checkout.
+        return subprocess.run([str(SCRIPT), str(manifest)], cwd=self.root,
                               capture_output=True, text=True)
 
     def test_auto_patch_uses_go_tag(self):
