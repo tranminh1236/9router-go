@@ -1,0 +1,10 @@
+[Unit]
+Description=Check verified 9router Go releases for Tino
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/lib/9router-go/update_release.py --config %h/.config/9router-go-test/release-update.json
+TimeoutStartSec=10min
+
