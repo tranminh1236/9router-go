@@ -1,0 +1,4 @@
+# Install as a drop-in for the existing Tino Go user unit only after configuring
+# retention.json and verifying the sandbox rehearsal. ExecStart stays unchanged.
+[Service]
+ExecStartPost=-/usr/bin/systemctl --user start --no-block 9router-go-retention.service

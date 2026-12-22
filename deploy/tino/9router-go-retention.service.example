@@ -1,0 +1,8 @@
+[Unit]
+Description=Verify health and prune old 9router Go deploy archives
+After=9router-go-test.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/lib/9router-go/post_health.py apply --config %h/.config/9router-go-test/retention.json
+TimeoutStartSec=infinity
