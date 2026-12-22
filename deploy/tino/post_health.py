@@ -64,7 +64,7 @@ def active_unit(unit):
             ["systemctl", "--user", "show", unit, f"--property={prop}", "--value"],
             text=True, timeout=5).strip()
     pid = int(show("MainPID"))
-    need(pid > 0 and show("ActiveState") in ("active", "activating"), "unit is not active")
+    need(pid > 0 and show("ActiveState") == "active", "unit is not active")
     command = show("ExecStart")
     paths = re.findall(r"(?:^|[ ;{])path=([^ ;}]+)", command)
     need(len(paths) == 1, "ambiguous ExecStart")

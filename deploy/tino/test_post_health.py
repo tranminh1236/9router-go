@@ -104,6 +104,39 @@ class TinoRetention(unittest.TestCase):
         with patch.object(hook, "active_unit", return_value=(123, renamed)):
             self.assertGreater(hook.run(self.cfg, dry_run=True), 0)
 
+    def test_slow_health_does_not_prune_before_proof(self):
+        entered = threading.Event()
+        release = threading.Event()
+        outcomes = []
+
+        def slow_health(_cfg):
+            entered.set()
+            if not release.wait(2):
+                raise hook.Refuse("delayed health proof")
+
+        with patch.object(hook, "health", side_effect=slow_health):
+            worker = threading.Thread(target=lambda: outcomes.append(hook.run(self.cfg)))
+            worker.start()
+            self.assertTrue(entered.wait(1))
+            self.assertTrue(worker.is_alive())
+            self.assertEqual(len(list(self.root.glob("backup-deploy-*"))), 5)
+            self.assertTrue((self.root / "staging-old").exists())
+            time.sleep(0.15)
+            self.assertTrue(worker.is_alive())
+            release.set()
+            worker.join(3)
+        self.assertFalse(worker.is_alive())
+        self.assertGreater(outcomes[0], 0)
+
+    def test_systemd_dispatch_does_not_run_cleanup_in_startup(self):
+        folder = Path(__file__).parent
+        dropin = (folder / "retention-post-health.conf.example").read_text()
+        unit = (folder / "9router-go-retention.service.example").read_text()
+        self.assertIn("ExecStartPost=-/usr/bin/systemctl --user start --no-block 9router-go-retention.service", dropin)
+        self.assertNotIn("post_health.py", dropin)
+        self.assertIn("After=9router-go-test.service", unit)
+        self.assertIn("TimeoutStartSec=infinity", unit)
+
     def test_failed_health_and_rollback_reference_do_not_delete(self):
         with patch.object(hook, "health", side_effect=hook.Refuse("health failed")):
             with self.assertRaisesRegex(hook.Refuse, "health failed"):
@@ -112,6 +145,14 @@ class TinoRetention(unittest.TestCase):
         self.cfg["rollback_refs"] = ["backup-deploy-00000005/data-prestart.sqlite"]
         self.assertGreater(hook.run(self.cfg), 0)
         self.assertTrue((self.root / "backup-deploy-00000005").exists())
+
+    def test_rollback_runtime_mismatch_keeps_all_files(self):
+        rollback = self.root / "9router-go-00000001"
+        with patch.object(hook, "active_unit", return_value=(456, rollback)):
+            with self.assertRaisesRegex(hook.Refuse, "unexpected ExecStart"):
+                hook.run(self.cfg)
+        self.assertEqual(len(list(self.root.glob("backup-deploy-*"))), 5)
+        self.assertTrue((self.root / "staging-old").exists())
 
     def test_symlink_and_missing_evidence_fail_closed(self):
         extra = self.root / "outside"
@@ -156,7 +197,7 @@ class TinoRetention(unittest.TestCase):
 
         def show(args, **_kwargs):
             prop = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--property="))
-            value = {"MainPID": str(process.pid), "ActiveState": "activating",
+            value = {"MainPID": str(process.pid), "ActiveState": "active",
                      "ExecStart": f"{{ path={test.active} ; argv[]={test.active} 30 ; }}"}[prop]
             return value
 

@@ -1,5 +1,4 @@
 # Install as a drop-in for the existing Tino Go user unit only after configuring
 # retention.json and verifying the sandbox rehearsal. ExecStart stays unchanged.
 [Service]
-ExecStartPost=-/usr/bin/python3 %h/.local/lib/9router-go/post_health.py apply --config %h/.config/9router-go-test/retention.json
-TimeoutStartSec=90
+ExecStartPost=-/usr/bin/systemctl --user start --no-block 9router-go-retention.service
