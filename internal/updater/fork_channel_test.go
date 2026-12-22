@@ -59,8 +59,8 @@ func TestParityForkFallbackStaysOnConfiguredRepository(t *testing.T) {
 			http.NotFound(w, r)
 		case "/repos/fixture/fork/releases/latest":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprintf(w, `{"tag_name":"v1.0.1-local.2","assets":[{"name":%q,"browser_download_url":%q},{"name":"SHA256SUMS.txt","browser_download_url":%q}]}`, asset, base+"/"+asset, base+"/SHA256SUMS.txt")
-		case "/SHA256SUMS.txt":
+			_, _ = fmt.Fprintf(w, `{"tag_name":"v1.0.1-local.2","assets":[{"name":%q,"browser_download_url":%q},{"name":"SHA256SUMS","browser_download_url":%q}]}`, asset, base+"/"+asset, base+"/SHA256SUMS")
+		case "/SHA256SUMS":
 			_, _ = fmt.Fprintf(w, "%s  %s\n", digest, asset)
 		default:
 			t.Errorf("unexpected update path: %s", r.URL.Path)
@@ -131,8 +131,8 @@ func TestParityHalfConfiguredChannelStillChecks(t *testing.T) {
 			switch r.URL.Path {
 			case "/repos/fixture/fork/releases/latest":
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = fmt.Fprintf(w, `{"tag_name":"v1.0.2","assets":[{"name":%q,"browser_download_url":%q},{"name":"SHA256SUMS.txt","browser_download_url":%q}]}`, asset, base+"/"+asset, base+"/SHA256SUMS.txt")
-			case "/SHA256SUMS.txt":
+				_, _ = fmt.Fprintf(w, `{"tag_name":"v1.0.2","assets":[{"name":%q,"browser_download_url":%q},{"name":"SHA256SUMS","browser_download_url":%q}]}`, asset, base+"/"+asset, base+"/SHA256SUMS")
+			case "/SHA256SUMS":
 				_, _ = fmt.Fprintf(w, "%s  %s\n", digest, asset)
 			default:
 				t.Errorf("manifest channel is unconfigured, so no manifest request may leave: %s", r.URL.Path)

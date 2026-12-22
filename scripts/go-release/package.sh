@@ -54,8 +54,7 @@ if [[ "$node_tag" != "$source_node_tag" || "$node_sha" != "$source_node_sha" ]];
     embed_node_tag=
     embed_node_sha=
 fi
-version=$(tr -d '\r\n' < VERSION)
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][A-Za-z0-9.-]+)?$ ]]
+version=${tag#v}
 mkdir "$output"
 (cd web && bun install --frozen-lockfile)
 make web-build

@@ -272,7 +272,7 @@ func TestMatchReleaseAsset(t *testing.T) {
 		{Name: "9router-go-tray-windows-amd64.exe", BrowserDownloadURL: "url-tray-windows-amd64"},
 		{Name: "9router-go-windows-amd64.exe", BrowserDownloadURL: "url-server-windows-amd64"},
 		{Name: "9router-go-linux-amd64", BrowserDownloadURL: "url-server-linux-amd64"},
-		{Name: "SHA256SUMS.txt", BrowserDownloadURL: "url-checksums"},
+		{Name: "SHA256SUMS", BrowserDownloadURL: "url-checksums"},
 	}
 	cases := []struct {
 		name       string
@@ -384,13 +384,13 @@ func TestCheckGitHubReleases_ChecksumLookupFailures(t *testing.T) {
 		name  string
 		lines []string
 	}{
-		{name: "release has no SHA256SUMS.txt asset"},
+		{name: "release has no SHA256SUMS asset"},
 		{
-			name:  "SHA256SUMS.txt has no entry for this platform",
+			name:  "SHA256SUMS has no entry for this platform",
 			lines: []string{strings.Repeat("ab", 32) + "  9router-go-plan9-mips.tar.gz"},
 		},
 		{
-			name:  "SHA256SUMS.txt lines are unreadable",
+			name:  "SHA256SUMS lines are unreadable",
 			lines: []string{"", "not a checksum line", strings.Repeat("zz", 32) + "  " + platformAsset},
 		},
 	}
@@ -682,7 +682,7 @@ func TestRunCheckCycle_SkipsPrereleaseForFinalInstall(t *testing.T) {
 // version.json ships three keys — downloadUrl, latestVersion, releaseNotes — and
 // no sha256. Since #72 made the digest mandatory, returning that manifest on
 // sight meant the one path that CAN fill the digest from the release's
-// SHA256SUMS.txt never ran: every install ended in "release carries no
+// SHA256SUMS never ran: every install ended in "release carries no
 // checksum", and `9router-go update` failed outright. This pins the manifest to
 // being a lead rather than an answer when it describes an update it cannot
 // verify.

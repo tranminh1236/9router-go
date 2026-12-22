@@ -155,7 +155,7 @@ var githubReleasesAPI = lo.CoalesceOrEmpty(os.Getenv("UPSTREAM_API_BASE"), "http
 // actually produce an installable update. Since #72 made the digest mandatory,
 // a manifest that carries no sha256 is a dead end: PerformSelfUpdate refuses
 // every install that reaches it, and the fallback that CAN fill the digest from
-// the release's SHA256SUMS.txt would never run. version.json ships exactly
+// the release's SHA256SUMS would never run. version.json ships exactly
 // three keys — downloadUrl, latestVersion, releaseNotes — so taking it on trust
 // made the checksum path unreachable in production and broke `9router-go
 // update` outright. A manifest without a digest therefore falls through to the
