@@ -212,8 +212,7 @@ def db_open_by_gateway(unit, db):
 
 
 def preserve_failed_db(db, root, commit):
-    folder = root / ("failed-db-" + commit[:8])
-    need(not folder.exists(), "Failed database archive already exists")
+    folder = root / ("failed-db-" + commit[:8] + "-" + str(time.time_ns()))
     folder.mkdir(mode=0o700)
     for suffix in ("", "-wal", "-shm", "-journal"):
         path = db.with_name(db.name + suffix)
@@ -282,13 +281,15 @@ def apply(cfg):
             shutil.copy2(old, backup / "binary-before")
             shutil.copy2(unit, backup / "unit-before.service")
             shutil.copy2(env, backup / "env-before")
-            snapshot(db, backup / "data-prestart.sqlite")
             shutil.copy2(asset, target)
             target.chmod(0o755)
             changed = False
+            snapshot_ready = False
             try:
                 changed = True
                 ctl("stop", cfg["unit"])
+                snapshot(db, backup / "data-prestart.sqlite")
+                snapshot_ready = True
                 updated_unit = unit.read_text().replace(str(old), str(target))
                 temp_unit = unit.with_name(unit.name + ".new")
                 need(not temp_unit.exists(), "Pending unit replacement exists")
@@ -304,12 +305,16 @@ def apply(cfg):
             except Exception:
                 if changed:
                     ctl("stop", cfg["unit"])
-                    preserve_failed_db(db, root, commit)
+                    try:
+                        preserve_failed_db(db, root, commit)
+                    except OSError as error:
+                        print(f"Failed DB archive could not be saved: {type(error).__name__}", file=sys.stderr)
                     atomic_copy(backup / "unit-before.service", unit)
                     atomic_copy(backup / "env-before", env)
-                    for suffix in ("-wal", "-shm", "-journal"):
-                        db.with_name(db.name + suffix).unlink(missing_ok=True)
-                    atomic_copy(backup / "data-prestart.sqlite", db)
+                    if snapshot_ready:
+                        for suffix in ("-wal", "-shm", "-journal"):
+                            db.with_name(db.name + suffix).unlink(missing_ok=True)
+                        atomic_copy(backup / "data-prestart.sqlite", db)
                     ctl("daemon-reload")
                     ctl("start", cfg["unit"])
                 target.unlink(missing_ok=True)
