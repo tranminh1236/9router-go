@@ -1,0 +1,11 @@
+[Unit]
+Description=Check 9router Go release every six hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:30:00 Asia/Ho_Chi_Minh
+Persistent=true
+RandomizedDelaySec=15min
+Unit=9router-go-release-update.service
+
+[Install]
+WantedBy=timers.target

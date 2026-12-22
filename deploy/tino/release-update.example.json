@@ -1,0 +1,13 @@
+{
+  "root": "/ABSOLUTE/DEPLOY/ROOT",
+  "unit": "9router-go-test.service",
+  "unit_path": "/ABSOLUTE/PRIVATE/UNIT/PATH/9router-go-test.service",
+  "env_path": "/ABSOLUTE/PRIVATE/ENV/PATH",
+  "db_path": "/ABSOLUTE/DEPLOY/ROOT/data/db/data.sqlite",
+  "manifest_path": "/ABSOLUTE/PRIVATE/retention.json",
+  "health_url": "http://127.0.0.1:20130/health",
+  "version_url": "http://127.0.0.1:20130/api/version",
+  "models_url": "http://127.0.0.1:20130/v1/models",
+  "minimum_tag": "v0.6.1",
+  "webhook_file": "/ABSOLUTE/PRIVATE/orca-webhook-url"
+}

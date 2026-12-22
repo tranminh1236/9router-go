@@ -145,9 +145,11 @@ def validate_bundle(dest, go_sha, assets, *, fixture=False, tag=None, ci_runs=No
             and (tag is None or release.get("release_tag") == tag), "Inconsistent Go provenance")
     node_tag = release.get("node_tag")
     revision = release.get("revision")
+    expected_tag = "v" + release.get("go_version", "") if matches(release.get("go_version"), VERSION_PATTERN) else None
+    legacy_tag = f"{node_tag}-go.{revision}" if revision else node_tag
     require(matches(node_tag, TAG_PATTERN) and type(revision) is int and 0 <= revision <= 999999
             and "-go." not in node_tag
-            and release.get("release_tag") == (f"{node_tag}-go.{revision}" if revision else node_tag)
+            and release.get("release_tag") in (legacy_tag, expected_tag)
             and matches(release.get("node_sha"), r"[0-9a-f]{40}")
             and isinstance(release.get("compatibility"), str) and release["compatibility"].strip(),
             "Invalid Node baseline provenance")
