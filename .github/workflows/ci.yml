@@ -23,7 +23,7 @@ jobs:
           python3 -m unittest discover -s deploy/tino -p 'test_*.py' -v
 
   core:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -65,7 +65,7 @@ jobs:
         shell: bash
         run: |
           home=$(mktemp -d "$RUNNER_TEMP/9router-core.XXXXXX")
-          sandbox-exec -f docs/parity/harness/loopback.sb env -i \
+          docs/parity/harness/loopback-linux.sh env -i \
             PATH="$PATH" HOME="$home" GOPATH="$(go env GOPATH)" GOCACHE="$(go env GOCACHE)" \
             GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$(go env GOROOT)/bin/go" test -count=1 \
             ./internal/db ./internal/providers ./internal/middleware ./internal/updater \
