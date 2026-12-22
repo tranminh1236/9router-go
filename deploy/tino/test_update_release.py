@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -177,6 +178,33 @@ class TinoUpdate(unittest.TestCase):
                 update, "download", side_effect=lambda _url, path, _limit: path.write_bytes(binary)):
             with self.assertRaisesRegex(update.Refuse, "digest mismatch"):
                 REAL_BUNDLE(release, NEW, folder)
+
+    def test_valid_bundle_accepts_named_checksum_entries(self):
+        source = self.root / "source-assets"
+        source.mkdir()
+        name = "9router-go-linux-amd64"
+        (source / name).write_bytes(b"\x7fELF\x02\x01" + b"\x00" * 12 + (62).to_bytes(2, "little"))
+        amd = digest(source / name)
+        arm = "0" * 64
+        (source / "SHA256SUMS").write_text(f"{amd}  {name}\n{arm}  9router-go-linux-arm64\n")
+        (source / "provenance.json").write_text(json.dumps({
+            "repository": update.REPO, "go_sha": NEW, "release_tag": "v0.6.2",
+            "dry_run": False, "assets": {name: amd, "9router-go-linux-arm64": arm},
+        }))
+        names = (name, "SHA256SUMS", "provenance.json")
+        release = {**self.item, "assets": [{
+            "name": entry, "state": "uploaded", "size": (source / entry).stat().st_size,
+            "digest": "sha256:" + digest(source / entry),
+            "browser_download_url": f"https://github.com/{update.REPO}/releases/download/v0.6.2/{entry}",
+        } for entry in names]}
+        folder = self.root / "destination"
+        folder.mkdir()
+        with patch.object(update.platform, "system", return_value="Linux"), patch.object(
+                update.platform, "machine", return_value="x86_64"), patch.object(
+                update, "download", side_effect=lambda _url, path, _limit: shutil.copy2(source / path.name, path)):
+            result, provenance = REAL_BUNDLE(release, NEW, folder)
+        self.assertEqual(result.name, name)
+        self.assertEqual(provenance["go_sha"], NEW)
 
     def test_orca_payload_contains_no_url_or_secret(self):
         secret = self.root / "webhook-url"

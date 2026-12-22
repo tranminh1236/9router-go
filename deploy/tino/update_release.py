@@ -122,8 +122,11 @@ def bundle(item, commit, folder):
     need(metadata.get("repository") == REPO and metadata.get("go_sha") == commit and
          metadata.get("release_tag") == item["tag_name"] and metadata.get("dry_run") is False,
          "Release provenance mismatch")
-    checksums = dict(re.findall(r"^([0-9a-f]{64})  (9router-go-linux-(?:amd64|arm64))$",
-                                (folder / "SHA256SUMS").read_text(), re.M))
+    checksum_lines = (folder / "SHA256SUMS").read_text().splitlines()
+    entries = [re.fullmatch(r"([0-9a-f]{64})  (9router-go-linux-(?:amd64|arm64))", line)
+               for line in checksum_lines]
+    need(len(entries) == 2 and all(entries), "Invalid checksum list")
+    checksums = {entry[2]: entry[1] for entry in entries}
     need(len(checksums) == 2 and checksums == metadata.get("assets") and
          sha(folder / binary_name) == checksums[binary_name], "Checksum mismatch")
     header = (folder / binary_name).open("rb").read(20)
