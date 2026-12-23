@@ -69,7 +69,12 @@ func TestIndependentCodexImageUsageMatrix(t *testing.T) {
 				}))
 				defer up.Close()
 				overrideCodexProvider(t, providers.ProviderConfig{BaseURL: up.URL + "/backend-api/codex/responses", AuthHeader: "Authorization", AuthScheme: "bearer"})
-				h, repo := newCodexImageHandler(t)
+				key := "fixture-codex-upstream"
+				if mode == "json" {
+					key = "short123"
+				}
+				h, repo := newCodexImageHandlerWithKey(t, key)
+				endpoint := path
 				if mode == "binary" {
 					path += "?response_format=binary"
 				}
@@ -163,6 +168,9 @@ func TestIndependentCodexImageUsageMatrix(t *testing.T) {
 						continue
 					}
 					count++
+					if row.APIKey != "" || row.ConnectionID != "conn-codex-img" || row.Endpoint != endpoint || row.Status != "success" {
+						t.Errorf("expected credential-free usage attribution on %s", endpoint)
+					}
 					wantTokens := "{}"
 					if fixture.valid {
 						wantTokens = fmt.Sprintf(`"total_tokens":%d`, fixture.prompt+fixture.completion)

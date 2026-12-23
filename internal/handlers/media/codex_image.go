@@ -234,7 +234,7 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 			return fmt.Errorf("codex image generation failed: %s", streamErr)
 		}
 
-		return h.finishCodexImageResponse(w, r, req, codexImageOutput{b64: image}, time.Now().Unix(), usage, cleanModel, conn, connData)
+		return h.finishCodexImageResponse(w, r, req, codexImageOutput{b64: image}, time.Now().Unix(), usage, cleanModel, conn)
 	}
 }
 
@@ -285,7 +285,7 @@ func (h *MediaHandler) tryCodexNativeImageConn(w http.ResponseWriter, r *http.Re
 	if created == 0 {
 		created = time.Now().Unix()
 	}
-	return h.finishCodexImageResponse(w, r, req, image, created, usage, cleanModel, conn, connData)
+	return h.finishCodexImageResponse(w, r, req, image, created, usage, cleanModel, conn)
 }
 
 // codexImageUpstreamError classifies a failed upstream response and locks the
@@ -322,7 +322,7 @@ func (h *MediaHandler) finishCodexImageConn(conn *models.ProviderConnection, cle
 
 // recordCodexImageUsage records the completed request even if the provider
 // omitted token counts. The response still exposes only reported usage.
-func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageUsage, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) {
+func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageUsage, cleanModel string, conn *models.ProviderConnection) {
 	if h.Repo == nil {
 		return
 	}
@@ -337,36 +337,24 @@ func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageU
 	if conn != nil {
 		connID = conn.ID
 	}
-	connKey := ""
-	if connData != nil {
-		connKey = chat.ExtractAPIKey(connData)
-	}
 	meta, _ := json.Marshal(map[string]string{"provider": "codex", "model": cleanModel, "connectionId": connID})
 	clientKey, clientKeyID := "", ""
 	if key := middleware.GetAuthenticatedApiKey(r); key != nil {
 		clientKey, clientKeyID = handlerutil.MaskAPIKey(key.Key), key.ID
 	}
-	if err := h.Repo.InsertUsageHistory("codex", cleanModel, connID, maskMediaAPIKey(connKey), r.URL.Path,
+	// connectionId attributes upstream usage without keeping the credential.
+	if err := h.Repo.InsertUsageHistory("codex", cleanModel, connID, "", r.URL.Path,
 		prompt, completion, 0, "success", total, string(meta), tokens, clientKey, clientKeyID); err != nil {
 		log.Error("media", "codex image usage insert failed", "error", err)
 	}
 }
 
-// maskMediaAPIKey hides everything but the tail of a key before it reaches the
-// usage table.
-func maskMediaAPIKey(key string) string {
-	if len(key) <= 8 {
-		return key
-	}
-	return strings.Repeat("*", len(key)-4) + key[len(key)-4:]
-}
-
-func (h *MediaHandler) finishCodexImageResponse(w http.ResponseWriter, r *http.Request, req *codexImageRequest, image codexImageOutput, created int64, usage *codexImageUsage, model string, conn *models.ProviderConnection, connData *chat.ConnectionData) error {
+func (h *MediaHandler) finishCodexImageResponse(w http.ResponseWriter, r *http.Request, req *codexImageRequest, image codexImageOutput, created int64, usage *codexImageUsage, model string, conn *models.ProviderConnection) error {
 	if err := r.Context().Err(); err != nil {
 		return err
 	}
 	return writeCodexImageResult(w, r, req.OutputFormat, image, created, usage, func() {
-		h.recordCodexImageUsage(r, usage, model, conn, connData)
+		h.recordCodexImageUsage(r, usage, model, conn)
 		h.finishCodexImageConn(conn, model)
 	})
 }

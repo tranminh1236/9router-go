@@ -20,20 +20,32 @@ test('provider cards use readiness, catalog priority and name in Vietnamese and 
     .find((p: { id: string }) => p.id === 'gemini')?.name).toBe('Gemini (AI Studio)')
 
   const providers = [
-    { id: 'fixture-a', name: 'Alpha', priority: 3 },
+    { id: 'fixture-a', name: 'Alpha', priority: 0 },
     { id: 'fixture-b', name: 'Beta', priority: 1 },
     { id: 'fixture-z', name: 'Zulu', priority: 99, noAuth: true },
     { id: 'fixture-g', name: 'Gamma', priority: 1 },
+    { id: 'fixture-active', name: 'Active Fixture', priority: 8 },
   ].map((p) => ({ ...p, alias: p.id, category: 'freeTier', serviceKinds: ['llm'] }))
+  const connections = [
+    { id: 'fixture-expired-row', provider: 'fixture-a', testStatus: 'expired' },
+    { id: 'fixture-active-row', provider: 'fixture-active', testStatus: 'active' },
+  ].map((c) => ({ ...c, name: c.id, authType: 'apikey', isActive: 1, priority: 1 }))
   await page.route('**/api/providers/catalog', (route) =>
     route.fulfill({ json: { sections: [{ providers }], noAuth: [], reservedPrefixes: [] } }))
+  await page.route(/\/api\/connections$/, (route) => route.fulfill({ json: connections }))
   await page.goto(baseURL + '/dashboard/providers')
 
-  const cards = page.getByRole('heading', { name: /^(Alpha|Beta|Gamma|Zulu)$/, level: 3 })
-  const assertOrder = () => browserExpect(cards).toHaveText(['Zulu', 'Beta', 'Gamma', 'Alpha'])
+  const cards = page.getByRole('heading', { name: /^(Active Fixture|Alpha|Beta|Gamma|Zulu)$/, level: 3 })
+  const assertOrder = () => browserExpect(cards).toHaveText(['Active Fixture', 'Zulu', 'Alpha', 'Beta', 'Gamma'])
   await assertOrder()
   await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
   await assertOrder()
+  const tile = (name: string) => page.locator('[role="button"]').filter({
+    has: page.getByRole('heading', { name, exact: true, level: 3 }),
+  })
+  await browserExpect(tile('Active Fixture')).toContainText('1 Connected')
+  await browserExpect(tile('Alpha')).toContainText('1 Error')
+  await browserExpect(tile('Zulu')).toContainText('Ready')
   await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
   await assertOrder()
 }, 30_000)

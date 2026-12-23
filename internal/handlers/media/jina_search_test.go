@@ -1,6 +1,7 @@
 package media
 
 import (
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"io"
 	"net/http"
@@ -63,5 +64,62 @@ func TestHandleSearch_JinaNews(t *testing.T) {
 	result := response.Results[0]
 	if result.Snippet != "Tin Go" || result.DisplayURL != "example.org/go" || result.PublishedAt != "2026-12-22" {
 		t.Errorf("unexpected result: %+v", result)
+	}
+}
+
+func TestHandleSearch_JinaDiagnosticAndEmptyData(t *testing.T) {
+	const key = "jina-synthetic"
+	for _, fixture := range []struct {
+		name, body, diagnostic string
+		status                 int
+		total                  string
+	}{
+		{"plain payment error", "Payment required\n" + key, "Payment required [redacted]", 402, ""},
+		{"structured payment error", `{"message":"Payment required jina-synthetic","account":"private fixture field"}`, "Payment required [redacted]", 402, ""},
+		{"html payment error", "<html>private fixture field</html>", "", 402, ""},
+		{"object data", `{"data":{}}`, "", 200, "null"},
+		{"scalar data", `{"data":true}`, "", 200, "null"},
+		{"null data", `{"data":null}`, "", 200, "null"},
+		{"missing data", `{}`, "", 200, "null"},
+		{"empty array", `{"data":[]}`, "", 200, "0"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(fixture.status)
+				_, _ = io.WriteString(w, fixture.body)
+			}))
+			defer upstream.Close()
+			req := httptest.NewRequest(http.MethodPost, "/v1/search", nil)
+			rec := httptest.NewRecorder()
+			if failure := tryJinaSearch(rec, req, upstream.Client(), []byte(`{"query":"fixture"}`), upstream.URL, key); failure != nil {
+				failure.write(rec)
+			}
+			if rec.Code != fixture.status {
+				t.Fatalf("got status %d, want %d", rec.Code, fixture.status)
+			}
+			if fixture.status == http.StatusPaymentRequired {
+				want := "Jina Search returned 402"
+				if fixture.diagnostic != "" {
+					want += ": " + fixture.diagnostic
+				}
+				if !strings.Contains(rec.Body.String(), want) || strings.Contains(rec.Body.String(), key) ||
+					strings.Contains(rec.Body.String(), "private fixture field") {
+					t.Error("expected only the sanitized diagnostic")
+				}
+				return
+			}
+			var result struct {
+				Results jsontext.Value `json:"results"`
+				Metrics struct {
+					Total jsontext.Value `json:"total_results_available"`
+				} `json:"metrics"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if string(result.Results) != "[]" || string(result.Metrics.Total) != fixture.total {
+				t.Errorf("expected empty results and total %s, got %s and %s", fixture.total, result.Results, result.Metrics.Total)
+			}
+		})
 	}
 }

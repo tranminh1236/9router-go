@@ -1,7 +1,9 @@
 package media
 
 import (
+	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -11,7 +13,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"9router/proxy/internal/guardrails"
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/proxy"
 
@@ -103,9 +108,46 @@ func tryJinaSearch(w http.ResponseWriter, r *http.Request, client *http.Client, 
 	}
 	if resp.StatusCode >= 400 {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return nativeMediaFailure(resp, resp.StatusCode, fmt.Sprintf("Jina Search returned %d", resp.StatusCode), detail, key)
+		message := fmt.Sprintf("Jina Search returned %d", resp.StatusCode)
+		if diagnostic := jinaSearchDiagnostic(detail, key); diagnostic != "" {
+			message += ": " + diagnostic
+		}
+		return nativeMediaFailure(resp, resp.StatusCode, message, detail, key)
 	}
 	return writeJinaSearchResults(w, resp.Body, input, start)
+}
+
+var jinaDiagnosticRedactor = guardrails.NewEngine([]string{"secrets", "pii"}, guardrails.ActionMask)
+
+func jinaSearchDiagnostic(body []byte, key string) string {
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 || !utf8.Valid(body) {
+		return ""
+	}
+	detail := string(body)
+	switch body[0] {
+	case '{':
+		var diagnostic struct {
+			Message string `json:"message"`
+			Detail  string `json:"detail"`
+		}
+		if json.Unmarshal(body, &diagnostic) != nil {
+			return ""
+		}
+		detail = lo.CoalesceOrEmpty(diagnostic.Message, diagnostic.Detail)
+	case '[', '<', '"':
+		return ""
+	}
+	if key != "" {
+		detail = strings.ReplaceAll(detail, key, "[redacted]")
+	}
+	detail = strings.Join(strings.FieldsFunc(detail, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.IsSpace(r) || unicode.Is(unicode.Cf, r)
+	}), " ")
+	if decision := jinaDiagnosticRedactor.Scan(detail); decision.Mutated != "" {
+		detail = decision.Mutated
+	}
+	return handlerutil.RunePrefix(detail, 200)
 }
 
 type jinaSearchItem struct {
@@ -119,13 +161,17 @@ func writeJinaSearchResults(w http.ResponseWriter, body io.Reader, input jinaSea
 	const maxResponse = 4 << 20
 	payload, err := io.ReadAll(io.LimitReader(body, maxResponse+1))
 	var envelope struct {
-		Data []jinaSearchItem `json:"data"`
+		Data jsontext.Value `json:"data"`
 	}
 	if err != nil || len(payload) > maxResponse || json.Unmarshal(payload, &envelope) != nil {
 		return mediaFailure(http.StatusBadGateway, "invalid Jina Search response")
 	}
+	var items []jinaSearchItem
+	if envelope.Data.Kind() == '[' && json.Unmarshal(envelope.Data, &items) != nil {
+		return mediaFailure(http.StatusBadGateway, "invalid Jina Search response")
+	}
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-	results := lo.Map(envelope.Data[:min(input.limit(), len(envelope.Data))], func(item jinaSearchItem, i int) map[string]any {
+	results := lo.Map(items[:min(input.limit(), len(items))], func(item jinaSearchItem, i int) map[string]any {
 		result := map[string]any{
 			"title": item.Title, "url": item.URL, "snippet": item.Description, "position": i + 1,
 			"score": nil, "published_at": nil, "favicon_url": nil, "content": nil, "provider_raw": nil,
@@ -143,8 +189,8 @@ func writeJinaSearchResults(w http.ResponseWriter, body io.Reader, input jinaSea
 	})
 	elapsed := time.Since(start).Milliseconds()
 	metrics := SearchMetrics{ResponseTimeMS: elapsed, UpstreamLatencyMS: elapsed}
-	if envelope.Data != nil {
-		metrics.TotalResultsAvailable = len(envelope.Data)
+	if envelope.Data.Kind() == '[' {
+		metrics.TotalResultsAvailable = len(items)
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"provider": jinaSearchProvider, "query": input.Query, "results": results, "answer": nil, "errors": []any{},
