@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import pwd
 import re
 import shutil
 import sqlite3
@@ -248,6 +249,25 @@ def preserve_failed_db(db, root, commit):
     return folder
 
 
+def user_home():
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def rewrite_unit_exec(unit_text, old, target):
+    lines = unit_text.splitlines(keepends=True)
+    matches = [(index, re.fullmatch(r"([ \t]*ExecStart[ \t]*=[ \t]*)(\S+)([^\r\n]*)(\r?\n?)", line))
+               for index, line in enumerate(lines) if re.match(r"[ \t]*ExecStart[ \t]*=", line)]
+    need(len(matches) == 1 and matches[0][1], "Expected exactly one unambiguous ExecStart")
+    index, match = matches[0]
+    executable = match[2]
+    need(executable.startswith("/") or executable.startswith("%h/"), "Unsafe ExecStart executable")
+    expanded = user_home() / executable[3:] if executable.startswith("%h/") else Path(executable)
+    need(".." not in expanded.parts and expanded == old and expanded.resolve() == old,
+         "ExecStart executable does not match active binary")
+    lines[index] = match[1] + str(target) + match[3] + match[4]
+    return "".join(lines)
+
+
 def notify(cfg, event, tag, commit, result, link):
     path = Path(cfg["webhook_file"])
     need(path.is_file() and not path.is_symlink(), "Webhook URL file missing or unsafe")
@@ -309,6 +329,10 @@ def apply(cfg):
             need(db.is_file() and unit.is_file() and env.is_file(), "Deployment files missing")
             need(f"DB_PATH={db}" in env.read_text().splitlines(), "DB_PATH does not name the active SQLite file")
             need(db_open_by_gateway(cfg["unit"], db), "Gateway has not opened the configured SQLite file")
+            original_unit = unit.read_text()
+            updated_unit = rewrite_unit_exec(original_unit, old, target)
+            temp_unit = unit.with_name(unit.name + ".new")
+            need(not temp_unit.exists(), "Pending unit replacement exists")
             backup.mkdir(mode=0o700)
             shutil.copy2(old, backup / "binary-before")
             shutil.copy2(unit, backup / "unit-before.service")
@@ -322,12 +346,10 @@ def apply(cfg):
                 ctl("stop", cfg["unit"])
                 snapshot(db, backup / "data-prestart.sqlite")
                 snapshot_ready = True
-                updated_unit = unit.read_text().replace(str(old), str(target))
-                temp_unit = unit.with_name(unit.name + ".new")
-                need(not temp_unit.exists(), "Pending unit replacement exists")
+                need(unit.read_text() == original_unit, "Unit changed during update")
                 temp_unit.write_text(updated_unit)
                 temp_unit.replace(unit)
-                need(str(target) in unit.read_text(), "Unit binary replacement failed")
+                need(unit.read_text() == updated_unit, "Unit binary replacement failed")
                 ctl("daemon-reload")
                 ctl("start", cfg["unit"])
                 health(cfg, {"go_sha": commit, "release_tag": tag})
