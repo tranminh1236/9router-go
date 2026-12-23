@@ -1,0 +1,1 @@
+Core CI and P0 parity now run on Ubuntu hosted runners. Their existing package lists, skip list, workflow names, job names, and release gate references remain intact. A Linux network namespace with only loopback replaces the macOS Seatbelt profile during the test steps; setup and dependency downloads still happen before isolation.
