@@ -29,6 +29,7 @@ SHA = re.compile(r"[0-9a-f]{40}$")
 DIGEST = re.compile(r"[0-9a-f]{64}$")
 MAX_ASSET = 160 * 1024 * 1024
 MAX_METADATA = 128 * 1024
+MAX_COMPARE = 2 * 1024 * 1024
 OPENER = build_opener(ProxyHandler({}))
 
 
@@ -46,11 +47,16 @@ def sha(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def api(path):
+def api(path, limit=MAX_METADATA):
     url = f"https://api.github.com/repos/{REPO}/{path}"
     with OPENER.open(Request(url, headers={"Accept": "application/vnd.github+json",
                                            "User-Agent": "9router-go-tino-updater"}), timeout=20) as response:
-        return json.loads(response.read(MAX_METADATA + 1))
+        body = response.read(limit + 1)
+    need(len(body) <= limit, f"GitHub API response exceeds {limit} byte limit: {path}")
+    try:
+        return json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise Refuse(f"Invalid GitHub API JSON: {path}") from error
 
 
 def download(url, target, limit):
@@ -78,8 +84,26 @@ def version(tag):
 
 
 def source_is_newer(active_sha, candidate_sha):
-    comparison = api(f"compare/{active_sha}...{candidate_sha}")
-    return comparison.get("status") == "ahead"
+    need(SHA.fullmatch(active_sha or "") and SHA.fullmatch(candidate_sha or ""),
+         "Invalid source SHA for comparison")
+    comparison = api(f"compare/{active_sha}...{candidate_sha}", MAX_COMPARE)
+    need(isinstance(comparison, dict), "Invalid GitHub comparison response")
+    status = comparison.get("status")
+    need(status in ("ahead", "behind", "diverged", "identical"),
+         "Invalid GitHub comparison status")
+    base = comparison.get("base_commit")
+    need(isinstance(base, dict) and base.get("sha") == active_sha,
+         "GitHub comparison base SHA mismatch")
+    if status != "ahead":
+        return False
+    commits = comparison.get("commits")
+    need(isinstance(commits, list) and commits and
+         comparison.get("total_commits") == len(commits) and
+         isinstance(comparison.get("merge_base_commit"), dict) and
+         comparison["merge_base_commit"].get("sha") == active_sha and
+         isinstance(commits[-1], dict) and commits[-1].get("sha") == candidate_sha,
+         "GitHub comparison SHA or history mismatch")
+    return True
 
 
 def latest(cfg, current):

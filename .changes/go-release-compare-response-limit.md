@@ -1,0 +1,1 @@
+The isolated Go release updater now reads the full GitHub comparison within a separate 2 MiB limit. It refuses oversized or malformed responses and checks the base, merge base, full commit list, and target SHA before staging an update. Regression tests cover both observed response sizes, invalid history, and refusal before deployment changes.

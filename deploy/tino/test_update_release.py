@@ -40,6 +40,19 @@ class Response:
         return json.dumps(self.value).encode()
 
 
+class BytesResponse(Response):
+    def read(self, size=-1):
+        return self.value[:size]
+
+
+def comparison(size, *, base=OLD, head=NEW, status="ahead"):
+    value = {"status": status, "base_commit": {"sha": base},
+             "merge_base_commit": {"sha": base}, "total_commits": 1,
+             "commits": [{"sha": head}], "padding": ""}
+    overhead = len(json.dumps(value).encode())
+    return json.dumps({**value, "padding": "x" * (size - overhead)}).encode()
+
+
 class TinoUpdate(unittest.TestCase):
     def setUp(self):
         self.tmp = self.enterContext(tempfile.TemporaryDirectory())
@@ -152,16 +165,72 @@ class TinoUpdate(unittest.TestCase):
     def test_old_release_cannot_replace_newer_main_binary(self):
         release = {**self.item, "draft": False, "prerelease": False, "immutable": True,
                    "target_commitish": NEW}
-        def github(path):
+        def github(path, _limit=update.MAX_METADATA):
             if path.startswith("releases?"):
                 return [release]
             if path.startswith("git/ref/tags/"):
                 return {"object": {"type": "commit", "sha": NEW}}
             if path.startswith("compare/"):
-                return {"status": "behind"}
+                return {"status": "behind", "base_commit": {"sha": OLD}}
             raise AssertionError(path)
         with patch.object(update, "api", side_effect=github):
             self.assertEqual(REAL_LATEST(self.cfg, {"go_sha": OLD, "release_tag": None}), (None, None))
+
+    def test_compare_reads_complete_responses_at_observed_sizes(self):
+        for size in (174947, 264265):
+            with self.subTest(size=size), patch.object(
+                    update.OPENER, "open", return_value=BytesResponse(comparison(size))) as opened:
+                self.assertTrue(update.source_is_newer(OLD, NEW))
+            self.assertEqual(opened.call_args.args[0].full_url,
+                             f"https://api.github.com/repos/{update.REPO}/compare/{OLD}...{NEW}")
+
+    def test_compare_rejects_oversize_malformed_and_wrong_sha(self):
+        wrong_history = json.loads(comparison(174947))
+        wrong_history["merge_base_commit"]["sha"] = "f" * 40
+        truncated = json.loads(comparison(174947))
+        truncated["total_commits"] = 25
+        cases = {
+            "oversize": (comparison(update.MAX_COMPARE + 1), "exceeds"),
+            "malformed": (b'{"status":', "Invalid GitHub API JSON"),
+            "wrong base": (comparison(174947, base="f" * 40), "base SHA mismatch"),
+            "wrong head": (comparison(264265, head="f" * 40), "SHA or history mismatch"),
+            "wrong ancestry": (json.dumps(wrong_history).encode(), "SHA or history mismatch"),
+            "truncated commits": (json.dumps(truncated).encode(), "SHA or history mismatch"),
+        }
+        for name, (body, message) in cases.items():
+            with self.subTest(name=name), patch.object(
+                    update.OPENER, "open", return_value=BytesResponse(body)):
+                with self.assertRaisesRegex(update.Refuse, message):
+                    update.source_is_newer(OLD, NEW)
+
+    def test_invalid_compare_refuses_before_deployment_changes(self):
+        release = {**self.item, "draft": False, "prerelease": False, "immutable": True,
+                   "target_commitish": NEW}
+        response = [b""]
+        def github(request, **_kwargs):
+            if isinstance(request, str):
+                return Response({"buildSha": OLD, "releaseTag": ""})
+            path = request.full_url.split(f"/{update.REPO}/", 1)[1]
+            if path.startswith("releases?"):
+                return Response([release])
+            if path.startswith("git/ref/tags/"):
+                return Response({"object": {"type": "commit", "sha": NEW}})
+            if path.startswith("compare/"):
+                return BytesResponse(response[0])
+            raise AssertionError(path)
+        cases = ((comparison(update.MAX_COMPARE + 1), "exceeds"),
+                 (b'{"status":', "Invalid GitHub API JSON"),
+                 (comparison(264265, head="f" * 40), "SHA or history mismatch"))
+        for body, message in cases:
+            with self.subTest(message=message):
+                response[0] = body
+                with patch.object(update, "latest", side_effect=REAL_LATEST), patch.object(
+                        update.OPENER, "open", side_effect=github), patch.object(update, "ctl") as ctl:
+                    with self.assertRaisesRegex(update.Refuse, message):
+                        update.apply(self.cfg)
+                    ctl.assert_not_called()
+                self.assertEqual(json.loads(self.manifest.read_text()), self.base)
+                self.assertEqual(self.unit.read_text(), f"[Service]\nExecStart={self.old} serve\n")
 
     def test_checksum_mismatch_refuses_bundle(self):
         binary = b"\x7fELF\x02\x01" + b"\x00" * 12 + (62).to_bytes(2, "little")
