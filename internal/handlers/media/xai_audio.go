@@ -67,6 +67,9 @@ func (h *MediaHandler) tryXAIAudio(w http.ResponseWriter, r *http.Request, clien
 		return false, mediaFailure(http.StatusBadGateway, "xAI audio endpoint unavailable")
 	}
 	defer closeMediaResource(resp.Body, "Grok audio response body")
+	if err := r.Context().Err(); err != nil {
+		return false, mediaFailure(http.StatusBadGateway, err.Error())
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		status := resp.StatusCode
 		if status < 400 {

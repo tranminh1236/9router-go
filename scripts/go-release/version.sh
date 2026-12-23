@@ -3,8 +3,10 @@ set -euo pipefail
 
 # Go release versions have their own sequence. The Node pin is compatibility
 # metadata and must never determine the Go binary's version.
-latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -1)
-[[ -n "$latest" ]] || { echo 'No stable Go release tag' >&2; exit 1; }
+latest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' |
+    awk '/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/ {print}' |
+    sort -V | tail -1)
+[[ -n "$latest" ]] || { echo 'No stable Go release tag in checkout; fetch tags before packaging' >&2; exit 1; }
 base=${latest#v}
 IFS=. read -r major minor patch <<< "$base"
 automatic="v$major.$minor.$((patch + 1))"

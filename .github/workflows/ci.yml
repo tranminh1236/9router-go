@@ -75,3 +75,29 @@ jobs:
             ./internal/handlers/media ./internal/handlers/oauth ./internal/proxy \
             ./internal/proxy/executor ./internal/proxy/oauth ./internal/translator \
             -skip 'CodexResetCreditsAreLive|^TestLive|^TestHandleAudioVoices_elevenlabs$|^TestForwardQoder_UnknownModelNamesTheModel$'
+
+      - name: Repeat cancelled native speech failover
+        shell: bash
+        run: |
+          home=$(mktemp -d "$RUNNER_TEMP/9router-cancel.XXXXXX")
+          docs/parity/harness/loopback-linux.sh env -i \
+            PATH="$PATH" HOME="$home" GOPATH="$(go env GOPATH)" GOCACHE="$(go env GOCACHE)" \
+            GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$(go env GOROOT)/bin/go" test -count=20 \
+            ./internal/handlers/media -run '^TestNativeMediaQuotaFailover/tts/cancelled-after-first$'
+
+      - name: Verify Go release package and updater on pull requests
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          git fetch --unshallow --tags
+          output="$RUNNER_TEMP/go-release-check"
+          GO_RELEASE_SHA="$(git rev-parse HEAD)" CORE_RUN_ID="$GITHUB_RUN_ID" P0_RUN_ID="$GITHUB_RUN_ID" \
+            scripts/go-release/package.sh .github/go-release.json "$output"
+          (cd "$output" && sha256sum -c SHA256SUMS)
+          python3 deploy/systemd/update.py validate-bundle "$output" "$(git rev-parse HEAD)" "$GITHUB_RUN_ID" "$GITHUB_RUN_ID"
+          GO_RELEASE_BUNDLE="$output" docs/parity/harness/loopback-linux.sh \
+            env -i PATH="$PATH" HOME="$HOME" GO_RELEASE_BUNDLE="$output" \
+            GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
+            go test -count=1 ./internal/updater -run '^TestPackagedReleaseUpdatesWithOriginalAssets$'
