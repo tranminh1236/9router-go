@@ -21,6 +21,16 @@ jobs:
         run: |
           test "$(uname -m)" = x86_64
           python3 -m unittest discover -s deploy/tino -p 'test_*.py' -v
+      - name: Run isolated user systemd update transaction
+        run: |
+          sudo loginctl enable-linger "$USER"
+          trap 'sudo loginctl disable-linger "$USER"' EXIT
+          sudo systemctl start "user@$(id -u).service"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test -S "$XDG_RUNTIME_DIR/bus"
+          TINO_SYSTEMD_INTEGRATION=1 timeout --signal=TERM --kill-after=10s 150s \
+            python3 deploy/tino/test_systemd_integration.py
 
   core:
     runs-on: ubuntu-latest
