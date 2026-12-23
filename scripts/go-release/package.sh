@@ -6,8 +6,11 @@ output=$2
 repo=tranminh1236/9router-go
 node_repo=decolua/9router
 sha=$(git rev-parse HEAD)
-[[ "$sha" == "$GO_RELEASE_SHA" ]]
-jq -e '
+if [[ "$sha" != "${GO_RELEASE_SHA:-}" ]]; then
+    echo "Go release SHA does not match HEAD" >&2
+    exit 1
+fi
+if ! jq -e '
   def node_tag: type == "string" and test("^v(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$");
   def sha: type == "string" and test("^[0-9a-f]{40}$");
   def prose: type == "string" and (length > 0 and length < 10000) and test("\\S");
@@ -17,25 +20,45 @@ jq -e '
   (.revision | type == "number" and . == floor and . >= 0 and . <= 999999) and
   (.compatibility | prose) and (.notes | prose) and
   (.sqlite_keep_from | type == "array" and all(.[]; sha))
-' "$manifest" >/dev/null
+' "$manifest" >/dev/null; then
+    echo "Invalid Go release manifest: $manifest" >&2
+    exit 1
+fi
 node_tag=$(jq -r .node_tag "$manifest")
 node_sha=$(jq -r .node_sha "$manifest")
 revision=$(jq -r .revision "$manifest")
 tag=$(scripts/go-release/version.sh "$manifest")
-node_ref=$(git ls-remote --exit-code "https://github.com/$node_repo.git" "refs/tags/$node_tag" "refs/tags/$node_tag^{}")
+if ! node_ref=$(git ls-remote --exit-code "https://github.com/$node_repo.git" "refs/tags/$node_tag" "refs/tags/$node_tag^{}"); then
+    echo "Could not resolve upstream Node tag $node_tag" >&2
+    exit 1
+fi
 resolved=$(awk -v ref="refs/tags/$node_tag" '$2==ref {tag=$1} $2==ref"^{}" {peeled=$1} END {print (peeled?peeled:tag)}' <<< "$node_ref")
-[[ "$resolved" == "$node_sha" ]]
+if [[ "$resolved" != "$node_sha" ]]; then
+    echo "Upstream Node tag $node_tag does not match manifest SHA $node_sha" >&2
+    exit 1
+fi
 
 dry_run=true
 core=${CORE_RUN_ID:-null}
 p0=${P0_RUN_ID:-null}
 if [[ "$manifest" == .github/go-release.json ]]; then
     dry_run=false
-    [[ "$core" =~ ^[0-9]+$ && "$p0" =~ ^[0-9]+$ ]]
+    if [[ ! "$core" =~ ^[0-9]+$ || ! "$p0" =~ ^[0-9]+$ ]]; then
+        echo "Release manifest requires Core CI and P0 run IDs" >&2
+        exit 1
+    fi
     # The P0 job runs the Node build pinned here. Never claim a different baseline.
-    [[ $(sed -n 's/^NODE_TAG=//p' docs/parity/harness/versions.env) == "$node_tag" ]]
-    [[ $(sed -n 's/^NODE_SHA=//p' docs/parity/harness/versions.env) == "$node_sha" ]]
-    [[ $(git show "$sha:$manifest" | git hash-object --stdin) == "$(git hash-object "$manifest")" ]]
+    if [[ $(sed -n 's/^NODE_TAG=//p' docs/parity/harness/versions.env) != "$node_tag" ||
+          $(sed -n 's/^NODE_SHA=//p' docs/parity/harness/versions.env) != "$node_sha" ]]; then
+        echo "Release manifest Node tag/SHA does not match the P0 CI pin" >&2
+        exit 1
+    fi
+    if ! committed_manifest=$(git rev-parse "$sha:$manifest") ||
+       ! working_manifest=$(git hash-object "$manifest") ||
+       [[ "$committed_manifest" != "$working_manifest" ]]; then
+        echo "Release manifest does not match the file committed at $sha" >&2
+        exit 1
+    fi
 fi
 # Core's PR check exercises the current release metadata against the same
 # explicit pin as P0 CI. A newer parity record does not change that CI lane.
