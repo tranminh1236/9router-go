@@ -18,6 +18,8 @@ import (
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/usagetracker"
+
+	"github.com/samber/lo"
 )
 
 // Codex uses native Images endpoints for eligible GPT Image requests and
@@ -318,12 +320,18 @@ func (h *MediaHandler) finishCodexImageConn(conn *models.ProviderConnection, cle
 	}, h.Repo)
 }
 
-// recordCodexImageUsage writes the token row the upstream reported. An image
-// turn with no usage is recorded as nothing at all rather than as zeros: a zero
-// row is indistinguishable from a turn that was never billed.
+// recordCodexImageUsage records the completed request even if the provider
+// omitted token counts. The response still exposes only reported usage.
 func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageUsage, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) {
-	if usage == nil || h.Repo == nil {
+	if h.Repo == nil {
 		return
+	}
+	tokens := "{}"
+	var prompt, completion, total int
+	if usage != nil {
+		prompt, completion, total = usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens
+		cached, reasoning := lo.FromPtr(usage.CachedTokens), lo.FromPtr(usage.ReasoningTokens)
+		tokens = fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d,"cached_tokens":%d,"reasoning_tokens":%d}`, prompt, completion, total, cached, reasoning)
 	}
 	connID := ""
 	if conn != nil {
@@ -333,23 +341,13 @@ func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageU
 	if connData != nil {
 		connKey = chat.ExtractAPIKey(connData)
 	}
-	cached := 0
-	if usage.CachedTokens != nil {
-		cached = *usage.CachedTokens
-	}
-	reasoning := 0
-	if usage.ReasoningTokens != nil {
-		reasoning = *usage.ReasoningTokens
-	}
-	meta := fmt.Sprintf(`{"provider":"codex","model":"%s","connectionId":"%s"}`, cleanModel, connID)
-	tokens := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d,"cached_tokens":%d,"reasoning_tokens":%d}`,
-		usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens, cached, reasoning)
+	meta, _ := json.Marshal(map[string]string{"provider": "codex", "model": cleanModel, "connectionId": connID})
 	clientKey, clientKeyID := "", ""
 	if key := middleware.GetAuthenticatedApiKey(r); key != nil {
 		clientKey, clientKeyID = handlerutil.MaskAPIKey(key.Key), key.ID
 	}
-	if err := h.Repo.InsertUsageHistory("codex", cleanModel, connID, maskMediaAPIKey(connKey), "/v1/images/generations",
-		usage.PromptTokens, usage.CompletionTokens, 0, "success", usage.TotalTokens, meta, tokens, clientKey, clientKeyID); err != nil {
+	if err := h.Repo.InsertUsageHistory("codex", cleanModel, connID, maskMediaAPIKey(connKey), r.URL.Path,
+		prompt, completion, 0, "success", total, string(meta), tokens, clientKey, clientKeyID); err != nil {
 		log.Error("media", "codex image usage insert failed", "error", err)
 	}
 }

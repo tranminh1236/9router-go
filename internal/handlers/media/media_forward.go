@@ -47,7 +47,7 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-	if endpoint == "/v1/search" && reqBody.Provider == "desearch" {
+	if isDesearchSearch(reqBody.Provider, endpoint) || isJinaSearch(reqBody.Provider, endpoint) {
 		model = reqBody.Provider
 	}
 
@@ -192,7 +192,8 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			}
 
 			if isXAINativeAudio(subInfo.Provider, endpoint) || isConfiguredSpeech(subInfo.Provider, endpoint) ||
-				isDesearchSearch(subInfo.Provider, endpoint) || isHuggingFaceImage(subInfo.Provider, endpoint) {
+				isDesearchSearch(subInfo.Provider, endpoint) || isJinaSearch(subInfo.Provider, endpoint) ||
+				isHuggingFaceImage(subInfo.Provider, endpoint) {
 				terminalNativeFailure = h.tryMediaConnections(w, r, body, body, subInfo, endpoint)
 				if terminalNativeFailure == nil {
 					return
@@ -551,11 +552,11 @@ func (h *MediaHandler) tryMediaConnections(w http.ResponseWriter, r *http.Reques
 			return failure
 		}
 	}
-	if desearch && modelInfo.Model == "" {
+	if (desearch || isJinaSearch(modelInfo.Provider, endpoint)) && modelInfo.Model == "" {
 		// The provider is the sole search model, so select and park it under
 		// one stable name even when the request used the bare provider ID.
 		resolved := *modelInfo
-		resolved.Model = "desearch"
+		resolved.Model = modelInfo.Provider
 		modelInfo = &resolved
 	}
 

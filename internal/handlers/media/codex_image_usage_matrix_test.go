@@ -159,15 +159,20 @@ func TestIndependentCodexImageUsageMatrix(t *testing.T) {
 				}
 				var count int
 				for _, row := range rows {
-					if row.Model == model {
-						count++
-						if row.PromptTokens != fixture.prompt || row.CompletionTokens != fixture.completion || !strings.Contains(row.Tokens, fmt.Sprintf(`"total_tokens":%d`, fixture.prompt+fixture.completion)) {
-							t.Errorf("unexpected usage row: %+v", row)
-						}
+					if row.Model != model {
+						continue
+					}
+					count++
+					wantTokens := "{}"
+					if fixture.valid {
+						wantTokens = fmt.Sprintf(`"total_tokens":%d`, fixture.prompt+fixture.completion)
+					}
+					if row.PromptTokens != fixture.prompt || row.CompletionTokens != fixture.completion || !strings.Contains(row.Tokens, wantTokens) {
+						t.Errorf("unexpected usage row: %+v", row)
 					}
 				}
-				if (fixture.valid && count != 1) || (!fixture.valid && count != 0) {
-					t.Errorf("got %d usage rows for valid usage=%v", count, fixture.valid)
+				if count != 1 {
+					t.Errorf("got %d usage rows for a completed image, want one", count)
 				}
 			})
 		}

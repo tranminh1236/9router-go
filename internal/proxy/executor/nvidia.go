@@ -51,6 +51,15 @@ func sanitizeNIMBody(raw []byte) []byte {
 	if normalizeNIMReasoning(body) {
 		modified = true
 	}
+	if body["model"] == "nvidia/nemotron-3.5-lightning-30b-a3b" {
+		kwargs, _ := body["chat_template_kwargs"].(map[string]any)
+		if kwargs == nil {
+			kwargs = make(map[string]any, 1)
+		}
+		kwargs["force_nonempty_content"] = true
+		body["chat_template_kwargs"] = kwargs
+		modified = true
+	}
 
 	if !modified {
 		return raw

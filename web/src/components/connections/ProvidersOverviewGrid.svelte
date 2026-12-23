@@ -3,9 +3,9 @@
   import { Download, Play, Plus, Search, Server } from 'lucide-svelte'
   import type { ProviderConnection, ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
-  import { PROVIDER_CATALOG, isChatProvider } from '../../lib/providers'
+  import { PROVIDER_CATALOG, isChatProvider, type ProviderCatalogItem } from '../../lib/providers'
   import ProviderCard from './ProviderCard.svelte'
-  import { getProviderStats, matchesFilter, matchesSearch, providerAuthTypes } from './types'
+  import { getProviderStats, matchesFilter, matchesSearch, providerAuthTypes, type ProviderStats } from './types'
 
   interface Props {
     connections: ProviderConnection[]
@@ -33,6 +33,15 @@
 
   const APIKEY_INITIAL_VISIBLE = 20
 
+  type ProviderCardData = ProviderCatalogItem & { stats: ProviderStats }
+
+  function compareProviderCards(a: ProviderCardData, b: ProviderCardData): number {
+    const isReady = (p: ProviderCardData) => !p.stats.allDisabled && (p.noAuth || p.stats.connected > 0)
+    return Number(isReady(b)) - Number(isReady(a))
+      || (a.priority ?? 999) - (b.priority ?? 999)
+      || a.name.localeCompare(b.name)
+  }
+
   // 1. Custom Providers
   let customNodes = $derived(
     providerNodes
@@ -45,7 +54,7 @@
     PROVIDER_CATALOG
       .filter((p) => isChatProvider(p) && !p.hidden && p.category === 'oauth' && matchesSearch(p.name, searchQuery, p.id, p.alias) && matchesFilter(getProviderStats(connections, p.id, providerAuthTypes(p, ['oauth'])), statusFilter))
       .map((p) => ({ ...p, stats: getProviderStats(connections, p.id, providerAuthTypes(p, ['oauth'])) }))
-      .sort((a, b) => (b.stats.connected > 0 ? 1 : 0) - (a.stats.connected > 0 ? 1 : 0) || a.name.localeCompare(b.name))
+      .sort(compareProviderCards)
   )
 
   // 3. Free Tier Providers
@@ -53,7 +62,7 @@
     PROVIDER_CATALOG
       .filter((p) => isChatProvider(p) && !p.hidden && (p.category === 'free' || p.category === 'freeTier') && matchesSearch(p.name, searchQuery, p.id, p.alias) && matchesFilter(getProviderStats(connections, p.id), statusFilter, p.noAuth))
       .map((p) => ({ ...p, stats: getProviderStats(connections, p.id) }))
-      .sort((a, b) => (b.stats.connected > 0 || b.noAuth ? 1 : 0) - (a.stats.connected > 0 || a.noAuth ? 1 : 0) || a.name.localeCompare(b.name))
+      .sort(compareProviderCards)
   )
 
   // 4. API Key Providers
@@ -61,7 +70,7 @@
     PROVIDER_CATALOG
       .filter((p) => isChatProvider(p) && !p.hidden && (p.category === 'apikey' || p.category === 'webCookie') && matchesSearch(p.name, searchQuery, p.id, p.alias) && matchesFilter(getProviderStats(connections, p.id, providerAuthTypes(p, ['apikey', 'api_key'])), statusFilter))
       .map((p) => ({ ...p, stats: getProviderStats(connections, p.id, providerAuthTypes(p, ['apikey', 'api_key'])) }))
-      .sort((a, b) => (b.stats.connected > 0 ? 1 : 0) - (a.stats.connected > 0 ? 1 : 0) || a.name.localeCompare(b.name))
+      .sort(compareProviderCards)
   )
 
   let visibleApikeyProviders = $derived(
