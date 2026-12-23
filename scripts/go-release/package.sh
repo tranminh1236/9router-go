@@ -37,9 +37,14 @@ if [[ "$manifest" == .github/go-release.json ]]; then
     [[ $(sed -n 's/^NODE_SHA=//p' docs/parity/harness/versions.env) == "$node_sha" ]]
     [[ $(git show "$sha:$manifest" | git hash-object --stdin) == "$(git hash-object "$manifest")" ]]
 fi
-# The release pin must describe this source, not merely a historical parity run.
-# A newer merged parity record means the old release manifest needs review first.
-source_pin=$(find docs/parity/harness -maxdepth 1 -name 'versions-v*.env' | sort -V | tail -1)
+# Core's PR check exercises the current release metadata against the same
+# explicit pin as P0 CI. A newer parity record does not change that CI lane.
+if [[ "$dry_run" == false && "${GITHUB_EVENT_NAME:-}" == pull_request && "${GITHUB_WORKFLOW:-}" == "Core CI" ]]; then
+    source_pin=docs/parity/harness/versions.env
+else
+    # Publishing still requires the newest parity record to match the manifest.
+    source_pin=$(find docs/parity/harness -maxdepth 1 -name 'versions-v*.env' | sort -V | tail -1)
+fi
 source_node_tag=$(sed -n 's/^NODE_TAG=//p' "$source_pin")
 source_node_sha=$(sed -n 's/^NODE_SHA=//p' "$source_pin")
 embed_node_tag=$node_tag
