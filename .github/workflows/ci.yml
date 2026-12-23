@@ -76,6 +76,15 @@ jobs:
             ./internal/proxy/executor ./internal/proxy/oauth ./internal/translator \
             -skip 'CodexResetCreditsAreLive|^TestLive|^TestHandleAudioVoices_elevenlabs$|^TestForwardQoder_UnknownModelNamesTheModel$'
 
+      - name: Repeat cancelled native speech failover
+        shell: bash
+        run: |
+          home=$(mktemp -d "$RUNNER_TEMP/9router-cancel.XXXXXX")
+          docs/parity/harness/loopback-linux.sh env -i \
+            PATH="$PATH" HOME="$home" GOPATH="$(go env GOPATH)" GOCACHE="$(go env GOCACHE)" \
+            GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$(go env GOROOT)/bin/go" test -count=20 \
+            ./internal/handlers/media -run '^TestNativeMediaQuotaFailover/tts/cancelled-after-first$'
+
       - name: Verify Go release package and updater on pull requests
         if: github.event_name == 'pull_request'
         shell: bash

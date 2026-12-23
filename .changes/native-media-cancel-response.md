@@ -1,0 +1,1 @@
+When an xAI audio upstream returns an HTTP response after the caller has cancelled, discard that response before committing its status. This prevents an empty 200 from winning the cancellation race and preserves the no-failover rule. Core CI repeats the cancelled TTS quota case under loopback isolation.
