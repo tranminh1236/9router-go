@@ -1,0 +1,1 @@
+The Go release build now checks out the gated commit with full history and tags so version.sh can derive the next Go tag. A tagless checkout fails with an explicit diagnostic before packaging; the release version policy and publish conditions are unchanged.

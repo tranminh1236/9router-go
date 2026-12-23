@@ -44,6 +44,21 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(self.version().stdout.strip(), "v0.6.3")
         self.assertNotEqual(self.version("v0.6.2").returncode, 0)
 
+    def test_shallow_checkout_without_tags_has_diagnostic(self):
+        checkout = self.root / "shallow"
+        subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--no-tags",
+                        self.root.as_uri(), str(checkout)], check=True)
+        manifest = checkout / "manifest.json"
+        manifest.write_text('{"node_tag":"v9.9.9"}')
+        result = subprocess.run([str(SCRIPT), str(manifest)], cwd=checkout,
+                                capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("fetch tags before packaging", result.stderr)
+        subprocess.run(["git", "-C", str(checkout), "fetch", "--quiet", "--unshallow", "--tags"], check=True)
+        result = subprocess.run([str(SCRIPT), str(manifest)], cwd=checkout,
+                                capture_output=True, text=True)
+        self.assertEqual(result.stdout.strip(), "v0.6.2")
+
     def test_rejects_reused_and_invalid_declaration(self):
         for value in ("v0.6.1", "v0.6.0", "v0.06.2", "v0.6.2-rc.1"):
             with self.subTest(value=value):
