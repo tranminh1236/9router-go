@@ -122,6 +122,52 @@ class TinoUpdate(unittest.TestCase):
                 update.OPENER, "open", return_value=Response({"buildSha": NEW, "releaseTag": "v0.6.2"})):
             self.assertEqual(update.apply(self.cfg), "up-to-date")
 
+    def test_percent_home_execstart_updates_only_executable(self):
+        original = f"[Service]\nEnvironment=OLD={self.old}\nExecStart=%h/{self.root.name}/{self.old.name} serve --port 20130\n"
+        self.unit.write_text(original)
+        with patch.object(update, "user_home", return_value=self.root.parent):
+            self.assertEqual(update.apply(self.cfg), "v0.6.2")
+        self.assertEqual(self.unit.read_text(),
+                         original.replace(f"ExecStart=%h/{self.root.name}/{self.old.name}",
+                                          f"ExecStart={self.root / ('9router-go-' + NEW[:8])}"))
+        self.assertIn(f"Environment=OLD={self.old}", self.unit.read_text())
+
+    def test_execstart_mismatch_or_ambiguity_refuses_before_stop(self):
+        cases = (
+            "[Service]\nExecStart=/wrong/binary serve\n",
+            f"[Service]\nExecStart={self.old} serve\nExecStart={self.old} other\n",
+            f"[Service]\nExecStart=%h/{self.root.name}/wrong serve\n",
+            f"[Service]\nExecStart={self.old.parent / '..' / self.root.name / self.old.name} serve\n",
+        )
+        for content in cases:
+            with self.subTest(content=content), patch.object(update, "user_home", return_value=self.root.parent), patch.object(
+                    update, "ctl") as ctl, patch.object(update, "snapshot") as snapshot:
+                self.unit.write_text(content)
+                with self.assertRaises(update.Refuse):
+                    update.apply(self.cfg)
+                ctl.assert_not_called()
+                snapshot.assert_not_called()
+                self.assertEqual(self.unit.read_text(), content)
+                self.assertEqual(json.loads(self.manifest.read_text()), self.base)
+                self.assertFalse((self.root / ("backup-deploy-" + NEW[:8])).exists())
+
+    def test_retry_preserves_existing_failed_db_evidence(self):
+        original_unit = f"[Service]\nExecStart=%h/{self.root.name}/{self.old.name} serve\n"
+        self.unit.write_text(original_unit)
+        evidence = self.root / ("failed-db-" + NEW[:8] + "-prior")
+        evidence.mkdir()
+        marker = evidence / "data-prestart.sqlite"
+        marker.write_bytes(b"prior failure evidence")
+        with patch.object(update, "user_home", return_value=self.root.parent):
+            with patch.object(update, "health", side_effect=update.Refuse("unhealthy")):
+                with self.assertRaisesRegex(update.Refuse, "unhealthy"):
+                    update.apply(self.cfg)
+            self.assertEqual(marker.read_bytes(), b"prior failure evidence")
+            self.assertGreaterEqual(len(list(self.root.glob("failed-db-" + NEW[:8] + "-*"))), 2)
+            self.assertEqual(self.unit.read_text(), original_unit)
+            self.assertEqual(update.apply(self.cfg), "v0.6.2")
+        self.assertEqual(marker.read_bytes(), b"prior failure evidence")
+
     def test_failed_health_rolls_back_files_and_sqlite(self):
         def corrupt_and_fail(*_args):
             self.db.write_bytes(b"bad")
