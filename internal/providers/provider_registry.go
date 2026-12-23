@@ -633,7 +633,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 	},
 	"gemini": {
 		ID:            "gemini",
-		Name:          "Gemini",
+		Name:          "Gemini (AI Studio)",
 		Alias:         "gemini",
 		Category:      CategoryFreeTier,
 		AuthType:      "apikey",
@@ -1381,7 +1381,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Color:        "#000000",
 		Icon:         "menu_book",
 		Priority:     999,
-		ServiceKinds: []string{"webFetch"},
+		ServiceKinds: []string{"webFetch", "webSearch"},
 		Website:      "https://jina.ai/reader",
 		Notice:       &Notice{APIKeyURL: "https://jina.ai/?sui=apikey"},
 	},

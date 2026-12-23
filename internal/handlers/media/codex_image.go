@@ -18,6 +18,8 @@ import (
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/usagetracker"
+
+	"github.com/samber/lo"
 )
 
 // Codex uses native Images endpoints for eligible GPT Image requests and
@@ -232,7 +234,7 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 			return fmt.Errorf("codex image generation failed: %s", streamErr)
 		}
 
-		return h.finishCodexImageResponse(w, r, req, codexImageOutput{b64: image}, time.Now().Unix(), usage, cleanModel, conn, connData)
+		return h.finishCodexImageResponse(w, r, req, codexImageOutput{b64: image}, time.Now().Unix(), usage, cleanModel, conn)
 	}
 }
 
@@ -283,7 +285,7 @@ func (h *MediaHandler) tryCodexNativeImageConn(w http.ResponseWriter, r *http.Re
 	if created == 0 {
 		created = time.Now().Unix()
 	}
-	return h.finishCodexImageResponse(w, r, req, image, created, usage, cleanModel, conn, connData)
+	return h.finishCodexImageResponse(w, r, req, image, created, usage, cleanModel, conn)
 }
 
 // codexImageUpstreamError classifies a failed upstream response and locks the
@@ -318,57 +320,41 @@ func (h *MediaHandler) finishCodexImageConn(conn *models.ProviderConnection, cle
 	}, h.Repo)
 }
 
-// recordCodexImageUsage writes the token row the upstream reported. An image
-// turn with no usage is recorded as nothing at all rather than as zeros: a zero
-// row is indistinguishable from a turn that was never billed.
-func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageUsage, cleanModel string, conn *models.ProviderConnection, connData *chat.ConnectionData) {
-	if usage == nil || h.Repo == nil {
+// recordCodexImageUsage records the completed request even if the provider
+// omitted token counts. The response still exposes only reported usage.
+func (h *MediaHandler) recordCodexImageUsage(r *http.Request, usage *codexImageUsage, cleanModel string, conn *models.ProviderConnection) {
+	if h.Repo == nil {
 		return
+	}
+	tokens := "{}"
+	var prompt, completion, total int
+	if usage != nil {
+		prompt, completion, total = usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens
+		cached, reasoning := lo.FromPtr(usage.CachedTokens), lo.FromPtr(usage.ReasoningTokens)
+		tokens = fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d,"cached_tokens":%d,"reasoning_tokens":%d}`, prompt, completion, total, cached, reasoning)
 	}
 	connID := ""
 	if conn != nil {
 		connID = conn.ID
 	}
-	connKey := ""
-	if connData != nil {
-		connKey = chat.ExtractAPIKey(connData)
-	}
-	cached := 0
-	if usage.CachedTokens != nil {
-		cached = *usage.CachedTokens
-	}
-	reasoning := 0
-	if usage.ReasoningTokens != nil {
-		reasoning = *usage.ReasoningTokens
-	}
-	meta := fmt.Sprintf(`{"provider":"codex","model":"%s","connectionId":"%s"}`, cleanModel, connID)
-	tokens := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d,"cached_tokens":%d,"reasoning_tokens":%d}`,
-		usage.PromptTokens, usage.CompletionTokens, usage.TotalTokens, cached, reasoning)
+	meta, _ := json.Marshal(map[string]string{"provider": "codex", "model": cleanModel, "connectionId": connID})
 	clientKey, clientKeyID := "", ""
 	if key := middleware.GetAuthenticatedApiKey(r); key != nil {
 		clientKey, clientKeyID = handlerutil.MaskAPIKey(key.Key), key.ID
 	}
-	if err := h.Repo.InsertUsageHistory("codex", cleanModel, connID, maskMediaAPIKey(connKey), "/v1/images/generations",
-		usage.PromptTokens, usage.CompletionTokens, 0, "success", usage.TotalTokens, meta, tokens, clientKey, clientKeyID); err != nil {
+	// connectionId attributes upstream usage without keeping the credential.
+	if err := h.Repo.InsertUsageHistory("codex", cleanModel, connID, "", r.URL.Path,
+		prompt, completion, 0, "success", total, string(meta), tokens, clientKey, clientKeyID); err != nil {
 		log.Error("media", "codex image usage insert failed", "error", err)
 	}
 }
 
-// maskMediaAPIKey hides everything but the tail of a key before it reaches the
-// usage table.
-func maskMediaAPIKey(key string) string {
-	if len(key) <= 8 {
-		return key
-	}
-	return strings.Repeat("*", len(key)-4) + key[len(key)-4:]
-}
-
-func (h *MediaHandler) finishCodexImageResponse(w http.ResponseWriter, r *http.Request, req *codexImageRequest, image codexImageOutput, created int64, usage *codexImageUsage, model string, conn *models.ProviderConnection, connData *chat.ConnectionData) error {
+func (h *MediaHandler) finishCodexImageResponse(w http.ResponseWriter, r *http.Request, req *codexImageRequest, image codexImageOutput, created int64, usage *codexImageUsage, model string, conn *models.ProviderConnection) error {
 	if err := r.Context().Err(); err != nil {
 		return err
 	}
 	return writeCodexImageResult(w, r, req.OutputFormat, image, created, usage, func() {
-		h.recordCodexImageUsage(r, usage, model, conn, connData)
+		h.recordCodexImageUsage(r, usage, model, conn)
 		h.finishCodexImageConn(conn, model)
 	})
 }

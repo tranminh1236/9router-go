@@ -784,11 +784,13 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "raw",
 	},
 	"jina-reader": {
-		BaseURL:     "https://r.jina.ai",
-		AuthHeader:  "Authorization",
-		AuthScheme:  "bearer",
-		FetchURL:    "https://r.jina.ai",
-		FetchMethod: "GET",
+		BaseURL:      "https://r.jina.ai",
+		AuthHeader:   "Authorization",
+		AuthScheme:   "bearer",
+		SearchURL:    "https://s.jina.ai",
+		SearchMethod: "GET",
+		FetchURL:     "https://r.jina.ai",
+		FetchMethod:  "GET",
 	},
 	"firecrawl": {
 		// Firecrawl serves .dev, not .com; upstream hits

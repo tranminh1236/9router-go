@@ -146,10 +146,7 @@ export function getProviderStats(
   })
 
   const total = list.length
-  const isConnConnected = (c: ProviderConnection) =>
-    c.isActive === 1 && (c.testStatus === 'active' || c.testStatus === 'passed' || (c.testStatus !== 'error' && c.testStatus !== 'failed' && !c.lastError))
-
-  const connected = list.filter(isConnConnected).length
+  const connected = list.filter((c) => c.isActive === 1 && isHealthyConnection(c)).length
   const errorCount = list.filter(isConnectionError).length
   const allDisabled = total > 0 && list.every((c) => c.isActive === 0)
   const latestError = list.find(isConnectionError)?.lastError
@@ -157,11 +154,26 @@ export function getProviderStats(
   return { total, connected, errorCount, allDisabled, latestError, connections: list }
 }
 
+function isHealthyConnection(c: ProviderConnection): boolean {
+  switch (c.testStatus) {
+    case 'active':
+    case 'passed':
+    case 'success':
+      return true
+    case 'error':
+    case 'failed':
+    case 'expired':
+      return false
+    default:
+      return !c.lastError
+  }
+}
+
 /** A connection is an error when it has a failed/errored persisted state, but a
  * banned connection is never an error — it belongs to the Banned tab instead. */
 export function isConnectionError(c: ProviderConnection): boolean {
   if (isBannedConnection(c)) return false
-  return c.testStatus === 'error' || c.testStatus === 'failed' || (c.testStatus !== 'active' && c.testStatus !== 'passed' && !!c.lastError)
+  return c.testStatus === 'expired' || c.testStatus === 'error' || c.testStatus === 'failed' || (!isHealthyConnection(c) && !!c.lastError)
 }
 
 

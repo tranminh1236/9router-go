@@ -160,6 +160,18 @@ func (h *MediaHandler) tryMediaForwardConn(
 		h.recordMediaForwardSuccess(r, body, modelInfo, endpoint, conn, apiKey, start)
 		return nil
 	}
+	if isJinaSearch(modelInfo.Provider, endpoint) {
+		target, err := resolveSearchURL(providerCfg, connData.ProviderSpecificData, providerCfg.SearchURL)
+		if err != nil {
+			return mediaFailure(http.StatusBadRequest, err.Error())
+		}
+		start := time.Now()
+		if outcome := tryJinaSearch(w, r, client, body, target, apiKey); outcome != nil {
+			return h.classifyNativeMediaFailure(r, outcome, conn, modelInfo)
+		}
+		h.recordMediaForwardSuccess(r, body, modelInfo, endpoint, conn, apiKey, start)
+		return nil
+	}
 
 	baseURL := strings.TrimRight(providerCfg.BaseURL, "/")
 	if connData != nil && connData.BaseURL != "" {

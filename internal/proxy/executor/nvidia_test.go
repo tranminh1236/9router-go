@@ -5,6 +5,21 @@ import (
 	"testing"
 )
 
+func TestNIMLightningPreservesTemplateOptions(t *testing.T) {
+	raw := []byte(`{"model":"nvidia/nemotron-3.5-lightning-30b-a3b","chat_template_kwargs":{"enable_thinking":false,"force_nonempty_content":false}}`)
+	var decoded struct {
+		Options map[string]bool `json:"chat_template_kwargs"`
+	}
+	err := json.Unmarshal(sanitizeNIMBody(raw), &decoded)
+	if err != nil || len(decoded.Options) != 2 || !decoded.Options["force_nonempty_content"] || decoded.Options["enable_thinking"] {
+		t.Fatalf("unexpected template options: %+v (%v)", decoded.Options, err)
+	}
+	other := []byte(`{"model":"nvidia/other","chat_template_kwargs":{"force_nonempty_content":false}}`)
+	if got := sanitizeNIMBody(other); string(got) != string(other) {
+		t.Errorf("unrelated model changed: %s", got)
+	}
+}
+
 func TestNormalizeNvidiaReasoning(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -163,6 +163,27 @@ body {
   backdrop-filter: blur(20px) saturate(145%);
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .dashboard-shell {
+    background-image: none;
+  }
+
+  .dashboard-shell .landing-grid {
+    display: none;
+  }
+
+  .dashboard-shell .dashboard-glass {
+    background-color: var(--app-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .dashboard-shell .dashboard-glass:not(:focus-visible) {
+    box-shadow: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

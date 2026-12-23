@@ -69,7 +69,12 @@ func TestIndependentCodexImageUsageMatrix(t *testing.T) {
 				}))
 				defer up.Close()
 				overrideCodexProvider(t, providers.ProviderConfig{BaseURL: up.URL + "/backend-api/codex/responses", AuthHeader: "Authorization", AuthScheme: "bearer"})
-				h, repo := newCodexImageHandler(t)
+				key := "fixture-codex-upstream"
+				if mode == "json" {
+					key = "short123"
+				}
+				h, repo := newCodexImageHandlerWithKey(t, key)
+				endpoint := path
 				if mode == "binary" {
 					path += "?response_format=binary"
 				}
@@ -159,15 +164,23 @@ func TestIndependentCodexImageUsageMatrix(t *testing.T) {
 				}
 				var count int
 				for _, row := range rows {
-					if row.Model == model {
-						count++
-						if row.PromptTokens != fixture.prompt || row.CompletionTokens != fixture.completion || !strings.Contains(row.Tokens, fmt.Sprintf(`"total_tokens":%d`, fixture.prompt+fixture.completion)) {
-							t.Errorf("unexpected usage row: %+v", row)
-						}
+					if row.Model != model {
+						continue
+					}
+					count++
+					if row.APIKey != "" || row.ConnectionID != "conn-codex-img" || row.Endpoint != endpoint || row.Status != "success" {
+						t.Errorf("expected credential-free usage attribution on %s", endpoint)
+					}
+					wantTokens := "{}"
+					if fixture.valid {
+						wantTokens = fmt.Sprintf(`"total_tokens":%d`, fixture.prompt+fixture.completion)
+					}
+					if row.PromptTokens != fixture.prompt || row.CompletionTokens != fixture.completion || !strings.Contains(row.Tokens, wantTokens) {
+						t.Errorf("unexpected usage row: %+v", row)
 					}
 				}
-				if (fixture.valid && count != 1) || (!fixture.valid && count != 0) {
-					t.Errorf("got %d usage rows for valid usage=%v", count, fixture.valid)
+				if count != 1 {
+					t.Errorf("got %d usage rows for a completed image, want one", count)
 				}
 			})
 		}

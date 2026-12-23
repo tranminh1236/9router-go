@@ -92,13 +92,18 @@ const codexUsageHistorySchema = `CREATE TABLE usageHistory (
 
 func newCodexImageHandler(t *testing.T) (*MediaHandler, *db.Repo) {
 	t.Helper()
+	return newCodexImageHandlerWithKey(t, "sk-codex-TEST")
+}
+
+func newCodexImageHandlerWithKey(t *testing.T, key string) (*MediaHandler, *db.Repo) {
+	t.Helper()
 	database, cleanup := setupMultimodalTestDB(t)
 	t.Cleanup(cleanup)
 	if _, err := database.Exec(codexUsageHistorySchema); err != nil {
 		t.Fatalf("create usageHistory: %v", err)
 	}
 
-	connData, err := json.Marshal(map[string]any{"apiKey": "sk-codex-TEST"})
+	connData, err := json.Marshal(map[string]any{"apiKey": key})
 	if err != nil {
 		t.Fatalf("marshal conn data: %v", err)
 	}
