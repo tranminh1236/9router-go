@@ -51,6 +51,7 @@ func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.Re
 }
 
 func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context, cw *committedResponseWriter, translatedReq map[string]any, comboModels []string, strategy string, isStream bool, comboName string, stickyLimit int, visited map[string]bool, isRoot bool, adapterModels ...string) {
+	ctx = withSmartCombo(ctx, strategy == "smart" || isSmartCombo(ctx))
 	var lastErr *upstreamError
 	// firstRequestScoped is the first member failure that names the request
 	// rather than the account. When every member refuses, that refusal is the
@@ -77,8 +78,10 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 	var excludeIDs []string
 	var models []string
 	comboModels, adapterModels = h.filterAvailableComboModels(ctx, comboModels, adapterModels)
+	var smartReset time.Time
+	comboModels, adapterModels, smartReset = h.filterSmartComboModels(ctx, comboModels, adapterModels)
 	if len(comboModels) == 0 {
-		lastErr = allComboModelsUnavailableError()
+		lastErr = smartComboUnavailable(smartReset)
 	} else {
 		// smart, tokenmaxxing, expiry-first, and cascade compute dynamic rankings and override stored order.
 		if strategy == "smart" {
@@ -139,12 +142,28 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 			retry.reset()
 			excludeIDs = nil
 		}
+		if isSmartCombo(ctx) {
+			models, _, smartReset = h.filterSmartComboModels(ctx, models, nil)
+			if len(models) == 0 {
+				lastErr = smartComboUnavailable(smartReset)
+				break
+			}
+		}
 
 		// See the chat loop: the entry tried last is the last one this pass
 		// can actually send a request for, not the last one stored.
 		lastTried := newComboLastTried(ctx, h, models)
 
 		for i, entry := range models {
+			if isSmartCombo(ctx) {
+				kept, _, reset := h.filterSmartComboModels(ctx, []string{entry}, nil)
+				if len(kept) == 0 {
+					if lastErr == nil {
+						lastErr = smartComboUnavailable(reset)
+					}
+					continue
+				}
+			}
 			modelInfo := h.resolveModelEntry(ctx, entry)
 			if modelInfo == nil {
 				continue
@@ -216,6 +235,21 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 					}
 					connID = picked.ID
 					connData = cData
+				}
+				smartConnID := connID
+				if smartConnID == "" && isKnownNoAuth {
+					smartConnID = "noauth"
+				}
+				if isSmartCombo(ctx) {
+					if h.smartComboConnectionBlocked(modelInfo.Provider, modelInfo.Model, smartConnID) {
+						if connID != "" {
+							tried = append(tried, connID)
+						}
+						if isKnownNoAuth {
+							break
+						}
+						continue
+					}
 				}
 				// Skip a connection already locked for this model, reading the
 				// blob picked already carries — same rationale as the chat loop.
@@ -299,6 +333,9 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 					}
 				}
 				RecordAttemptFromContext(ctx, connID, connObjName(picked), modelInfo.Provider, modelInfo.Model, 0, fwdErr, time.Since(attemptStart).Milliseconds())
+				if timeoutGate == nil || !timeoutGate.timedOut() {
+					h.recordSmartComboFailure(ctx, modelInfo.Provider, modelInfo.Model, smartConnID, fwdErr)
+				}
 				if fwdErr != nil && connID != "" {
 					tried = append(tried, connID)
 				}
@@ -329,6 +366,7 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 							StatusCode: http.StatusTooManyRequests,
 							Body:       preOutputQuotaBody(code, fwdErr.Error()),
 						}
+						h.recordSmartComboFailure(ctx, modelInfo.Provider, modelInfo.Model, smartConnID, ue)
 						h.recordModelCooldown(ctx, modelInfo.Provider, modelInfo.Model, connID, ue)
 						h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
 						retry.note(ue)
@@ -349,6 +387,7 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 								Body:       upstreamErrorBody(fwdErr.Error()),
 							}
 						}
+						h.recordSmartComboFailure(ctx, modelInfo.Provider, modelInfo.Model, smartConnID, ue)
 						h.recordModelCooldown(ctx, modelInfo.Provider, modelInfo.Model, connID, ue)
 						if providers.RetryableStatusCodes[cooldownStatus(ue)] {
 							h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
@@ -518,6 +557,11 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 		}
 		if noReplay || isGuardrailBlock(lastErr) {
 			break
+		}
+		if isSmartCombo(ctx) {
+			if remaining, _, reset := h.filterSmartComboModels(ctx, models, nil); len(remaining) == 0 {
+				lastErr = smartComboUnavailable(reset)
+			}
 		}
 
 		// All entries failed. Retry once only if a bounded wait is available;

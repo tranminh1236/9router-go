@@ -84,6 +84,9 @@ func (h *ChatHandler) recordModelDeprecation(ctx context.Context, provider, mode
 // written in positive form (staticcheck QF1001): record a cooldown when the
 // error is a gateway fault (500–504), a 404, or a model-scoped 429.
 func (h *ChatHandler) recordModelCooldown(ctx context.Context, provider, model, connID string, ue *upstreamError) {
+	if isSmartCombo(ctx) {
+		return
+	}
 	if handlerutil.IsProbeContext(ctx) {
 		return
 	}

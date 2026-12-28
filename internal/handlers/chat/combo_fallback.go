@@ -132,7 +132,7 @@ func (t *comboLastTried) lastSendableComboIndex(excludeIDs []string) int {
 // put the database back in the hot loop this tracker exists to keep it out of.
 func (h *ChatHandler) comboEntrySendable(ctx context.Context, modelInfo *ModelInfo, excludeIDs []string, cache map[string][]*models.ProviderConnection) bool {
 	if cfg, ok := providers.KnownProviders[modelInfo.Provider]; ok && (cfg.NoAuth || cfg.DefaultAPIKey != "") {
-		return true
+		return !isSmartCombo(ctx) || !h.smartComboConnectionBlocked(modelInfo.Provider, modelInfo.Model, "noauth")
 	}
 	if h.Repo == nil {
 		return true
@@ -166,6 +166,9 @@ func (h *ChatHandler) comboEntrySendable(ctx context.Context, modelInfo *ModelIn
 	now := time.Now()
 	for _, c := range conns {
 		if c == nil || excluded[c.ID] {
+			continue
+		}
+		if isSmartCombo(ctx) && h.smartComboConnectionBlocked(modelInfo.Provider, modelInfo.Model, c.ID) {
 			continue
 		}
 		if h.connectionModelBlocked(c, modelInfo.Provider, modelInfo.Model) {
@@ -320,6 +323,12 @@ func (h *ChatHandler) skipClassifiedEmptyContent(ctx context.Context, excludeIDs
 }
 
 func (h *ChatHandler) comboLockRetryable(ctx context.Context, excludeIDs *[]string, connID, provider, model string, ue *upstreamError) {
+	if isSmartCombo(ctx) {
+		if connID != "" {
+			*excludeIDs = append(*excludeIDs, connID)
+		}
+		return
+	}
 	if handlerutil.IsProbeContext(ctx) {
 		*excludeIDs = append(*excludeIDs, connID)
 		return
