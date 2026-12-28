@@ -23,14 +23,17 @@ environment file and `data-prestart.sqlite` under `backup-deploy-<sha>`, changes
 the user unit's direct `ExecStart`, reloads systemd and restarts it. The
 `post_health.py` hook runs in the separate
 [`9router-go-retention.service`](9router-go-retention.service.example) oneshot.
-The existing user unit's [`ExecStartPost` drop-in](retention-post-health.conf.example)
-only queues that oneshot with `systemctl --user start --no-block`; it does not
-wait for health, hashing, SQLite checks or deletion. `After=` starts retention
-after the gateway unit is active. The retention unit has no start timeout, so
+The release updater's [`ExecStartPost` drop-in](retention-post-health.conf.example)
+queues that oneshot with `systemctl --user start --no-block` only after the updater
+has committed the new manifest and released the deployment lock. Queuing from
+the gateway unit would race with that commit and refuse the new `ExecStart`.
+Manual deploy and rollback writers queue retention after their own commit.
+The drop-in does not wait for health, hashing, SQLite checks or deletion.
+`After=` starts retention after the gateway unit is active. The retention unit has no start timeout, so
 systemd will not kill it between deleting files and updating its private
 manifest. A failed health check, rollback restart using a different binary,
 or absent evidence refuses all deletion. The leading `-` on the queue command
-keeps a cleanup scheduling failure from stopping the gateway; DevOps must
+keeps a cleanup scheduling failure from failing the updater; DevOps must
 inspect the retention unit's journal result. The hook never changes `ExecStart`
 or publishes.
 
@@ -127,13 +130,13 @@ python3 ~/.local/lib/9router-go/post_health.py dry-run --config ~/.config/9route
 ```
 
 On a sandbox fixture, install the script, fill the config, install the retention
-oneshot under the user systemd directory and copy the drop-in to the actual
-gateway user unit's `.service.d/` directory. Run `systemctl --user daemon-reload`,
+oneshot under the user systemd directory and copy the drop-in to the release
+updater unit's `.service.d/` directory. Run `systemctl --user daemon-reload` and
 `systemd-analyze --user verify 9router-go-test.service
-9router-go-retention.service`, and restart the synthetic gateway unit. Confirm
-the gateway becomes active without waiting for retention, then inspect
+9router-go-release-update.service 9router-go-retention.service`. Run the synthetic
+updater against an already healthy gateway, then inspect
 `journalctl --user -u 9router-go-retention.service` for bytes freed. A second
-restart should report zero. In the real deploy,
+updater run should report zero. In the real deploy,
 install the drop-in only after independent QA approves the sandbox result and
 the unit/URL details. Do not use the source-sync timer as a deploy trigger.
 
@@ -142,8 +145,8 @@ install -d -m 700 ~/.local/lib/9router-go ~/.config/9router-go-test
 install -m 755 deploy/tino/post_health.py ~/.local/lib/9router-go/post_health.py
 # Run the one-time bootstrap command above before enabling the drop-in.
 install -m 644 deploy/tino/9router-go-retention.service.example ~/.config/systemd/user/9router-go-retention.service
-install -d -m 755 ~/.config/systemd/user/9router-go-test.service.d
-install -m 644 deploy/tino/retention-post-health.conf.example ~/.config/systemd/user/9router-go-test.service.d/retention.conf
+install -d -m 755 ~/.config/systemd/user/9router-go-release-update.service.d
+install -m 644 deploy/tino/retention-post-health.conf.example ~/.config/systemd/user/9router-go-release-update.service.d/retention.conf
 systemctl --user daemon-reload
 ```
 
