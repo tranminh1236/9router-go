@@ -33,18 +33,34 @@ successful_run() {
         jq -r --arg sha "$sha" --arg repo "$repo" '
           .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main"
             and .event == "push" and .head_repository.full_name == $repo
-            and .status == "completed" and .conclusion == "success") | .id // empty'
+            and .status == "completed" and .conclusion == "success"
+            and (.id | type == "number" and . > 0 and . == floor)
+            and (.updated_at | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")))
+          | [.id, .updated_at] | @tsv'
 }
 
-# Either completion can arrive first. The later successful completion opens the gate.
-core=$(successful_run ci.yml)
-p0=$(successful_run p0-parity.yml)
-if [[ -z "$core" ]]; then
+core_run=$(successful_run ci.yml)
+p0_run=$(successful_run p0-parity.yml)
+if [[ -z "$core_run" ]]; then
     echo "Waiting for successful Core CI on $sha"
     exit
 fi
-if [[ -z "$p0" ]]; then
+if [[ -z "$p0_run" ]]; then
     echo "Waiting for successful P0 parity on $sha"
+    exit
+fi
+IFS=$'\t' read -r core core_updated <<< "$core_run"
+IFS=$'\t' read -r p0 p0_updated <<< "$p0_run"
+event_run=$(jq -er '.workflow_run.id | select(type == "number" and . > 0 and . == floor)' "$GITHUB_EVENT_PATH")
+# Both completions trigger this workflow. Elect the later completion so only
+# one builds and publishes, regardless of which workflow finishes first.
+selected=$p0
+if [[ "$core_updated" > "$p0_updated" ||
+      ( "$core_updated" == "$p0_updated" && "$core" -gt "$p0" ) ]]; then
+    selected=$core
+fi
+if [[ "$event_run" != "$selected" ]]; then
+    echo "Release election selected run $selected; skipping trigger $event_run"
     exit
 fi
 printf 'sha=%s\ncore=%s\np0=%s\n' "$sha" "$core" "$p0" >> "$GITHUB_OUTPUT"
