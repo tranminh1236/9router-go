@@ -230,6 +230,56 @@ func TestSmartComboWalksSecondAccountWithRequestConnectionCache(t *testing.T) {
 	}
 }
 
+func TestSmartComboCooledConnectionAliasFallsBackToHealthyAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, body string
+		handle           func(*ChatHandler, http.ResponseWriter, *http.Request)
+	}{
+		{"chat", "/v1/chat/completions", `{"model":"alias-smart","messages":[{"role":"user","content":"hi"}]}`, (*ChatHandler).HandleChatCompletions},
+		{"messages", "/v1/messages", `{"model":"alias-smart","max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`, (*ChatHandler).HandleMessages},
+		{"responses", "/v1/responses", `{"model":"alias-smart","input":"hi"}`, (*ChatHandler).HandleResponses},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var firstHits, healthyHits atomic.Int32
+			first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { firstHits.Add(1); w.WriteHeader(503) }))
+			defer first.Close()
+			healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				healthyHits.Add(1)
+				_, _ = w.Write([]byte(`{"id":"ok","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"healthy alias fallback"},"finish_reason":"stop"}]}`))
+			}))
+			defer healthy.Close()
+			database, cleanup := setupChatTestDB(t)
+			defer cleanup()
+			if _, err := database.Exec(`DELETE FROM providerConnections`); err != nil {
+				t.Fatal(err)
+			}
+			for _, seat := range []struct {
+				id, endpoint string
+				priority     int
+			}{{"first", first.URL, 0}, {"second", healthy.URL, 1}} {
+				data, _ := json.Marshal(map[string]string{"apiKey": "fixture", "baseUrl": seat.endpoint})
+				if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES (?, 'deepseek', 'apikey', ?, ?, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, seat.id, seat.id, seat.priority, string(data)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := database.Exec(`INSERT INTO combos (id, name, kind, models, createdAt, updatedAt) VALUES ('alias-smart','alias-smart','fallback',?,'2026-07-18T00:00:00Z','2026-07-18T00:00:00Z')`, `["first/deepseek-chat"]`); err != nil {
+				t.Fatal(err)
+			}
+			repo := db.NewRepo(database)
+			if err := repo.UpdateSettingsRaw(map[string]any{"comboStrategies": map[string]any{"alias-smart": map[string]any{"strategy": "smart"}}}); err != nil {
+				t.Fatal(err)
+			}
+			h := NewChatHandler(repo)
+			h.recordSmartComboFailure(withSmartCombo(context.Background(), true), "deepseek", "deepseek-chat", "first", &upstreamError{StatusCode: 429})
+			rec := httptest.NewRecorder()
+			tc.handle(h, rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
+			if rec.Code != 200 || firstHits.Load() != 0 || healthyHits.Load() != 1 || !strings.Contains(rec.Body.String(), "healthy alias fallback") {
+				t.Fatalf("status=%d first=%d healthy=%d body=%s", rec.Code, firstHits.Load(), healthyHits.Load(), rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestSmartComboExhaustionSkipsJEVAndUpstreamOnAllLanes(t *testing.T) {
 	var upstreamCalls, jevCalls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

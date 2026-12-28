@@ -147,20 +147,18 @@ func (h *ChatHandler) recordSmartComboFailure(ctx context.Context, provider, mod
 	now := time.Now().UTC()
 	record := smartComboCooldown{Provider: provider, Model: model, ConnectionID: connID, FailedModel: failedModel, FailedConnectionID: failedConnID, Scope: scope, Reason: reason, FailedAt: now, Until: now.Add(smartComboDuration(ue, timeout))}
 	key := smartComboKey(provider, model, connID)
-	if previous, readErr := h.Repo.GetKVContext(context.Background(), smartComboCooldownScope, key); readErr == nil && previous != "" {
-		var earlier smartComboCooldown
-		if json.Unmarshal([]byte(previous), &earlier) == nil && earlier.Until.After(record.Until) {
-			return
-		}
-	}
 	data, marshalErr := json.Marshal(record)
 	if marshalErr != nil {
 		return
 	}
 	// The shared kv table is read afresh on each dispatch; request_connections
 	// snapshots and process-local caches cannot resurrect a failed seat.
-	if writeErr := h.Repo.SetKVContext(context.Background(), smartComboCooldownScope, key, string(data)); writeErr != nil {
+	written, writeErr := h.Repo.UpsertSmartComboCooldown(context.Background(), smartComboCooldownScope, key, string(data), record.Until)
+	if writeErr != nil {
 		log.Warn("combo", "smart cooldown write failed", "provider", provider, "model", failedModel, "conn", failedConnID, "error", writeErr)
+		return
+	}
+	if !written {
 		return
 	}
 	log.Warn("combo", "smart cooldown", "provider", provider, "model", failedModel, "conn", failedConnID, "scope", scope, "reason", reason, "failedAt", now.Format(time.RFC3339), "until", record.Until.Format(time.RFC3339))
@@ -248,9 +246,6 @@ func (h *ChatHandler) filterSmartComboModels(ctx context.Context, entries, adapt
 			available := false
 			var memberEarliest time.Time
 			for _, conn := range conns {
-				if info.ConnectionID != "" && conn.ID != info.ConnectionID {
-					continue
-				}
 				if !codexAccountServesModel(conn, info.Model) || h.connectionModelBlocked(conn, provider, info.Model) {
 					continue
 				}
