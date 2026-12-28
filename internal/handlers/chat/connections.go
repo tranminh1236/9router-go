@@ -231,7 +231,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 				}
 				if boundConn != nil && !excludeSet[boundConn.ID] && codexAccountServesModel(boundConn, model) {
 					if serviceKind == "" || boundConn.IsMediaActive(serviceKind) {
-						if !h.connectionModelBlocked(boundConn, provider, model) {
+						if !h.connectionModelBlocked(boundConn, provider, model) && (!isSmartCombo(ctx) || !h.smartComboConnectionBlocked(provider, model, boundConn.ID)) {
 							// A rejected grant or a banned account is never bypassed, even
 							// flagged: waiting the park out cannot repair either one.
 							if _, binding := bindingParkBlocked(boundConn, now); !binding {
@@ -274,6 +274,9 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 
 			for _, c := range connections {
 				if excludeSet[c.ID] {
+					continue
+				}
+				if isSmartCombo(ctx) && h.smartComboConnectionBlocked(provider, model, c.ID) {
 					continue
 				}
 				// The strategy sweep reorders the whole candidate list, so the
@@ -343,6 +346,13 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		}
 
 		if conn == nil && forceFallbackEnabled(settings) {
+			if isSmartCombo(ctx) {
+				for _, c := range inCooldown {
+					if h.smartComboConnectionBlocked(provider, model, c.ID) {
+						excludeSet[c.ID] = true
+					}
+				}
+			}
 			// The operator asked for traffic to keep flowing while every
 			// account is cooling down, so take the account that frees up
 			// first instead of failing the client turn outright
@@ -457,6 +467,9 @@ func (h *ChatHandler) pinnedConnectionIneligible(ctx context.Context, conn *mode
 	}
 	if conn.IsActive != 1 {
 		return true, "disabled"
+	}
+	if isSmartCombo(ctx) && h.smartComboConnectionBlocked(conn.Provider, model, conn.ID) {
+		return true, "smart combo cooldown"
 	}
 	if slices.Contains(excludeIDs, conn.ID) {
 		return true, "excluded"
