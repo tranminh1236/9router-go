@@ -206,10 +206,14 @@ def run(cfg, dry_run=False, clock=time.time, guard=None):
     backups.sort(key=lambda row: row[1], reverse=True)
     keep = set(protected)
     seen = {cfg["binary_sha256"]}
-    for path, _stamp, digest in sorted(binaries + backups, key=lambda row: row[1], reverse=True):
-        if digest not in seen and len(seen) < 3:
-            keep.add(path)
-            seen.add(digest)
+    # Keep runnable standalone binaries first. An archive copied during a
+    # newer deploy can have a later mtime than its original binary, but must
+    # not make that binary eligible for deletion.
+    for inventory in (binaries, backups):
+        for path, _stamp, digest in sorted(inventory, key=lambda row: row[1], reverse=True):
+            if digest not in seen and len(seen) < 3:
+                keep.add(path)
+                seen.add(digest)
     for index, (folder, stamp, _digest) in enumerate(backups):
         if (index < 3 or clock() - stamp <= 7 * 86400 or
                 any(ref == folder or folder in ref.parents for ref in protected)):

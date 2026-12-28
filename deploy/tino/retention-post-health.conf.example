@@ -1,4 +1,5 @@
-# Install as a drop-in for the existing Tino Go user unit only after configuring
-# retention.json and verifying the sandbox rehearsal. ExecStart stays unchanged.
+# Install as a drop-in for 9router-go-release-update.service. Its ExecStart
+# exits after the deployment lock is released and the manifest is committed.
+# Manual deploy and rollback writers start retention after committing too.
 [Service]
 ExecStartPost=-/usr/bin/systemctl --user start --no-block 9router-go-retention.service

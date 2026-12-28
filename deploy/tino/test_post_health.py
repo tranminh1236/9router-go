@@ -27,7 +27,7 @@ class TinoRetention(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.active = self.root / "9router-go-6bb356f5"
         self.active.write_bytes(b"active")
         (self.root / "current").symlink_to(self.active.name)
@@ -410,6 +410,14 @@ class TinoRetention(unittest.TestCase):
         self.assertNotIn("post_health.py", dropin)
         self.assertIn("After=9router-go-test.service", unit)
         self.assertIn("TimeoutStartSec=infinity", unit)
+
+    def test_newer_archive_does_not_displace_previous_runnable_binary(self):
+        # A deploy archive is created after the binary it copied. Its mtime
+        # must not take a previous-version slot from standalone rollback files.
+        os.utime(self.root / "backup-deploy-00000005", None)
+        hook.run(self.cfg)
+        self.assertTrue((self.root / "9router-go-00000001").exists())
+        self.assertTrue((self.root / "9router-go-00000002").exists())
 
     def test_failed_health_and_rollback_reference_do_not_delete(self):
         with patch.object(hook, "health", side_effect=hook.Refuse("health failed")):
