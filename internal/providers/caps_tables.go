@@ -262,6 +262,8 @@ var miniMaxAPIM4 = Capabilities{Vision: true, Reasoning: true, Tools: true, Thin
 
 var miniMaxAPIFlash = Capabilities{Vision: true, Reasoning: true, Tools: true, ThinkingFormat: "minimax", ContextWindow: 1000000, MaxOutput: 131072}
 
+var qwen435B = Capabilities{Vision: true, VideoInput: true, Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 262144}
+
 var providerCapabilities = map[string]map[string]Capabilities{
 	"minimax": {
 		"MiniMax-M4":         miniMaxAPIM4,
@@ -560,7 +562,11 @@ var providerCapabilities = map[string]map[string]Capabilities{
 	"commandcode": {
 		"claude-haiku-5-5": {Vision: true, Reasoning: true, Search: true, Tools: true, ThinkingFormat: "commandcode", ThinkingEffortSupported: true, ContextWindow: 1000000, MaxOutput: 128000},
 	},
+	"alims-intl": {
+		"qwen4-35b-a3b": qwen435B,
+	},
 	"alitp-intl": {
+		"qwen4-35b-a3b":        qwen435B,
 		"qwen4-max":            {Vision: true, VideoInput: true, Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 393216},
 		"qwen4-max-preview":    {Vision: true, VideoInput: true, Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 393216},
 		"qwen3.8-max":          {Vision: true, VideoInput: true, Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 131072},
@@ -570,6 +576,7 @@ var providerCapabilities = map[string]map[string]Capabilities{
 		"deepseek-v4-pro-0813": {Reasoning: true, ThinkingFormat: "deepseek", ThinkingEffortSupported: true, ContextWindow: 1000000, MaxOutput: 393216},
 	},
 	"qwencloud": {
+		"qwen4-35b-a3b":        qwen435B,
 		"qwen4-max":            {Vision: true, VideoInput: true, Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 393216},
 		"qwen4-max-preview":    {Vision: true, VideoInput: true, Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 393216},
 		"qwen3.8-max":          {Vision: true, VideoInput: true, Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 131072},
@@ -939,6 +946,13 @@ func init() {
 // which is why this is not expressed as a providerCapabilities row (those win
 // over patterns and would drag their thinking format along).
 var providerTokenLimits = map[string]map[string][2]int{
+	// Voyage publishes input context and vector dimensions separately. The
+	// dimensions are not a token output limit.
+	"voyage-ai": {
+		"voyage-4-large": {32000, 0},
+		"voyage-4":       {32000, 0},
+		"voyage-4-lite":  {32000, 0},
+	},
 	// CodeBuddy's product-config catalog, the same figures codebuddy-cn
 	// declares in providerCapabilities. codebuddy-intl serves the same ids
 	// but resolves its own thinking levels, so only the limits are shared.

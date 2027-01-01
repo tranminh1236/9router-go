@@ -22,6 +22,17 @@ test('Combo saves reordered members and preserves its fallback strategy', async 
     data: { name, kind: 'llm', models, strategy: 'fallback' },
   })
   expect(created.ok()).toBe(true)
+  for (const provider of ['openai', 'deepseek']) {
+    const connection = await page.request.post(`${baseURL}/api/connections`, {
+      data: { provider, name: `Fixture ${provider}`, apiKey: `fixture-${provider}` },
+    })
+    expect(connection.ok()).toBe(true)
+    if (provider === 'openai') {
+      const { id } = await connection.json()
+      const updated = await page.request.put(`${baseURL}/api/connections/${id}`, { data: { isActive: false } })
+      expect(updated.ok()).toBe(true)
+    }
+  }
   await page.goto(`${baseURL}/dashboard/combos`)
   await page.getByRole('button', { name: 'Combo actions', exact: true }).last().click()
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
@@ -38,6 +49,17 @@ test('Combo saves reordered members and preserves its fallback strategy', async 
   const stored = rows.find(row => row.name === name)
   expect(stored?.strategy).toBe('fallback')
   expect(JSON.parse(stored?.models ?? '[]')).toEqual([...models].reverse())
+}, 60_000)
+
+test('Combo picker hides an inactive provider while keeping an active one', async () => {
+  const { page } = app
+  await page.getByRole('button', { name: 'Combo actions', exact: true }).last().click()
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Add Models Manually' }).click()
+  const picker = page.getByRole('dialog', { name: 'Add Model to Combo' })
+  await picker.getByText('DeepSeek', { exact: true }).waitFor()
+  if (shotDir) await picker.screenshot({ path: join(shotDir, `picker-${base ? 'before' : 'after'}.png`) })
+  expect(await picker.getByText('OpenAI', { exact: true }).count()).toBe(0)
 }, 60_000)
 
 test('Token Saver reports an unavailable external proxy in VI and EN', async () => {

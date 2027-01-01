@@ -13,10 +13,13 @@ import (
 // models return their fixed-size vector when no explicit option is sent.
 func buildVoyageEmbeddingsBody(raw []byte, model string) ([]byte, error) {
 	var opts struct {
-		Input          any    `json:"input"`
-		InputType      string `json:"input_type"`
-		Dimensions     any    `json:"dimensions"`
-		EncodingFormat string `json:"encoding_format"`
+		Input           any     `json:"input"`
+		InputType       *string `json:"input_type"`
+		Dimensions      any     `json:"dimensions"`
+		EncodingFormat  *string `json:"encoding_format"`
+		OutputDimension *int    `json:"output_dimension"`
+		OutputDType     *string `json:"output_dtype"`
+		Truncation      *bool   `json:"truncation"`
 	}
 	if err := json.Unmarshal(raw, &opts); err != nil {
 		return nil, errors.New("invalid Voyage embedding options")
@@ -39,19 +42,31 @@ func buildVoyageEmbeddingsBody(raw []byte, model string) ([]byte, error) {
 		return nil, errors.New("Voyage input must be a string or an array of strings")
 	}
 	body := map[string]any{"model": model, "input": opts.Input}
-	if opts.InputType != "" {
-		inputType := strings.ToLower(strings.TrimSpace(opts.InputType))
+	if opts.InputType != nil {
+		inputType := strings.ToLower(strings.TrimSpace(*opts.InputType))
 		if inputType != "query" && inputType != "document" {
 			return nil, errors.New("Voyage input_type must be query or document")
 		}
 		body["input_type"] = inputType
 	}
-	switch opts.EncodingFormat {
-	case "", "float":
-	case "base64":
-		body["encoding_format"] = opts.EncodingFormat
-	default:
-		return nil, errors.New("Voyage encoding_format must be float or base64")
+	if opts.EncodingFormat != nil {
+		switch *opts.EncodingFormat {
+		case "float":
+		case "base64":
+			body["encoding_format"] = *opts.EncodingFormat
+		default:
+			return nil, errors.New("Voyage encoding_format must be float or base64")
+		}
+	}
+	// Honor documented provider-native options that Go previously forwarded.
+	if opts.OutputDType != nil {
+		body["output_dtype"] = *opts.OutputDType
+	}
+	if opts.Truncation != nil {
+		body["truncation"] = *opts.Truncation
+	}
+	if opts.OutputDimension != nil && (opts.Dimensions == nil || opts.Dimensions == "") {
+		body["output_dimension"] = *opts.OutputDimension
 	}
 	if opts.Dimensions != nil && opts.Dimensions != "" {
 		size, _ := opts.Dimensions.(float64)
