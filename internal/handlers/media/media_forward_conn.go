@@ -398,7 +398,7 @@ func (h *MediaHandler) tryMediaForwardConn(
 	}
 	start := time.Now()
 	var resp *http.Response
-	if huggingFaceImage {
+	if huggingFaceImage || isVideoCreateEndpoint(endpoint) {
 		resp, err = proxy.SendPreparedOnce(client, req)
 	} else {
 		resp, err = doDirectOrClient(r.Context(), client, req)
@@ -415,6 +415,9 @@ func (h *MediaHandler) tryMediaForwardConn(
 
 	if huggingFaceImage && resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		return mediaFailure(http.StatusBadGateway, "HuggingFace image redirect refused")
+	}
+	if isVideoCreateEndpoint(endpoint) && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return mediaFailure(http.StatusBadGateway, "upstream video redirect refused")
 	}
 	if resp.StatusCode >= 400 {
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -464,6 +467,19 @@ func (h *MediaHandler) tryMediaForwardConn(
 			h.recordMediaForwardSuccess(r, body, modelInfo, endpoint, conn, apiKey, start)
 		} else {
 			deliveryFailed = true
+		}
+		return nil
+	}
+
+	if isOllamaWebFetch(endpoint, modelInfo.Provider) {
+		data, err := readOllamaWebFetch(resp.Body)
+		if err != nil {
+			return mediaFailure(http.StatusBadGateway, err.Error())
+		}
+		w.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)
+		w.WriteHeader(http.StatusOK)
+		if _, err := w.Write(data); err == nil {
+			h.recordMediaForwardSuccess(r, body, modelInfo, endpoint, conn, apiKey, start)
 		}
 		return nil
 	}

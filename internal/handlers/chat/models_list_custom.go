@@ -57,7 +57,7 @@ func (h *ChatHandler) appendLooseCustomModels(
 			if !isLLMCustomModel(cm.Type) {
 				continue
 			}
-			if disabled[providerID][cm.ID] || disabled[prefix][cm.ID] {
+			if modelDisabled(disabled, providerID, cm.ID, prefix) {
 				continue
 			}
 			h.registerCustomModelCaps(prefix, providerID, cm)

@@ -35,7 +35,7 @@ func TestAppendConnectionModelsMistralVibeCatalog(t *testing.T) {
 	conn := &models.ProviderConnection{ID: "vibe-catalog", Provider: "mistral", Data: string(dataJSON)}
 	h := &ChatHandler{Client: srv.Client()}
 	got := h.appendConnectionModels(context.Background(), nil, map[string]bool{}, conn, "mistral",
-		nil, nil, map[string]string{}, func(string, string) bool { return false })
+		nil, nil, map[string]string{}, func(string, string, ...string) bool { return false })
 
 	ids := make([]string, 0, len(got))
 	for _, model := range got {
@@ -101,7 +101,7 @@ func TestAPILaneKeepsMistralCatalogUnchanged(t *testing.T) {
 	conn := &models.ProviderConnection{ID: "api-catalog", Provider: "mistral", Data: string(dataJSON)}
 	h := &ChatHandler{Client: srv.Client()}
 	got := h.appendConnectionModels(context.Background(), nil, map[string]bool{}, conn, "mistral",
-		nil, nil, map[string]string{}, func(string, string) bool { return false })
+		nil, nil, map[string]string{}, func(string, string, ...string) bool { return false })
 	for _, model := range got {
 		if strings.Contains(model.ID, "mistral-large") {
 			t.Errorf("API lane must not gain Vibe aliases: %v", got)

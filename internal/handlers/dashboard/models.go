@@ -4,8 +4,10 @@ import (
 	json "encoding/json/v2"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -13,6 +15,7 @@ import (
 	"9router/proxy/internal/handlers/chat"
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/modelhealth"
+	"9router/proxy/internal/providers"
 )
 
 // HandleGetCustomModels handles GET /api/models/custom.
@@ -359,6 +362,18 @@ func (h *DashboardHandler) HandleGetDisabledModels(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// The picker uses the catalog view. Keep the default response in storage
+	// form so an operator can still replace or clear a single saved bucket.
+	if r.URL.Query().Get("view") == "selection" {
+		index := providers.IndexModelExclusions(kv)
+		result := make(map[string][]string, len(index))
+		for bucket, set := range index {
+			result[bucket] = slices.Sorted(maps.Keys(set))
+		}
+		handlerutil.WriteJSON(w, http.StatusOK, result)
+		return
+	}
+
 	result := make(map[string]any, len(kv))
 	for k, v := range kv {
 		var arr any
@@ -406,14 +421,21 @@ func (h *DashboardHandler) HandleSaveDisabledModels(w http.ResponseWriter, r *ht
 			modelsArr = m
 		} else if dm, ok := v["disabledModels"]; ok {
 			modelsArr = dm
-		} else {
-			modelsArr = []any{}
 		}
-	default:
-		modelsArr = []any{}
 	}
 
-	b, err := json.Marshal(modelsArr)
+	items, ok := modelsArr.([]any)
+	if !ok {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "disabled model IDs must be an array of strings")
+		return
+	}
+	for _, item := range items {
+		if _, ok := item.(string); !ok {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "disabled model IDs must be an array of strings")
+			return
+		}
+	}
+	b, err := json.Marshal(items)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to marshal models")
 		return

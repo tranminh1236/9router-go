@@ -141,7 +141,7 @@
         title={hasModels ? t('Test all models in combo (Dead/Alive check)') : t('No models to test')}
       >
         <span class="material-symbols-outlined text-[18px] text-text-muted" aria-hidden="true">science</span>
-        <span>Test</span>
+        <span>{t('Test')}</span>
       </button>
 
       <button

@@ -17,6 +17,7 @@ import (
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 	"9router/proxy/internal/proxy"
+	"9router/proxy/internal/translator"
 )
 
 // MediaHandler handles embeddings, responses, audio, video, image, and web tool endpoints.
@@ -311,9 +312,20 @@ func (h *MediaHandler) tryJSONMediaLaneConn(
 		}
 	}
 
+	var usage *translator.OpenAIUsage
 	w.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	if endpoint == "/embeddings" && providers.ResolveAlias(modelInfo.Provider) == "voyage-ai" {
+		data, err := readVoyageEmbeddingsResponse(resp.Body)
+		if err != nil {
+			return &jsonMediaAttemptErr{status: http.StatusBadGateway, jsonMsg: "invalid Voyage embedding response"}
+		}
+		usage = translator.ParseResponseUsage(data)
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(data)
+	} else {
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}
 
 	if h.Repo != nil {
 		_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
@@ -329,6 +341,6 @@ func (h *MediaHandler) tryJSONMediaLaneConn(
 		APIKey:       apiKey,
 		Endpoint:     endpoint,
 	}
-	h.ChatH.LogUsage(r.Context(), logInfo, nil, latencyMs, rawBody, nil)
+	h.ChatH.LogUsage(r.Context(), logInfo, usage, latencyMs, rawBody, nil)
 	return nil
 }

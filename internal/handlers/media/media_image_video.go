@@ -11,6 +11,12 @@ import (
 	"9router/proxy/internal/providers"
 )
 
+const retiredStabilityImage = "Stability AI retired its image API on December 10, 2026. Select a different image provider."
+
+func isRetiredStabilityImage(endpoint, provider string) bool {
+	return kindFromEndpoint(endpoint) == "image" && providers.ResolveAlias(provider) == "stability-ai"
+}
+
 // HandleImages handles /v1/images/generations.
 func (h *MediaHandler) HandleImages(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(handlerutil.WithServiceKind(r.Context(), "image"))

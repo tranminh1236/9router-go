@@ -166,3 +166,20 @@ func TestHandleModels_CompatibleNodeDisabledByPrefix(t *testing.T) {
 		t.Errorf("%s/hide-me must be excluded when disabled by prefix, got: %s", prefix, body)
 	}
 }
+
+func TestHandleModels_DisabledProviderWildcard(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	clearModelScopes(t, database)
+	repo := db.NewRepo(database)
+	if err := repo.SetKV("disabledModels", "ds", `["*"]`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetKV("customModels", "ds/custom-fixture", `{"providerAlias":"ds","id":"custom-fixture","name":"Fixture","type":"llm"}`); err != nil {
+		t.Fatal(err)
+	}
+	body := listModels(t, database)
+	if strings.Contains(body, `"id":"ds/`) {
+		t.Error("wildcard must hide built-in and custom DeepSeek models")
+	}
+}

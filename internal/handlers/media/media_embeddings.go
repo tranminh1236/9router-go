@@ -43,6 +43,13 @@ func (h *MediaHandler) HandleEmbeddings(w http.ResponseWriter, r *http.Request) 
 	}
 
 	finalBody := handlerutil.UpdateModelInBody(body, modelInfo.Model)
+	if providers.ResolveAlias(modelInfo.Provider) == "voyage-ai" {
+		finalBody, err = buildVoyageEmbeddingsBody(body, modelInfo.Model)
+		if err != nil {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	// Google Gemini embeddings forward dimensions as outputDimensionality (upstream #1366).
 	if providers.ResolveAlias(modelInfo.Provider) == "gemini" {
 		finalBody = forwardGeminiEmbeddingDimensions(finalBody)

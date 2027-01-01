@@ -403,7 +403,7 @@
       <label class="text-sm font-medium text-text-main">Custom System Prompt</label>
       <textarea
         bind:value={customPrompt}
-        placeholder="Leave empty to use the global system prompt"
+        placeholder={t('Leave empty to use the global system prompt')}
         rows={3}
         class="w-full min-h-[80px] rounded border border-border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500"
       />
@@ -426,7 +426,7 @@
             min="0"
             max={MAX_FIRST_TOKEN_TIMEOUT_SECONDS}
             step="any"
-            placeholder="Off"
+            placeholder={t('Off')}
             bind:value={timeoutInput}
             class="w-24 rounded-lg border bg-surface px-2.5 py-1.5 text-sm text-text-main focus:outline-none focus:border-brand-500 {timeoutError ? 'border-red-500' : 'border-border'}"
           />

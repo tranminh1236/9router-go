@@ -37,7 +37,7 @@ describe('pickerData', () => {
   beforeEach(() => {
     __setProviderCatalogForTest(registryItems)
   })
-  it('includes connected providers and no-auth providers regardless of isActive', () => {
+  it('excludes providers with only inactive connections and keeps no-auth providers', () => {
     const connections: ProviderConnection[] = [
       {
         id: 'conn-1',
@@ -73,11 +73,25 @@ describe('pickerData', () => {
     assert.strictEqual(agGroup.models[0].value.startsWith('ag/'), true)
 
     const ccGroup = groups.find((g) => g.id === 'claude')
-    assert.ok(ccGroup)
+    assert.strictEqual(ccGroup, undefined)
 
     const ocGroup = groups.find((g) => g.id === 'opencode')
     assert.ok(ocGroup)
     assert.ok(ocGroup.models.length > 0)
+  })
+
+  it("keeps a provider with mixed connection states and applies disabled IDs to compatible nodes", () => {
+    const node = { id: "openai-compatible-test", prefix: "test", name: "Test", type: "openai-compatible" } as ProviderNode
+    const customModels = [{ providerAlias: node.id, id: "model", name: "Custom" }]
+    const connections = [conn("old", "openai", 0), conn("ready", "openai", 1)]
+    const resolve = (disabledModels: Record<string, string[]> = {}, extra: ProviderConnection[] = []) =>
+      resolveModelPickerGroups([...connections, ...extra], [node], { customModels, disabledModels })
+
+    assert.ok(resolve().some(group => group.id === "openai"))
+    assert.ok(resolve().some(group => group.id === node.id))
+    assert.ok(!resolve({ test: ["test/model"] }).some(group => group.id === node.id))
+    assert.ok(!resolve({ [node.id]: ["*"] }).some(group => group.id === node.id))
+    assert.ok(!resolve({}, [conn("off", node.id, 0)]).some(group => group.id === node.id))
   })
 
   it('excludes pure media providers and non-llm models from model picker groups', () => {

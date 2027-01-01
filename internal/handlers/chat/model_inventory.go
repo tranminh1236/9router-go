@@ -280,9 +280,7 @@ func inventoryModels(key string, group *inventoryGroup, disabled map[string]map[
 
 	out := make([]ModelVisibilityEntry, 0, len(entries))
 	for _, entry := range entries {
-		entry.Disabled = modelDisabled(disabled, key, entry.ID) ||
-			modelDisabled(disabled, group.id, entry.ID) ||
-			modelDisabled(disabled, group.prefix, entry.ID)
+		entry.Disabled = modelDisabled(disabled, key, entry.ID, group.id, group.prefix)
 		out = append(out, *entry)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

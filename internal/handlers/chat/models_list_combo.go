@@ -214,7 +214,7 @@ func publishedLLMCombo(combo *models.Combo) bool {
 // appendCombos lists combo names with the union of their leaf capabilities,
 // matching upstream aggregateComboCapabilities, plus the combo-wide token
 // limits upstream comboSeatLimits derives.
-func (h *ChatHandler) appendCombos(data []ModelInfoObject, seen map[string]bool, isDisabled func(provider, modelID string) bool) []ModelInfoObject {
+func (h *ChatHandler) appendCombos(data []ModelInfoObject, seen map[string]bool, isDisabled func(provider, modelID string, aliases ...string) bool) []ModelInfoObject {
 	if h.Repo == nil {
 		return data
 	}

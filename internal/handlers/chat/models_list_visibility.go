@@ -1,10 +1,6 @@
 package chat
 
 import (
-	"strings"
-
-	json "encoding/json/v2"
-
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 )
@@ -25,50 +21,7 @@ func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
 	if err != nil {
 		return disabled
 	}
-	for prov, raw := range disabledKV {
-		var ids []string
-		if perr := json.Unmarshal([]byte(raw), &ids); perr != nil {
-			continue
-		}
-		set := make(map[string]bool, len(ids)*2)
-		canon := providers.ResolveAlias(prov)
-		alias := providers.GetProviderAlias(prov)
-		for _, id := range ids {
-			if id = strings.TrimSpace(id); id != "" {
-				set[id] = true
-				// Also index stripped variant if stored with provider prefix:
-				// e.g. "nvidia/parakeet-ctc-1.1b-asr" -> "parakeet-ctc-1.1b-asr"
-				if stripped := strings.TrimPrefix(id, prov+"/"); stripped != id && stripped != "" {
-					set[stripped] = true
-				}
-				if canon != "" && canon != prov {
-					if stripped := strings.TrimPrefix(id, canon+"/"); stripped != id && stripped != "" {
-						set[stripped] = true
-					}
-				}
-				if alias != "" && alias != prov {
-					if stripped := strings.TrimPrefix(id, alias+"/"); stripped != id && stripped != "" {
-						set[stripped] = true
-					}
-				}
-			}
-		}
-		if len(set) == 0 {
-			continue
-		}
-		disabled[prov] = set
-		if canon != "" {
-			if _, ok := disabled[canon]; !ok {
-				disabled[canon] = set
-			}
-		}
-		if alias != "" {
-			if _, ok := disabled[alias]; !ok {
-				disabled[alias] = set
-			}
-		}
-	}
-	return disabled
+	return providers.IndexModelExclusions(disabledKV)
 }
 
 // modelDisabled reports whether a provider/model pair is parked in the
@@ -77,18 +30,8 @@ func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
 // all three spellings are checked. The Models page writes against the same
 // rule, which is what keeps a toggle there and a toggle on the provider page
 // addressing one list.
-func modelDisabled(disabled map[string]map[string]bool, provider, modelID string) bool {
-	set := disabled[provider]
-	if set == nil {
-		return false
-	}
-	if set[modelID] || set[provider+"/"+modelID] {
-		return true
-	}
-	if slash := strings.IndexByte(modelID, '/'); slash != -1 {
-		return set[modelID[slash+1:]]
-	}
-	return false
+func modelDisabled(disabled map[string]map[string]bool, provider, modelID string, aliases ...string) bool {
+	return providers.ModelExcluded(disabled, modelID, append([]string{provider}, aliases...)...)
 }
 
 // connectedProviderIDs is the set of provider ids with at least one active

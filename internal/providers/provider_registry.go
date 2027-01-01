@@ -1809,7 +1809,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Icon:         "image",
 		ServiceKinds: []string{"image"},
 		Website:      "https://stability.ai",
-		Notice:       &Notice{APIKeyURL: "https://platform.stability.ai/account/keys"},
+		Notice:       &Notice{Text: "Stability AI retired its image API on December 10, 2026. Select a different image provider.", APIKeyURL: "https://platform.stability.ai/account/keys"},
 	},
 	"tavily": {
 		ID:           "tavily",

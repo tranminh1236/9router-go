@@ -77,6 +77,85 @@ func TestCreateComboWithRulesMaterializesMembers(t *testing.T) {
 	}
 }
 
+func TestSmartComboRespectsProviderExclusions(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+	seedConnection(t, repo.RawDB(), "openai")
+	const target = "openai/gpt-4o"
+	const other = "openai/gpt-4o-mini"
+	if rec := postJSON(t, router, "/api/combos", map[string]any{
+		"id": "manual-fixture", "name": "manual-fixture", "models": []string{target},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("create manual combo: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, tc := range []struct {
+		id, bucket, exclusion string
+		want                  []string
+	}{
+		{"bare-wildcard", "openai", "*", nil},
+		{"qualified-wildcard", "openai", "openai/*", nil},
+		{"padded-wildcard", "openai", " \topenai/* ", nil},
+		{"legacy-alias", "oa", "*", nil},
+		{"qualified-legacy-alias", "oa", " oa/* ", nil},
+		{"exact-legacy-alias", "oa", " oa/gpt-4o ", []string{other}},
+		{"exact", "openai", target, []string{other}},
+		{"unmatched", "openai", "openai/gpt-4*", []string{target, other}},
+		{"other-bucket-prefix", "openai", "oa/*", []string{target, other}},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			for _, bucket := range []string{"openai", "oa"} {
+				exclusions := []string{}
+				if bucket == tc.bucket {
+					exclusions = append(exclusions, tc.exclusion)
+				}
+				rec := putJSON(t, router, "/api/models/disabled/"+bucket, map[string]any{"disabledModels": exclusions})
+				if rec.Code != http.StatusOK {
+					t.Fatalf("store exclusions: %d %s", rec.Code, rec.Body.String())
+				}
+			}
+			rec := postJSON(t, router, "/api/combos", map[string]any{
+				"id": tc.id, "name": tc.id, "models": []string{},
+				"matchRules": []map[string]string{{"pattern": target, "mode": "glob"}, {"pattern": other, "mode": "glob"}},
+			})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("create Smart Combo: %d %s", rec.Code, rec.Body.String())
+			}
+			members, err := comboModels(mustCombo(t, repo, tc.id).Models)
+			if err != nil || !slices.Equal(members, tc.want) {
+				t.Errorf("Smart Combo members = %v, want %v, err = %v", members, tc.want, err)
+			}
+			manual, err := comboModels(mustCombo(t, repo, "manual-fixture").Models)
+			if err != nil || !slices.Equal(manual, []string{target}) {
+				t.Errorf("manual Combo members = %v, err = %v", manual, err)
+			}
+		})
+	}
+}
+
+func TestInvalidDisabledModelsPreserveSavedBucket(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	const original = `[" oa/* "]`
+	if err := repo.SetKV("disabledModels", "oa", original); err != nil {
+		t.Fatal(err)
+	}
+	router := setupTestRouter(repo)
+	for _, payload := range []map[string]any{
+		{}, {"disabledModels": "*"}, {"disabledModels": nil},
+		{"disabledModels": []any{"gpt-4o", 1}}, {"models": []any{nil}},
+	} {
+		rec := putJSON(t, router, "/api/models/disabled/oa", payload)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("payload %v: status %d, want 400", payload, rec.Code)
+		}
+	}
+	raw, err := repo.GetKVScope("disabledModels")
+	if err != nil || raw["oa"] != original {
+		t.Fatalf("invalid payload changed stored bucket: %v, %v", raw, err)
+	}
+}
+
 func TestSaveCustomModelAddsToCombo(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()

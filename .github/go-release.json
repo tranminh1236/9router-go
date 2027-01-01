@@ -1,8 +1,8 @@
 {
-  "node_tag": "v0.6.5",
-  "node_sha": "e6214d74f5830fb8f2301cdf449d471031f0e154",
+  "node_tag": "v0.6.13",
+  "node_sha": "42a5751f63e938d7d5159a2c5f6882ac182c5c66",
   "revision": 0,
-  "compatibility": "Reviewed Node v0.6.5 scope is recorded in docs/parity/releases/v0.6.5.md. Live provider validation, PostgreSQL rollout, and backlog items in that record are not claimed as complete. The SQLite rollback policy restores the pre-upgrade snapshot.",
-  "notes": "Includes the reviewed Node v0.6.5 scope and its documented limits. Linux amd64 and arm64 builds identify their Go release version and exact Go commit separately from the Node compatibility pin. See [the parity record](https://github.com/tranminh1236/9router-go/blob/main/docs/parity/releases/v0.6.5.md) for accepted behavior and remaining work.",
+  "compatibility": "Selected Node v0.6.13 behavior and remaining gaps are recorded in docs/parity/releases/v0.6.13.md. The SQLite rollback policy restores the pre-upgrade snapshot.",
+  "notes": "Includes selected Node v0.6.13 parity across the model catalog, media gateways, and dashboard. Linux amd64 and arm64 builds identify their Go release version and exact Go commit separately from the Node compatibility pin. See [the parity record](https://github.com/tranminh1236/9router-go/blob/main/docs/parity/releases/v0.6.13.md) for scope and remaining work.",
   "sqlite_keep_from": []
 }

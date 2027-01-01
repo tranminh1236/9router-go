@@ -6551,6 +6551,21 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "kind": "embedding"
     },
     {
+      "id": "voyage-4-large",
+      "name": "Voyage 4 Large",
+      "kind": "embedding"
+    },
+    {
+      "id": "voyage-4",
+      "name": "Voyage 4",
+      "kind": "embedding"
+    },
+    {
+      "id": "voyage-4-lite",
+      "name": "Voyage 4 Lite",
+      "kind": "embedding"
+    },
+    {
       "id": "voyage-3.5",
       "name": "Voyage 3.5",
       "kind": "embedding"

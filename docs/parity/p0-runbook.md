@@ -1,6 +1,6 @@
 # Runbook xác minh ứng viên P0
 
-Chạy từ checkout sạch của ref cần review. [Bootstrap](../../BOOTSTRAP.md) và [delivery ledger](delivery-ledger.md) phân biệt snapshot công khai với mốc lịch sử. Dùng macOS có Seatbelt, Bash, curl và lsof. File pin được chọn ghim tag, commit Node, Node/npm, Bun và Go. CI GitHub hiện dùng mặc định `harness/versions.env` (Node v0.6.1). Workflow dùng thư mục scratch riêng với SQLite tổng hợp.
+Chạy từ checkout sạch của ref cần review. [Bootstrap](../../BOOTSTRAP.md) và [delivery ledger](delivery-ledger.md) phân biệt snapshot công khai với mốc lịch sử. Dùng macOS có Seatbelt, Bash, curl và lsof. File pin được chọn ghim tag, commit Node, Node/npm, Bun và Go. CI GitHub hiện dùng mặc định `harness/versions.env`. Workflow dùng thư mục scratch riêng với SQLite tổng hợp.
 
 ```bash
 set -euo pipefail
@@ -49,3 +49,7 @@ Mỗi lượt bàn giao của item 8 ghi khóa repo + SHA và cập nhật hai l
 ## Node v0.5.131
 
 Chạy `export PARITY_NODE_VERSIONS=versions-v0.5.131.env` trước recipe. Kho lock giữ riêng root lock v0.5.131 và dùng chung test lock. [Kết quả và SHA](releases/v0.5.131.md)
+
+## Node v0.6.13
+
+Dùng `PARITY_NODE_VERSIONS=versions-v0.6.13.env` để tái lập Item 332. Dùng lock root riêng và lock test dùng chung. [Phạm vi đối chiếu](releases/v0.6.13.md)

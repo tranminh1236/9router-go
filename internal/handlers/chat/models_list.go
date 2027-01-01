@@ -90,8 +90,8 @@ func (h *ChatHandler) buildModelsListForMode(
 	var data []ModelInfoObject
 	seen := make(map[string]bool)
 	disabled := h.disabledModelIndex()
-	isDisabled := func(provider, modelID string) bool {
-		return modelDisabled(disabled, provider, modelID)
+	isDisabled := func(provider, modelID string, aliases ...string) bool {
+		return modelDisabled(disabled, provider, modelID, aliases...)
 	}
 	filterConnected := mode == modeListConnected && usable != nil
 
@@ -232,7 +232,7 @@ func appendNoAuthCatalogModels(
 	data []ModelInfoObject,
 	seen map[string]bool,
 	connected []string,
-	isDisabled func(provider, modelID string) bool,
+	isDisabled func(provider, modelID string, aliases ...string) bool,
 ) []ModelInfoObject {
 	covered := make(map[string]bool, len(connected)*2)
 	for _, provID := range connected {
