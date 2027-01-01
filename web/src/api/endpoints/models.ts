@@ -15,6 +15,7 @@ const modelsEndpoints = {
     request<{ provider: string; caps: Record<string, ModelCaps> }>(
       `/api/models/caps?provider=${encodeURIComponent(provider)}`
     ),
+  getSelectionExclusions: () => request<Record<string, unknown>>('/api/models/disabled?view=selection'),
   getDisabledModels: () => request<Record<string, unknown>>('/api/models/disabled'),
   /**
    * The Models page's inventory: every model the gateway can publish on

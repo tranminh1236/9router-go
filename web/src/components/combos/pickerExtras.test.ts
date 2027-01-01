@@ -6,7 +6,7 @@ function source(overrides: Partial<PickerExtrasSource> = {}): PickerExtrasSource
   return {
     getModelAliases: async () => ({ aliases: { cbcn: 'codebuddy-cn/sonnet' } }),
     getCustomModels: async () => ({ models: [{ id: 'my-model', providerAlias: 'openai' }] }),
-    getDisabledModels: async () => ({ disabled: { openai: ['gpt-4-32k'] } }),
+    getSelectionExclusions: async () => ({ disabled: { openai: ['gpt-4-32k'] } }),
     getModelDeprecations: async () => ({ deprecations: { 'openai/old-model': { status: 'gone' } } }),
     ...overrides,
   }
@@ -48,7 +48,7 @@ describe('loadPickerExtras', () => {
       source({
         getModelAliases: fail,
         getCustomModels: fail,
-        getDisabledModels: fail,
+        getSelectionExclusions: fail,
         getModelDeprecations: fail,
       })
     )
@@ -64,7 +64,7 @@ describe('loadPickerExtras', () => {
   it('accepts the bare map shapes the go port serves', async () => {
     const extras = await loadPickerExtras(
       source({
-        getDisabledModels: async () => ({ claude: ['old-model'] }),
+        getSelectionExclusions: async () => ({ claude: ['old-model'] }),
         getCustomModels: async () => [{ id: 'bare-model' }],
       })
     )

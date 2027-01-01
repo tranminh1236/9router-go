@@ -354,10 +354,11 @@ func (h *DashboardHandler) smartComboCandidates(ctx context.Context) ([]smart.Ca
 	for _, c := range conns {
 		active[c.Provider] = true
 	}
-	disabled, err := h.disabledModelsByAlias()
+	disabledRows, err := h.Repo.GetKVScope("disabledModels")
 	if err != nil {
 		return nil, fmt.Errorf("smart candidates: disabled models: %w", err)
 	}
+	disabled := providers.IndexModelExclusions(disabledRows)
 	nodePrefixes, err := h.Repo.GetProviderNodePrefixMap()
 	if err != nil {
 		return nil, fmt.Errorf("smart candidates: provider nodes: %w", err)

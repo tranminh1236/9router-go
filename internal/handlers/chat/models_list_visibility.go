@@ -1,10 +1,6 @@
 package chat
 
 import (
-	"strings"
-
-	json "encoding/json/v2"
-
 	"9router/proxy/internal/models"
 	"9router/proxy/internal/providers"
 )
@@ -25,45 +21,7 @@ func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
 	if err != nil {
 		return disabled
 	}
-	for prov, raw := range disabledKV {
-		var ids []string
-		if perr := json.Unmarshal([]byte(raw), &ids); perr != nil {
-			continue
-		}
-		canon := providers.ResolveAlias(prov)
-		alias := providers.GetProviderAlias(canon)
-		set := disabled[canon]
-		if set == nil {
-			set = make(map[string]bool, len(ids)*2)
-		}
-		for _, id := range ids {
-			if id = strings.TrimSpace(id); id != "" {
-				set[id] = true
-				// Also index stripped variant if stored with provider prefix:
-				// e.g. "nvidia/parakeet-ctc-1.1b-asr" -> "parakeet-ctc-1.1b-asr"
-				if stripped := strings.TrimPrefix(id, prov+"/"); stripped != id && stripped != "" {
-					set[stripped] = true
-				}
-				if canon != "" && canon != prov {
-					if stripped := strings.TrimPrefix(id, canon+"/"); stripped != id && stripped != "" {
-						set[stripped] = true
-					}
-				}
-				if alias != "" && alias != prov {
-					if stripped := strings.TrimPrefix(id, alias+"/"); stripped != id && stripped != "" {
-						set[stripped] = true
-					}
-				}
-			}
-		}
-		if len(set) == 0 {
-			continue
-		}
-		disabled[prov] = set
-		disabled[canon] = set
-		disabled[alias] = set
-	}
-	return disabled
+	return providers.IndexModelExclusions(disabledKV)
 }
 
 // modelDisabled reports whether a provider/model pair is parked in the

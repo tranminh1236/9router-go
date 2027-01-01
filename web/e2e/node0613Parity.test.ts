@@ -99,14 +99,18 @@ test('catalog and Combo picker agree on wildcard, exact and unmatched exclusions
   const keyResponse = await page.request.post(`${baseURL}/api/keys`, { data: { name: 'Catalog fixture' } })
   expect(keyResponse.ok()).toBe(true)
   const { key } = await keyResponse.json()
-  for (const [entry, groupVisible, modelVisible] of [
-    ['openai/*', false, false], ['*', false, false],
-    ['openai/gpt-4o', true, false], ['openai/gpt-4*', true, true],
+  for (const [bucket, entry, groupVisible, modelVisible] of [
+    ['openai', 'openai/*', false, false], ['openai', '*', false, false],
+    ['openai', ' openai/* ', false, false], ['openai', 'oa/*', true, true],
+    ['oa', '*', false, false], ['oa', ' oa/* ', false, false],
+    ['openai', 'openai/gpt-4o', true, false], ['openai', 'openai/gpt-4*', true, true],
   ] as const) {
-    const saved = await page.request.put(`${baseURL}/api/models/disabled/openai`, {
-      data: { disabledModels: [entry] },
-    })
-    expect(saved.ok()).toBe(true)
+    for (const key of ["openai", "oa"]) {
+      const saved = await page.request.put(`${baseURL}/api/models/disabled/${key}`, {
+        data: { disabledModels: key === bucket ? [entry] : [] },
+      })
+      expect(saved.ok()).toBe(true)
+    }
     const catalog = await page.request.get(`${baseURL}/v1/models`, {
       headers: { Authorization: `Bearer ${key}` },
     })
@@ -120,7 +124,7 @@ test('catalog and Combo picker agree on wildcard, exact and unmatched exclusions
     await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
     const editor = page.getByRole('dialog', { name: 'Edit Combo' })
     await editor.getByText('openai/gpt-4o', { exact: true }).waitFor()
-    const loaded = page.waitForResponse(response => response.url().endsWith('/api/models/disabled'))
+    const loaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/models/disabled')
     await editor.getByRole('button', { name: 'Add Models Manually' }).click()
     expect((await loaded).ok()).toBe(true)
     const picker = page.getByRole('dialog', { name: 'Add Model to Combo' })

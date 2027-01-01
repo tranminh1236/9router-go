@@ -3,7 +3,7 @@ import { parseCustomModelsResponse, parseDisabledModelsMap, type CustomModelEntr
 export interface PickerExtrasSource {
   getModelAliases: () => Promise<{ aliases?: Record<string, string> } | null>
   getCustomModels: () => Promise<unknown>
-  getDisabledModels: () => Promise<unknown>
+  getSelectionExclusions: () => Promise<unknown>
   getModelDeprecations: () => Promise<{ deprecations?: Record<string, unknown> } | null>
 }
 
@@ -38,7 +38,7 @@ export async function loadPickerExtras(source: PickerExtrasSource): Promise<Reso
   const [aliasRes, customRes, disabledRes, deprecationRes] = await Promise.all([
     source.getModelAliases().catch(() => null),
     source.getCustomModels().catch(() => null),
-    source.getDisabledModels().catch(() => null),
+    source.getSelectionExclusions().catch(() => null),
     source.getModelDeprecations().catch(() => null),
   ])
 
