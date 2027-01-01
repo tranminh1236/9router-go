@@ -121,6 +121,26 @@ func (h *MediaHandler) HandleWebFetch(w http.ResponseWriter, r *http.Request) {
 	h.forwardMediaRequest(w, r, body, h.defaultWebFetchModel(), "/v1/web/fetch")
 }
 
+func isOllamaWebFetch(endpoint, provider string) bool {
+	return endpoint == "/v1/web/fetch" && providers.ResolveAlias(provider) == "ollama"
+}
+
+// The API sometimes labels its JSON envelope with the page's MIME type.
+// Validate the envelope before writing a response and preserve the existing
+// Go fetch payload for consumers of content, title and links.
+func readOllamaWebFetch(body io.Reader) ([]byte, error) {
+	const maxResponse = 8 << 20
+	raw, err := io.ReadAll(io.LimitReader(body, maxResponse+1))
+	var envelope struct {
+		Content string `json:"content"`
+	}
+	if err != nil || len(raw) > maxResponse || json.Unmarshal(raw, &envelope) != nil ||
+		strings.TrimSpace(envelope.Content) == "" {
+		return nil, fmt.Errorf("Ollama returned an empty or invalid web fetch response")
+	}
+	return raw, nil
+}
+
 // targetPrivate reports whether host names an address the gateway must not
 // fetch on a caller's behalf. A literal IP is judged directly; a name is
 // resolved once, before dispatch. ALLOW_PRIVATE_NETWORKING is the operator's

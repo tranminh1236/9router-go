@@ -59,6 +59,10 @@ interface LiveCatalogConnection {
   isActive?: number | boolean | null
 }
 
+function connectionActive(connection: LiveCatalogConnection): boolean {
+  return connection.isActive !== 0 && connection.isActive !== false
+}
+
 /** One live-catalogue fetch: resolves to a connection's models, or [] on error. */
 type ConnectionModelsFetcher = (connectionId: string) => Promise<{ models?: unknown[] } | null>
 
@@ -79,7 +83,7 @@ export async function fetchLiveProviderModels(
   const activeByProvider = new Map<string, string[]>()
   for (const c of connections) {
     if (!c.provider || !providers.includes(c.provider)) continue
-    if (c.isActive === 0 || c.isActive === false) continue
+    if (!connectionActive(c)) continue
     const ids = activeByProvider.get(c.provider) ?? []
     ids.push(c.id)
     activeByProvider.set(c.provider, ids)
@@ -190,16 +194,20 @@ export function resolveModelPickerGroups(
   extras: PickerExtras = {},
   target?: string
 ): PickerGroup[] {
-  // Upstream parity (page.js fetchData + ModelSelectModal.js groupedModels):
-  // `activeProviders` holds ALL connections (no isActive filter) — every
-  // connected provider shows, plus no-auth providers. Inactive connections
-  // are still selectable upstream, so the picker mirrors that.
-  const connectedProviderIds = new Set<string>()
-  for (const c of connections) {
-    if (c.provider) {
-      connectedProviderIds.add(c.provider)
-    }
+  const configured = new Set<string>()
+  const active = new Set<string>()
+  for (const connection of connections) {
+    if (!connection.provider) continue
+    configured.add(connection.provider)
+    if (connectionActive(connection)) active.add(connection.provider)
   }
+  const isActive = (id: string, alias: string) => active.has(id) || active.has(alias)
+  const isDeactivated = (id: string, alias: string) =>
+    (configured.has(id) || configured.has(alias)) && !isActive(id, alias)
+  const disabledFor = (id: string, alias: string) =>
+    new Set([...(extras.disabledModels?.[id] || []), ...(extras.disabledModels?.[alias] || [])])
+  const isDisabled = (disabled: Set<string>, id: string, alias: string, model: string) =>
+    disabled.has("*") || disabled.has(model) || disabled.has(`${alias}/${model}`) || disabled.has(`${id}/${model}`)
 
   const isRouter = target === 'router'
   const groups: PickerGroup[] = []
@@ -210,20 +218,10 @@ export function resolveModelPickerGroups(
     if (!isRouter && !isChatProvider(catItem) && catItem.id !== 'searxng') {
       continue
     }
-    const isConnected =
-      connectedProviderIds.has(catItem.id) || (catItem.alias && connectedProviderIds.has(catItem.alias))
-    // Only the explicit noAuth flag (upstream registry semantics): category
-    // "free" providers like kiro/gemini-cli still require a connection.
-    const isNoAuth = catItem.noAuth === true
-    if (!isConnected && !isNoAuth) {
-      continue
-    }
     const alias = catItem.alias || PROVIDER_ID_TO_ALIAS[catItem.id] || catItem.id
+    if (isDeactivated(catItem.id, alias) || (!isActive(catItem.id, alias) && catItem.noAuth !== true)) continue
+    const disabled = disabledFor(catItem.id, alias)
     if (isRouter) {
-      const disabled = new Set([
-        ...(extras.disabledModels?.[alias] || []),
-        ...(extras.disabledModels?.[catItem.id] || []),
-      ])
       const typedLive = (extras.liveModels?.[catItem.id] || [])
         .filter((m): m is LiveCatalogEntry => getModelKind(m) === 'systemone')
         .map((m) => ({ ...m, id: liveEntryId(m) }))
@@ -231,7 +229,7 @@ export function resolveModelPickerGroups(
         [...typedLive, ...getModelsByProviderId(catItem.id)], extras.customModels || [], [alias, catItem.id])
       const models = new Map<string, PickerModel>()
       for (const model of entries) {
-        if (disabled.has(model.id) || disabled.has(`${alias}/${model.id}`) || disabled.has(`${catItem.id}/${model.id}`)) continue
+        if (isDisabled(disabled, catItem.id, alias, model.id)) continue
         models.set(model.id, {
           id: model.id,
           name: model.name || model.id,
@@ -348,13 +346,7 @@ export function resolveModelPickerGroups(
       })
     }
 
-    // Upstream parity: filter out disabled models per provider
-    // (disabled keyed by storage alias OR providerId).
-    const disabled = new Set([
-      ...((extras.disabledModels || {})[alias] || []),
-      ...((extras.disabledModels || {})[catItem.id] || []),
-    ])
-    const visible = disabled.size > 0 ? models.filter((m) => !disabled.has(m.id)) : models
+    const visible = models.filter(m => !isDisabled(disabled, catItem.id, alias, m.id))
 
     if (visible.length > 0) {
       seenGroupIds.add(catItem.id)
@@ -375,7 +367,8 @@ export function resolveModelPickerGroups(
   // placeholder when connected but empty.
   for (const node of providerNodes) {
     if (!node.id || seenGroupIds.has(node.id)) continue
-    const conn = connections.find((c) => c.provider === node.id)
+    if (isDeactivated(node.id, node.prefix || node.id)) continue
+    const conn = connections.find(c => c.provider === node.id && connectionActive(c))
     const psd = (conn?.providerSpecificData || {}) as Record<string, unknown>
     const nodePrefix = (psd.prefix as string) || node.prefix || node.id
     const displayName = node.name || conn?.name || node.id
@@ -396,15 +389,7 @@ export function resolveModelPickerGroups(
         ),
       }))
 
-    // providerNodes lists every node; ones with a connection row are usable as
-    // picker values (matches upstream activeProviders, which holds all
-    // connections regardless of isActive). Upstream parity (ModelSelectModal.js
-    // 6a1573eb): a compatible node that already has user-added custom models is
-    // selectable WITHOUT a connection — local / self-hosted endpoints don't
-    // always need a stored key, so gating on connections hid models the user had
-    // added. Such nodes are LLM-only, which is why they are unioned here, in the
-    // LLM-only half of the picker, instead of behind a kind filter. With custom
-    // models present there is always something to show, so no placeholder group.
+    // Custom models can be configured on keyless compatible nodes.
     if (!conn && (!isCompatibleNode || registeredCustom.length === 0)) continue
 
     const nodeModels = Object.entries(extras.modelAliases || {})
@@ -429,6 +414,7 @@ export function resolveModelPickerGroups(
       mergedModels.push(model)
     }
 
+    const disabled = disabledFor(node.id, nodePrefix)
     const modelsToShow =
       mergedModels.length > 0
         ? mergedModels
@@ -441,11 +427,13 @@ export function resolveModelPickerGroups(
             },
           ]
 
+    const visible = modelsToShow.filter(m => !isDisabled(disabled, node.id, nodePrefix, m.id))
+    if (visible.length === 0) continue
     seenGroupIds.add(node.id)
     groups.push({
       id: node.id,
       name: displayName,
-      models: modelsToShow,
+      models: visible,
     })
   }
 

@@ -30,9 +30,12 @@ func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
 		if perr := json.Unmarshal([]byte(raw), &ids); perr != nil {
 			continue
 		}
-		set := make(map[string]bool, len(ids)*2)
 		canon := providers.ResolveAlias(prov)
-		alias := providers.GetProviderAlias(prov)
+		alias := providers.GetProviderAlias(canon)
+		set := disabled[canon]
+		if set == nil {
+			set = make(map[string]bool, len(ids)*2)
+		}
 		for _, id := range ids {
 			if id = strings.TrimSpace(id); id != "" {
 				set[id] = true
@@ -57,16 +60,8 @@ func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
 			continue
 		}
 		disabled[prov] = set
-		if canon != "" {
-			if _, ok := disabled[canon]; !ok {
-				disabled[canon] = set
-			}
-		}
-		if alias != "" {
-			if _, ok := disabled[alias]; !ok {
-				disabled[alias] = set
-			}
-		}
+		disabled[canon] = set
+		disabled[alias] = set
 	}
 	return disabled
 }
@@ -82,7 +77,7 @@ func modelDisabled(disabled map[string]map[string]bool, provider, modelID string
 	if set == nil {
 		return false
 	}
-	if set[modelID] || set[provider+"/"+modelID] {
+	if set["*"] || set[modelID] || set[provider+"/"+modelID] {
 		return true
 	}
 	if slash := strings.IndexByte(modelID, '/'); slash != -1 {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n.svelte'
+  import { locale, t } from '../../lib/i18n.svelte'
   import { onMount, onDestroy } from 'svelte'
   import { api, type Settings } from '../../api/client'
   import { copyToClipboard } from '../../lib/clipboard'
@@ -51,6 +51,7 @@
     running: boolean
     python: string | null
     loading: boolean
+    failed?: boolean
     localUrl?: boolean
     canStart?: boolean
     managedPid?: number | null
@@ -100,6 +101,7 @@
 
   let headroomExpanded = $state(false)
   let copiedInstallCmd = $state(false)
+  let statusRequest = 0
 
   let headroomRunning = $derived(!!headroomStatus.running)
   // The status answers "is compression running", not "is a process running".
@@ -117,7 +119,11 @@
   let headroomStatusLabel = $derived(
     headroomStatus.loading
       ? 'Checking…'
-      : headroomActive
+      : headroomEngine === 'external' && headroomStatus.failed
+        ? 'Status unavailable'
+        : headroomEngine === 'builtin' && !headroomEnabled
+          ? 'Off'
+          : headroomActive
         ? 'Active'
         : headroomStatus.localUrl !== false && !headroomStatus.installed
           ? 'Not installed'
@@ -164,9 +170,12 @@
   }
 
   async function refreshHeadroomStatus() {
+    const request = ++statusRequest
     headroomStatus = { ...headroomStatus, loading: true }
     try {
       const data = await api.getHeadroomStatus()
+      if (request !== statusRequest) return
+      if (data.error) throw new Error(data.error)
       headroomStatus = {
         installed: !!data.installed,
         running: !!data.running,
@@ -179,7 +188,7 @@
         version: data.version,
         engine: data.engine === 'external' ? 'external' : 'builtin',
       }
-      if (!data.installed) {
+      if (!data.installed || data.localUrl === false) {
         headroomExtras = {
           version: null,
           extras: { code: false, ml: false },
@@ -191,6 +200,7 @@
       }
       try {
         const ed = await api.getHeadroomExtras()
+        if (request !== statusRequest) return
         headroomExtras = {
           version: ed.version ?? null,
           extras: (ed.extras as { code: boolean; ml: boolean }) || { code: false, ml: false },
@@ -199,6 +209,7 @@
         }
         pendingExtras = []
       } catch {
+        if (request !== statusRequest) return
         headroomExtras = {
           version: null,
           extras: { code: false, ml: false },
@@ -208,11 +219,13 @@
         pendingExtras = []
       }
     } catch {
+      if (request !== statusRequest) return
       headroomStatus = {
         installed: false,
         running: false,
         python: null,
         loading: false,
+        failed: true,
       }
       headroomExtras = {
         version: null,
@@ -403,7 +416,7 @@
           </button>
         </div>
         <div class="flex shrink-0 items-center gap-2">
-          {#if headroomStatus.installed}
+          {#if headroomStatus.installed && headroomLocalUrl}
             <button
               type="button"
               onclick={() => (headroomExpanded = !headroomExpanded)}
@@ -428,7 +441,7 @@
       </p>
     </div>
 
-    {#if headroomStatus.installed && headroomExpanded}
+    {#if headroomStatus.installed && headroomLocalUrl && headroomExpanded}
       <div class="mb-3 ml-1 pl-3 pb-4 border-l-2 border-border">
         <!-- Autostart with 9router -->
         <div class="flex items-center justify-between gap-4 py-2 border-b border-border/50 mb-3 max-w-lg">
@@ -458,7 +471,7 @@
               {@const active = extra === 'code' ? codeAware : kompress}
               <div
                 class="flex items-center gap-1.5 text-xs px-2 py-1 rounded border border-success/40 bg-success/5 text-text"
-                title={extraTitle}
+                title={t(extraTitle)}
               >
                 <Toggle
                   size="sm"
@@ -472,7 +485,7 @@
                   onclick={() => handleRemoveExtra(extra)}
                   disabled={removingExtra === extra}
                   class="ml-1 text-red-600 dark:text-red-400 underline hover:opacity-80 disabled:opacity-50 cursor-pointer"
-                  title={`Uninstall [${extra}]`}
+                  title={t('Uninstall [{extra}]', { extra })}
                 >
                   {removingExtra === extra ? t('Uninstalling…') : t('Uninstall')}
                 </button>
@@ -482,7 +495,7 @@
                 class="flex items-center gap-1.5 text-xs px-2 py-1 rounded border cursor-pointer transition-colors {pending
                   ? 'border-primary bg-primary/10 text-primary'
                   : 'border-border text-text-muted hover:bg-surface-2'}"
-                title={extraTitle}
+                title={t(extraTitle)}
               >
                 <input
                   type="checkbox"
@@ -502,7 +515,7 @@
               disabled={extrasActionLoading}
               class="px-2.5 py-1 rounded text-xs font-medium bg-primary text-white hover:bg-primary/90 disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {extrasActionLoading ? t('Installing…') : `Install (${pendingExtras.length})`}
+              {extrasActionLoading ? t('Installing…') : t('Install ({count})', { count: pendingExtras.length.toLocaleString(locale()) })}
             </button>
           {/if}
         </div>
@@ -674,7 +687,7 @@
     {/if}
 
     {#if headroomActionError}
-      <p class="text-sm text-warning">{headroomActionError}</p>
+      <p class="text-sm text-warning">{t(headroomActionError)}</p>
     {/if}
 
     <div class="flex gap-2 pt-2">

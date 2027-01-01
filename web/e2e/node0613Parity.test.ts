@@ -1,0 +1,69 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import { startDashboard, type Dashboard } from './harness'
+
+const shotDir = process.env.PARITY_UI_SHOTS
+const base = process.env.PARITY_UI_BASE === '1'
+let app: Dashboard
+
+beforeAll(async () => {
+  app = await startDashboard(0, { binary: process.env.PARITY_UI_BINARY })
+}, 60_000)
+
+afterAll(async () => {
+  await app?.stop()
+})
+
+test('Combo saves reordered members and preserves its fallback strategy', async () => {
+  const { page, baseURL } = app
+  const name = 'parity-order-fixture'
+  const models = ['openai/gpt-4o', 'deepseek/deepseek-chat']
+  const created = await page.request.post(`${baseURL}/api/combos`, {
+    data: { name, kind: 'llm', models, strategy: 'fallback' },
+  })
+  expect(created.ok()).toBe(true)
+  await page.goto(`${baseURL}/dashboard/combos`)
+  await page.getByRole('button', { name: 'Combo actions', exact: true }).last().click()
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit Combo' })
+  if (shotDir) await dialog.screenshot({ path: join(shotDir, `combo-${base ? 'before' : 'after'}.png`) })
+  await dialog.getByRole('button', { name: /Move .* up/ }).last().click()
+  const saved = page.waitForResponse(response => /\/api\/combos\//.test(response.url()) && response.request().method() === 'PUT')
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  expect((await saved).ok()).toBe(true)
+
+  await page.reload()
+  const listing = await page.request.get(`${baseURL}/api/combos`)
+  const rows: { name: string; models: string; strategy: string }[] = await listing.json()
+  const stored = rows.find(row => row.name === name)
+  expect(stored?.strategy).toBe('fallback')
+  expect(JSON.parse(stored?.models ?? '[]')).toEqual([...models].reverse())
+}, 60_000)
+
+test('Token Saver reports an unavailable external proxy in VI and EN', async () => {
+  const { page, baseURL } = app
+  const configured = await page.request.patch(`${baseURL}/api/settings`, {
+    data: { headroomEngine: 'external' },
+  })
+  expect(configured.ok()).toBe(true)
+  await page.route('**/api/headroom/status', route =>
+    route.fulfill({ status: 503, json: { error: 'fixture unavailable' } }),
+  )
+  await page.goto(`${baseURL}/dashboard/token-saver`)
+  const status = page.getByText("Status unavailable", { exact: true })
+  if (base && shotDir) {
+    const oldStatus = page.getByText("Not installed", { exact: true })
+    await oldStatus.waitFor()
+    await oldStatus.locator("..").screenshot({ path: join(shotDir, "headroom-before.png") })
+  }
+  await status.waitFor({ timeout: 4000 })
+  if (shotDir) await status.locator("..").screenshot({ path: join(shotDir, "headroom-after.png") })
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('vi')
+  await page.getByText('Không lấy được trạng thái', { exact: true }).waitFor()
+  expect(await page.locator('html').getAttribute('lang')).toBe('vi')
+  await page.reload()
+  await page.getByText('Không lấy được trạng thái', { exact: true }).waitFor()
+  await page.getByRole('combobox', { name: 'Ngôn ngữ' }).selectOption('en')
+  await page.getByText('Status unavailable', { exact: true }).waitFor()
+  expect(await page.locator('html').getAttribute('lang')).toBe('en')
+}, 60_000)

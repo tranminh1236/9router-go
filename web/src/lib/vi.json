@@ -786,5 +786,14 @@
   "Before compression": "Trước nén",
   "After compression": "Sau nén",
   "Total reduction · successful requests": "Mức giảm tổng · lượt thành công",
-  "Node traffic is separate and requires its own integration to appear here.": "Lưu lượng Node tách riêng; cần tích hợp riêng để hiển thị tại đây."
+  "Node traffic is separate and requires its own integration to appear here.": "Lưu lượng Node tách riêng; cần tích hợp riêng để hiển thị tại đây.",
+  "Status unavailable": "Không lấy được trạng thái",
+  "Off": "Tắt",
+  "Uninstall [{extra}]": "Gỡ [{extra}]",
+  "Install ({count})": "Cài đặt ({count})",
+  "tree-sitter AST compression for code responses": "Nén phản hồi mã nguồn bằng cây cú pháp tree-sitter",
+  "Kompress-v2 HF model for prose/agentic traces (~+1GB)": "Mô hình Kompress-v2 trên Hugging Face cho văn bản và dấu vết tác nhân (thêm khoảng 1 GB)",
+  "Failed to start proxy": "Không thể khởi động proxy",
+  "Failed to stop proxy": "Không thể dừng proxy",
+  "Leave empty to use the global system prompt": "Để trống để dùng lời nhắc hệ thống chung"
 }

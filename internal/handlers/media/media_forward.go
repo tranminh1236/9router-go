@@ -15,6 +15,7 @@ import (
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/log"
 	"9router/proxy/internal/providers"
+	"9router/proxy/internal/proxy"
 )
 
 func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Request, body []byte, defaultModel, endpoint string) {
@@ -91,6 +92,10 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 	}
 	log.Debug("media", "forward request", "endpoint", endpoint, "model", model, "provider", modelInfo.Provider, "resolvedModel", modelInfo.Model)
 
+	if isRetiredStabilityImage(endpoint, modelInfo.Provider) {
+		handlerutil.WriteJSONError(w, http.StatusGone, retiredStabilityImage)
+		return
+	}
 	// Handle combo fallback if model is a combo
 	if len(modelInfo.ComboModels) > 0 {
 		var lastErr string
@@ -100,6 +105,10 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			terminalNativeFailure = nil
 			subInfo, err := h.ChatH.ResolveModel(r.Context(), entry)
 			if err != nil {
+				continue
+			}
+			if isRetiredStabilityImage(endpoint, subInfo.Provider) {
+				lastErr, lastStatus = retiredStabilityImage, http.StatusGone
 				continue
 			}
 			if endpoint == "/v1/search" && subInfo.Provider == "antigravity" {
@@ -307,7 +316,12 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			// so a combo search that answers 302 to a private address is
 			// refused rather than followed.
 			client = guardMediaRedirects(client)
-			resp, err := client.Do(req)
+			var resp *http.Response
+			if isVideoCreateEndpoint(endpoint) {
+				resp, err = proxy.SendPreparedOnce(client, req)
+			} else {
+				resp, err = client.Do(req)
+			}
 			if err != nil {
 				log.Warn("media", "upstream combo request failed", "endpoint", endpoint, "provider", subInfo.Provider, "model", subInfo.Model, "conn", conn.ID[:min(8, len(conn.ID))], "error", err)
 				// A cancelled caller is not a failed model. Trying the next
@@ -318,7 +332,16 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 					return
 				}
 				lastErr = err.Error()
+				if isVideoCreateEndpoint(endpoint) {
+					lastStatus = http.StatusBadGateway
+					break
+				}
 				continue
+			}
+			if isVideoCreateEndpoint(endpoint) && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+				_ = resp.Body.Close()
+				lastErr, lastStatus = "upstream video redirect refused", http.StatusBadGateway
+				break
 			}
 			if resp.StatusCode >= 400 {
 				errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1*1024))
@@ -339,6 +362,20 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 				lastErr = fmt.Sprintf("upstream status %d: %s", resp.StatusCode, errText[:min(200, len(errText))])
 				lastStatus = resp.StatusCode
 				continue
+			}
+			if isOllamaWebFetch(endpoint, subInfo.Provider) {
+				data, err := readOllamaWebFetch(resp.Body)
+				_ = resp.Body.Close()
+				if err != nil {
+					lastErr, lastStatus = err.Error(), http.StatusBadGateway
+					continue
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				if _, err := w.Write(data); err == nil {
+					_ = h.Repo.UpdateConnectionLastUsed(conn.ID)
+				}
+				return
 			}
 			defer func() { _ = resp.Body.Close() }()
 			copyUpstreamHeaders(w.Header(), resp.Header)

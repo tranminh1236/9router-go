@@ -242,6 +242,27 @@ func TestForwardOpenAI_MislabelledSSEClosesUpstreamBody(t *testing.T) {
 	}
 }
 
+func TestForwardOpenAI_VercelReasoningAlias(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"fixture\"}}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer upstream.Close()
+	rec := httptest.NewRecorder()
+	err := ForwardOpenAI(rec, &Request{
+		Ctx: t.Context(), Client: upstream.Client(),
+		Config:   &providers.ProviderConfig{BaseURL: upstream.URL + "/v1/chat/completions"},
+		Provider: "vercel-ai-gateway", APIKey: "fixture",
+		Body: []byte(`{"model":"fixture","stream":true}`), IsStream: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rec.Body.String(), `"reasoning_content":"fixture"`) {
+		t.Fatalf("reasoning missing from output: %s", rec.Body.String())
+	}
+}
+
 // recordingTransport marks the response body when it is closed.
 type recordingTransport struct {
 	base   http.RoundTripper

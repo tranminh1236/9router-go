@@ -93,6 +93,9 @@ func applyToolNameAlias(req *Request) ([]byte, map[string]string) {
 
 // ForwardOpenAI sends an OpenAI-format request and writes the response.
 func ForwardOpenAI(w http.ResponseWriter, req *Request) error {
+	if req.Provider == "vercel-ai-gateway" {
+		req.LiftReasoningAliases = true
+	}
 	// Alias tool names the upstream would reject (over 64 chars, or carrying a
 	// char outside [A-Za-z0-9_-]). OmniRoute #20258 spec:
 	// `${safePrefix}_${sha256(name)[:12]}`.
