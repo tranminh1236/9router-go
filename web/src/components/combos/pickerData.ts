@@ -205,9 +205,13 @@ export function resolveModelPickerGroups(
   const isDeactivated = (id: string, alias: string) =>
     (configured.has(id) || configured.has(alias)) && !isActive(id, alias)
   const disabledFor = (id: string, alias: string) =>
-    new Set([...(extras.disabledModels?.[id] || []), ...(extras.disabledModels?.[alias] || [])])
-  const isDisabled = (disabled: Set<string>, id: string, alias: string, model: string) =>
-    disabled.has("*") || disabled.has(model) || disabled.has(`${alias}/${model}`) || disabled.has(`${id}/${model}`)
+    new Set([...(extras.disabledModels?.[id] || []), ...(extras.disabledModels?.[alias] || [])].map(model => model.trim()))
+  const isDisabled = (disabled: Set<string>, id: string, alias: string, model: string) => {
+    const slash = model.indexOf('/')
+    return disabled.has('*') || disabled.has(`${alias}/*`) || disabled.has(`${id}/*`) ||
+      disabled.has(model) || disabled.has(`${alias}/${model}`) || disabled.has(`${id}/${model}`) ||
+      (slash >= 0 && slash < model.length - 1 && disabled.has(model.slice(slash + 1)))
+  }
 
   const isRouter = target === 'router'
   const groups: PickerGroup[] = []

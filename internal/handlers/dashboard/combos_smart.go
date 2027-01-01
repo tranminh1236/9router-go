@@ -392,12 +392,9 @@ func (h *DashboardHandler) smartComboCandidates(ctx context.Context) ([]smart.Ca
 		if alias == "" {
 			alias = providerID
 		}
-		off := disabled[alias]
+		canonical := providers.ResolveAlias(providerID)
 		for _, modelID := range providers.GetProviderModels(providerID) {
-			live := true
-			if _, isOff := off[modelID]; isOff {
-				live = false
-			}
+			live := !providers.ModelExcluded(disabled, modelID, providerID, alias, canonical, providers.GetProviderAlias(canonical))
 			out = append(out, smart.Candidate{
 				ID:      alias + "/" + modelID,
 				Bare:    modelID,
@@ -446,16 +443,8 @@ func (h *DashboardHandler) smartComboCandidates(ctx context.Context) ([]smart.Ca
 			// so it is not live and a rule must not keep it in a combo.
 			continue
 		}
-		live := true
-		// The dashboard writes disabledModels under the same storage alias the
-		// custom rows use — node id for a node, alias otherwise — and /v1/models
-		// honours both spellings, so the rules do too.
-		if _, isOff := disabled[alias][modelID]; isOff {
-			live = false
-		}
-		if _, isOff := disabled[nodeID][modelID]; isOff {
-			live = false
-		}
+		canonical := providers.ResolveAlias(alias)
+		live := !providers.ModelExcluded(disabled, modelID, alias, nodeID, prefixToNode[alias], canonical, providers.GetProviderAlias(canonical))
 		out = append(out, smart.Candidate{
 			ID:      alias + "/" + modelID,
 			Bare:    modelID,

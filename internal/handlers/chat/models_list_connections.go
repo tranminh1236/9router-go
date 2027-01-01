@@ -30,7 +30,7 @@ func (h *ChatHandler) appendConnectionModels(
 	customs map[string][]*db.CustomModel,
 	aliases map[string]string,
 	nodePrefixes map[string]string,
-	isDisabled func(provider, modelID string) bool,
+	isDisabled func(provider, modelID string, aliases ...string) bool,
 ) []ModelInfoObject {
 	connData := parseConnectionModelData(conn)
 
@@ -224,7 +224,7 @@ func (h *ChatHandler) appendConnectionModels(
 	}
 
 	for _, modelID := range merged {
-		if isDisabled(outputAlias, modelID) || isDisabled(staticAlias, modelID) || isDisabled(providerID, modelID) {
+		if isDisabled(outputAlias, modelID, staticAlias, providerID) {
 			continue
 		}
 		// Upstream resolves kind from the custom row's own type, then the

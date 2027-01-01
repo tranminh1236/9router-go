@@ -77,6 +77,51 @@ func TestCreateComboWithRulesMaterializesMembers(t *testing.T) {
 	}
 }
 
+func TestSmartComboRespectsProviderExclusions(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+	seedConnection(t, repo.RawDB(), "openai")
+	const target = "openai/gpt-4o"
+	const other = "openai/gpt-4o-mini"
+	if rec := postJSON(t, router, "/api/combos", map[string]any{
+		"id": "manual-fixture", "name": "manual-fixture", "models": []string{target},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("create manual combo: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, tc := range []struct {
+		id, exclusion string
+		want          []string
+	}{
+		{"bare-wildcard", "*", nil},
+		{"qualified-wildcard", "openai/*", nil},
+		{"exact", target, []string{other}},
+		{"unmatched", "openai/gpt-4*", []string{target, other}},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			rec := putJSON(t, router, "/api/models/disabled/openai", map[string]any{"disabledModels": []string{tc.exclusion}})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("store exclusions: %d %s", rec.Code, rec.Body.String())
+			}
+			rec = postJSON(t, router, "/api/combos", map[string]any{
+				"id": tc.id, "name": tc.id, "models": []string{},
+				"matchRules": []map[string]string{{"pattern": target, "mode": "glob"}, {"pattern": other, "mode": "glob"}},
+			})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("create Smart Combo: %d %s", rec.Code, rec.Body.String())
+			}
+			members, err := comboModels(mustCombo(t, repo, tc.id).Models)
+			if err != nil || !slices.Equal(members, tc.want) {
+				t.Errorf("Smart Combo members = %v, want %v, err = %v", members, tc.want, err)
+			}
+			manual, err := comboModels(mustCombo(t, repo, "manual-fixture").Models)
+			if err != nil || !slices.Equal(manual, []string{target}) {
+				t.Errorf("manual Combo members = %v, err = %v", manual, err)
+			}
+		})
+	}
+}
+
 func TestSaveCustomModelAddsToCombo(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()

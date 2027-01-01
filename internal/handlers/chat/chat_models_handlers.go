@@ -184,7 +184,7 @@ func (h *ChatHandler) HandleModelsByKind(w http.ResponseWriter, r *http.Request)
 					providers.GetProviderModelKind(alias, modelID) != kind {
 					continue
 				}
-				if modelDisabled(disabled, id, modelID) || modelDisabled(disabled, alias, modelID) {
+				if modelDisabled(disabled, id, modelID, alias) {
 					continue
 				}
 				data = append(data, map[string]any{

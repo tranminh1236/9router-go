@@ -89,3 +89,47 @@ test('Token Saver reports an unavailable external proxy in VI and EN', async () 
   await page.getByText('Status unavailable', { exact: true }).waitFor()
   expect(await page.locator('html').getAttribute('lang')).toBe('en')
 }, 60_000)
+
+test('catalog and Combo picker agree on wildcard, exact and unmatched exclusions', async () => {
+  const { page, baseURL } = app
+  const connection = await page.request.post(`${baseURL}/api/connections`, {
+    data: { provider: 'openai', name: 'Wildcard fixture', apiKey: 'fixture-wildcard' },
+  })
+  expect(connection.ok()).toBe(true)
+  const keyResponse = await page.request.post(`${baseURL}/api/keys`, { data: { name: 'Catalog fixture' } })
+  expect(keyResponse.ok()).toBe(true)
+  const { key } = await keyResponse.json()
+  for (const [entry, groupVisible, modelVisible] of [
+    ['openai/*', false, false], ['*', false, false],
+    ['openai/gpt-4o', true, false], ['openai/gpt-4*', true, true],
+  ] as const) {
+    const saved = await page.request.put(`${baseURL}/api/models/disabled/openai`, {
+      data: { disabledModels: [entry] },
+    })
+    expect(saved.ok()).toBe(true)
+    const catalog = await page.request.get(`${baseURL}/v1/models`, {
+      headers: { Authorization: `Bearer ${key}` },
+    })
+    expect(catalog.ok()).toBe(true)
+    const { data } = await catalog.json() as { data: { id: string }[] }
+    expect(data.some(({ id }) => id.startsWith('openai/'))).toBe(groupVisible)
+    expect(data.some(({ id }) => id === 'openai/gpt-4o')).toBe(modelVisible)
+
+    await page.goto(`${baseURL}/dashboard/combos`)
+    await page.getByRole('button', { name: 'Combo actions', exact: true }).last().click()
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: 'Edit Combo' })
+    await editor.getByText('openai/gpt-4o', { exact: true }).waitFor()
+    const loaded = page.waitForResponse(response => response.url().endsWith('/api/models/disabled'))
+    await editor.getByRole('button', { name: 'Add Models Manually' }).click()
+    expect((await loaded).ok()).toBe(true)
+    const picker = page.getByRole('dialog', { name: 'Add Model to Combo' })
+    await picker.getByText('DeepSeek', { exact: true }).waitFor()
+    await picker.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    expect(await picker.getByText('OpenAI', { exact: true }).count()).toBe(Number(groupVisible))
+    expect(await picker.getByText(/^GPT[- ]4o$/i).count()).toBe(Number(modelVisible))
+    if (shotDir && entry === 'openai/*') {
+      await picker.screenshot({ path: join(shotDir, 'picker-qualified-wildcard.png') })
+    }
+  }
+}, 60_000)

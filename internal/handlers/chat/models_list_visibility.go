@@ -72,18 +72,8 @@ func (h *ChatHandler) disabledModelIndex() map[string]map[string]bool {
 // all three spellings are checked. The Models page writes against the same
 // rule, which is what keeps a toggle there and a toggle on the provider page
 // addressing one list.
-func modelDisabled(disabled map[string]map[string]bool, provider, modelID string) bool {
-	set := disabled[provider]
-	if set == nil {
-		return false
-	}
-	if set["*"] || set[modelID] || set[provider+"/"+modelID] {
-		return true
-	}
-	if slash := strings.IndexByte(modelID, '/'); slash != -1 {
-		return set[modelID[slash+1:]]
-	}
-	return false
+func modelDisabled(disabled map[string]map[string]bool, provider, modelID string, aliases ...string) bool {
+	return providers.ModelExcluded(disabled, modelID, append([]string{provider}, aliases...)...)
 }
 
 // connectedProviderIDs is the set of provider ids with at least one active
